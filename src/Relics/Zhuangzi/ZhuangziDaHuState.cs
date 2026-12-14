@@ -12,6 +12,8 @@ internal struct ZhuangziDaHuState
 
     public int PendingRewardTurn { get; private set; }
 
+    public int PendingTurnStartRewardTurn { get; private set; }
+
     public int DiscountedPlaysRemaining { get; private set; }
 
     public void BeginCombat()
@@ -20,11 +22,12 @@ internal struct ZhuangziDaHuState
         LastStartedTurn = 0;
         LastEvaluatedTurn = 0;
         PendingRewardTurn = 0;
+        PendingTurnStartRewardTurn = 0;
         DiscountedPlaysRemaining = 0;
         _processedCallbackTokens = null;
     }
 
-    public bool BeginPlayerTurn(int turnNumber, int discountedPlayCount)
+    public bool BeginPlayerTurn(int turnNumber)
     {
         if (turnNumber <= 0 || turnNumber <= LastStartedTurn)
         {
@@ -33,9 +36,9 @@ internal struct ZhuangziDaHuState
 
         LastStartedTurn = turnNumber;
         CardsPlayedThisTurn = 0;
-        DiscountedPlaysRemaining = PendingRewardTurn == turnNumber
-            ? Math.Max(0, discountedPlayCount)
-            : 0;
+        bool hasPendingReward = PendingRewardTurn == turnNumber;
+        PendingTurnStartRewardTurn = hasPendingReward ? turnNumber : 0;
+        DiscountedPlaysRemaining = hasPendingReward ? 1 : 0;
         if (PendingRewardTurn <= turnNumber)
         {
             PendingRewardTurn = 0;
@@ -45,7 +48,38 @@ internal struct ZhuangziDaHuState
         return true;
     }
 
-    public bool RecordCardPlayed(object callbackToken)
+    public bool TryTakePendingTurnStartReward(int turnNumber)
+    {
+        if (turnNumber <= 0 || PendingTurnStartRewardTurn != turnNumber)
+        {
+            return false;
+        }
+
+        PendingTurnStartRewardTurn = 0;
+        return true;
+    }
+
+    public bool CanDiscountFirstCard => DiscountedPlaysRemaining > 0;
+
+    public bool CanTriggerFirstCardReplay => DiscountedPlaysRemaining > 0;
+
+    public bool TryConsumeFirstCardReplay()
+    {
+        if (DiscountedPlaysRemaining <= 0)
+        {
+            return false;
+        }
+
+        DiscountedPlaysRemaining = 0;
+        return true;
+    }
+
+    public void ConsumeFirstCardBonusOnPlay()
+    {
+        DiscountedPlaysRemaining = 0;
+    }
+
+    public bool RecordCardPlayed(object callbackToken, bool isFirstInSeries = true)
     {
         ArgumentNullException.ThrowIfNull(callbackToken);
 
@@ -55,17 +89,15 @@ internal struct ZhuangziDaHuState
             return false;
         }
 
-        CardsPlayedThisTurn++;
-        if (DiscountedPlaysRemaining <= 0)
+        if (!isFirstInSeries)
         {
             return false;
         }
 
-        DiscountedPlaysRemaining--;
+        CardsPlayedThisTurn++;
+        DiscountedPlaysRemaining = 0;
         return true;
     }
-
-    public bool CanDiscountNextPlay => DiscountedPlaysRemaining > 0;
 
     public bool TryQualifyTurn(int turnNumber, int maximumCardsPlayed)
     {
@@ -75,6 +107,7 @@ internal struct ZhuangziDaHuState
         }
 
         LastEvaluatedTurn = turnNumber;
+        PendingTurnStartRewardTurn = 0;
         DiscountedPlaysRemaining = 0;
         if (CardsPlayedThisTurn > maximumCardsPlayed)
         {
@@ -107,9 +140,14 @@ internal struct ZhuangziDaHuState
         PendingRewardTurn = Math.Max(0, turnNumber);
     }
 
+    public void RestorePendingTurnStartRewardTurn(int turnNumber)
+    {
+        PendingTurnStartRewardTurn = Math.Max(0, turnNumber);
+    }
+
     public void RestoreDiscountedPlaysRemaining(int count)
     {
-        DiscountedPlaysRemaining = Math.Max(0, count);
+        DiscountedPlaysRemaining = Math.Clamp(count, 0, 1);
         _processedCallbackTokens = null;
     }
 

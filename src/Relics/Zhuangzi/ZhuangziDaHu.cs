@@ -6,17 +6,17 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Saves.Runs;
-using MegaCrit.Sts2.Core.ValueProps;
 
 namespace STS2Philosophers;
 
 public sealed class ZhuangziDaHu : RelicModel
 {
     private const int MaximumCardsPlayed = 2;
-    private const int DiscountedPlayCount = 2;
-    private const int BlockPerDiscountedPlay = 4;
+    private const decimal EnergyReward = 2m;
+    private const decimal DexterityReward = 3m;
 
     private ZhuangziDaHuState _zhuangziDaHu;
 
@@ -73,6 +73,17 @@ public sealed class ZhuangziDaHu : RelicModel
     }
 
     [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
+    public int PendingTurnStartRewardTurn
+    {
+        get => _zhuangziDaHu.PendingTurnStartRewardTurn;
+        private set
+        {
+            AssertMutable();
+            _zhuangziDaHu.RestorePendingTurnStartRewardTurn(value);
+        }
+    }
+
+    [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
     public int DiscountedPlaysRemaining
     {
         get => _zhuangziDaHu.DiscountedPlaysRemaining;
@@ -99,12 +110,32 @@ public sealed class ZhuangziDaHu : RelicModel
             && participants.Contains(Owner.Creature)
             && Owner.PlayerCombatState is { } playerCombatState)
         {
-            _zhuangziDaHu.BeginPlayerTurn(
-                playerCombatState.TurnNumber,
-                DiscountedPlayCount);
+            _zhuangziDaHu.BeginPlayerTurn(playerCombatState.TurnNumber);
         }
 
         return Task.CompletedTask;
+    }
+
+    public override async Task AfterPlayerTurnStart(
+        PlayerChoiceContext choiceContext,
+        Player player)
+    {
+        PlayerCombatState? combatState = Owner.PlayerCombatState;
+        if (player != Owner
+            || combatState is null
+            || !_zhuangziDaHu.TryTakePendingTurnStartReward(combatState.TurnNumber))
+        {
+            return;
+        }
+
+        Flash();
+        await PlayerCmd.GainEnergy(EnergyReward, Owner);
+        await PowerCmd.Apply<ZhuangziDaHuTemporaryDexterityPower>(
+            choiceContext,
+            Owner.Creature,
+            DexterityReward,
+            Owner.Creature,
+            null);
     }
 
     public override bool TryModifyEnergyCostInCombat(
@@ -115,37 +146,55 @@ public sealed class ZhuangziDaHu : RelicModel
         modifiedCost = cost;
         if (card.Owner != Owner
             || card.EnergyCost.CostsX
-            || !_zhuangziDaHu.CanDiscountNextPlay)
+            || !_zhuangziDaHu.CanDiscountFirstCard)
         {
             return false;
         }
 
-        modifiedCost = Math.Max(0m, cost - 1m);
+        modifiedCost = 0m;
         return modifiedCost != cost;
     }
 
-    public override async Task AfterCardPlayed(
+    public override int ModifyCardPlayCount(CardModel card, Creature? target, int playCount)
+    {
+        if (card.Owner != Owner || !_zhuangziDaHu.CanTriggerFirstCardReplay)
+        {
+            return playCount;
+        }
+
+        return playCount + 1;
+    }
+
+    public override Task AfterModifyingCardPlayCount(CardModel card)
+    {
+        if (card.Owner == Owner && _zhuangziDaHu.TryConsumeFirstCardReplay())
+        {
+            Flash();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public override Task BeforeCardPlayed(CardPlay cardPlay)
+    {
+        if (cardPlay.Player == Owner && cardPlay.IsFirstInSeries)
+        {
+            _zhuangziDaHu.ConsumeFirstCardBonusOnPlay();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public override Task AfterCardPlayed(
         PlayerChoiceContext choiceContext,
         CardPlay cardPlay)
     {
-        if (cardPlay.Player != Owner)
+        if (cardPlay.Player == Owner)
         {
-            return;
+            _zhuangziDaHu.RecordCardPlayed(cardPlay, cardPlay.IsFirstInSeries);
         }
 
-        bool shouldGrantBlock = _zhuangziDaHu.RecordCardPlayed(cardPlay);
-        if (!shouldGrantBlock)
-        {
-            return;
-        }
-
-        Flash();
-        await CreatureCmd.GainBlock(
-            Owner.Creature,
-            BlockPerDiscountedPlay,
-            ValueProp.Unpowered,
-            cardPlay,
-            fast: true);
+        return Task.CompletedTask;
     }
 
     public override Task BeforeFlush(
@@ -176,4 +225,11 @@ public sealed class ZhuangziDaHu : RelicModel
         _zhuangziDaHu.EndCombat();
         return Task.CompletedTask;
     }
+}
+
+public sealed class ZhuangziDaHuTemporaryDexterityPower : TemporaryDexterityPower
+{
+    public override AbstractModel OriginModel => ModelDb.Relic<ZhuangziDaHu>();
+
+    protected override bool IsVisibleInternal => false;
 }

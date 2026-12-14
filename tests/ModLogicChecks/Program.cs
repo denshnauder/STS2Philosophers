@@ -1039,38 +1039,59 @@ Console.WriteLine("Enumeration Counters logic checks passed.");
 
 ZhuangziDaHuState daHuState = new();
 daHuState.BeginCombat();
-Check(daHuState.BeginPlayerTurn(1, discountedPlayCount: 2)
-      && !daHuState.CanDiscountNextPlay,
-    "The Great Gourd must begin combat without discounted plays.");
+Check(daHuState.BeginPlayerTurn(1)
+      && !daHuState.CanDiscountFirstCard
+      && !daHuState.CanTriggerFirstCardReplay
+      && !daHuState.TryTakePendingTurnStartReward(1),
+    "The Great Gourd must begin combat without next-turn bonuses.");
 Check(daHuState.TryQualifyTurn(1, maximumCardsPlayed: 2)
       && daHuState.PendingRewardTurn == 2,
-    "Playing no cards must retain the Great Gourd hand and schedule two discounted plays.");
-Check(daHuState.BeginPlayerTurn(2, discountedPlayCount: 2)
-      && daHuState.DiscountedPlaysRemaining == 2,
-    "A qualifying turn must activate two Great Gourd plays next turn.");
+    "Playing 0 cards must qualify the Great Gourd for turn 2.");
+Check(daHuState.BeginPlayerTurn(2)
+      && daHuState.TryTakePendingTurnStartReward(2)
+      && !daHuState.TryTakePendingTurnStartReward(2)
+      && daHuState.CanDiscountFirstCard
+      && daHuState.CanTriggerFirstCardReplay,
+    "A qualifying turn must grant turn-start reward once and arm the first-card 0-cost/replay bonus.");
+Check(daHuState.TryConsumeFirstCardReplay()
+      && !daHuState.TryConsumeFirstCardReplay()
+      && !daHuState.CanDiscountFirstCard
+      && !daHuState.CanTriggerFirstCardReplay,
+    "The first-card replay must consume immediately and never recurse.");
 object firstDaHuCard = new();
-Check(daHuState.RecordCardPlayed(firstDaHuCard)
-      && !daHuState.RecordCardPlayed(firstDaHuCard)
-      && daHuState.DiscountedPlaysRemaining == 1,
-    "A repeated callback must neither recount nor repay the first Great Gourd play.");
+object firstDaHuReplay = new();
+Check(daHuState.RecordCardPlayed(firstDaHuCard, isFirstInSeries: true)
+      && !daHuState.RecordCardPlayed(firstDaHuCard, isFirstInSeries: true)
+      && !daHuState.RecordCardPlayed(firstDaHuReplay, isFirstInSeries: false)
+      && daHuState.CardsPlayedThisTurn == 1,
+    "Repeated callbacks and the extra play of the first card must not recount toward cards played.");
 object secondDaHuCard = new();
-Check(daHuState.RecordCardPlayed(secondDaHuCard)
-      && !daHuState.RecordCardPlayed(secondDaHuCard)
-      && daHuState.DiscountedPlaysRemaining == 0,
-    "Only the first two card plays may receive the Great Gourd reward.");
-Check(daHuState.TryQualifyTurn(2, maximumCardsPlayed: 2),
-    "Exactly two played cards must qualify the Great Gourd again.");
-daHuState.BeginPlayerTurn(3, discountedPlayCount: 2);
-daHuState.RecordCardPlayed(new object());
-daHuState.RecordCardPlayed(new object());
-daHuState.RecordCardPlayed(new object());
-Check(!daHuState.TryQualifyTurn(3, maximumCardsPlayed: 2)
+Check(daHuState.RecordCardPlayed(secondDaHuCard, isFirstInSeries: true)
+      && daHuState.CardsPlayedThisTurn == 2
+      && daHuState.TryQualifyTurn(2, maximumCardsPlayed: 2)
+      && daHuState.PendingRewardTurn == 3,
+    "Playing exactly 2 cards must qualify consecutively for turn 3.");
+Check(daHuState.BeginPlayerTurn(3)
+      && daHuState.CanDiscountFirstCard
+      && daHuState.TryQualifyTurn(3, maximumCardsPlayed: 2)
+      && !daHuState.CanDiscountFirstCard
+      && daHuState.PendingRewardTurn == 4,
+    "Ending a rewarded turn with 0 cards played must clear unused first-card bonus and still qualify turn 4.");
+daHuState.BeginPlayerTurn(4);
+daHuState.RecordCardPlayed(new object(), isFirstInSeries: true);
+daHuState.RecordCardPlayed(new object(), isFirstInSeries: true);
+daHuState.RecordCardPlayed(new object(), isFirstInSeries: true);
+Check(!daHuState.TryQualifyTurn(4, maximumCardsPlayed: 2)
       && daHuState.PendingRewardTurn == 0,
     "A third played card must cancel the next Great Gourd reward.");
+daHuState.RestoreDiscountedPlaysRemaining(2);
+Check(daHuState.DiscountedPlaysRemaining == 1,
+    "Legacy Great Gourd saves with 2 discounted plays must clamp to 1.");
 daHuState.EndCombat();
 Check(daHuState.CardsPlayedThisTurn == 0
       && daHuState.DiscountedPlaysRemaining == 0
-      && daHuState.PendingRewardTurn == 0,
+      && daHuState.PendingRewardTurn == 0
+      && daHuState.PendingTurnStartRewardTurn == 0,
     "Combat cleanup must clear Great Gourd state.");
 
 Console.WriteLine("Great Gourd logic checks passed.");
@@ -1653,7 +1674,7 @@ foreach (PhilosophersGazePage page in eastPages)
 }
 
 Check(eastPages.Length == 31, "The final East flow must contain exactly 31 pages.");
-Check(eastOptionCount == 56, "The final East flow must contain exactly 56 page options.");
+Check(eastOptionCount == 55, "The final East flow must contain exactly 55 page options.");
 
 PhilosophersGazeTransition[] rootRelicTransitions =
 [
@@ -1721,9 +1742,13 @@ Check(Transition(PhilosophersGazePage.HUISHI_RESULT_BAMBOO, PhilosophersGazeOpti
           PhilosophersGazePage.HUISHI_RESULT_EAR, PhilosophersGazeOption.Again, out _)
       && Transition(PhilosophersGazePage.HUISHI_RESULT_EAR, PhilosophersGazeOption.Stop).Destination
           == PhilosophersGazePage.HUISHI_RESULT_HAND
-      && Transition(PhilosophersGazePage.ZHUANGZI_RESULT_LIFT, PhilosophersGazeOption.ZhuangziBorrow).Destination
-          == PhilosophersGazePage.ZHUANGZI_RESULT_BORROW
+      && !PhilosophersGazeFlowPolicy.TryGetTransition(
+          PhilosophersGazePage.ZHUANGZI_RESULT_LIFT, PhilosophersGazeOption.ZhuangziBorrow, out _)
       && Transition(PhilosophersGazePage.ZHUANGZI_RESULT_LIFT, PhilosophersGazeOption.ZhuangziWalk).Destination
+          == PhilosophersGazePage.ZHUANGZI_RESULT_WALK
+      && Transition(PhilosophersGazePage.ZHUANGZI_RESULT_ROPE, PhilosophersGazeOption.ZhuangziBorrow).Destination
+          == PhilosophersGazePage.ZHUANGZI_RESULT_BORROW
+      && Transition(PhilosophersGazePage.ZHUANGZI_RESULT_ROPE, PhilosophersGazeOption.ZhuangziWalk).Destination
           == PhilosophersGazePage.ZHUANGZI_RESULT_WALK
       && Transition(PhilosophersGazePage.YANGZHU_RESULT_OUTSIDE, PhilosophersGazeOption.YangzhuTake).Destination
           == PhilosophersGazePage.YANGZHU_RESULT_TAKE
