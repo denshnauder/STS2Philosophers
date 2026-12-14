@@ -1878,6 +1878,15 @@ foreach (string localePath in localePaths)
     foreach (PhilosophersGazePage page in Enum.GetValues<PhilosophersGazePage>())
     {
         string key = $"PHILOSOPHERS_GAZE.pages.{page.ToLocalizationKey()}.description";
+        if (page == PhilosophersGazePage.MoziMoSeZhuJian
+            && root.TryGetProperty(key, out JsonElement moziEnd))
+        {
+            string moziEndText = moziEnd.GetString() ?? string.Empty;
+            Check(!moziEndText.Contains("墨色竹简", StringComparison.Ordinal)
+                  && !moziEndText.Contains("相利", StringComparison.Ordinal)
+                  && !moziEndText.Contains("Mutual Benefit", StringComparison.OrdinalIgnoreCase),
+                $"Mozi terminal grant page {key} must not reference legacy name or Mutual Benefit in {localePath}.");
+        }
         Check(root.TryGetProperty(key, out _), $"Missing event localization key {key} in {localePath}.");
     }
 
