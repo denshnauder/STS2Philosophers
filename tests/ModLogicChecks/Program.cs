@@ -985,6 +985,12 @@ Check(shouChengXieState == default,
 
 Console.WriteLine("City Defense Machinery logic checks passed.");
 
+Check(HuishiLiWuChouState.SharedBlock == 8
+      && HuishiLiWuChouState.RewardEnergy == 1
+      && HuishiLiWuChouState.RewardDraw == 2
+      && HuishiLiWuChouState.RewardDamage == 12,
+    "Enumeration Counters must grant 8 shared Block and reward 1 Energy, 2 draw, and 12 AoE damage on first enemy Block break.");
+
 HuishiLiWuChouState liWuChouState = new();
 Check(liWuChouState.BeginPlayerTurn(1)
       && !liWuChouState.BeginPlayerTurn(1),
@@ -1632,7 +1638,7 @@ foreach (PhilosophersGazePage page in eastPages)
 }
 
 Check(eastPages.Length == 31, "The final East flow must contain exactly 31 pages.");
-Check(eastOptionCount == 58, "The final East flow must contain exactly 58 page options.");
+Check(eastOptionCount == 57, "The final East flow must contain exactly 57 page options.");
 
 PhilosophersGazeTransition[] rootRelicTransitions =
 [
@@ -1691,6 +1697,10 @@ Check(Transition(PhilosophersGazePage.XUNZI_RESULT_EDGE, PhilosophersGazeOption.
 Check(Transition(PhilosophersGazePage.HUISHI_RESULT_BAMBOO, PhilosophersGazeOption.Again).Destination
           == PhilosophersGazePage.HUISHI_RESULT_FIST
       && Transition(PhilosophersGazePage.HUISHI_RESULT_BAMBOO, PhilosophersGazeOption.Stop).Destination
+          == PhilosophersGazePage.HUISHI_RESULT_HAND
+      && !PhilosophersGazeFlowPolicy.TryGetTransition(
+          PhilosophersGazePage.HUISHI_RESULT_EAR, PhilosophersGazeOption.Again, out _)
+      && Transition(PhilosophersGazePage.HUISHI_RESULT_EAR, PhilosophersGazeOption.Stop).Destination
           == PhilosophersGazePage.HUISHI_RESULT_HAND
       && Transition(PhilosophersGazePage.ZHUANGZI_RESULT_LIFT, PhilosophersGazeOption.ZhuangziBorrow).Destination
           == PhilosophersGazePage.ZHUANGZI_RESULT_BORROW

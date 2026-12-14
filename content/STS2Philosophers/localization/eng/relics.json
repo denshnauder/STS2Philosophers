@@ -96,7 +96,7 @@
   "YANGZHU_QUAN_SHENG_BI.description": "At the end of your turn, preserve up to 2 unspent Energy. Take 50% less Attack damage until your next turn, then regain the preserved Energy.",
   "YANGZHU_QUAN_SHENG_BI.flavor": "Keep one's nature whole and true, unburdened by external things.",
   "HUISHI_LI_WU_CHOU.title": "Enumeration Counters",
-  "HUISHI_LI_WU_CHOU.description": "At the start of your turn, you and all enemies gain 8 Block. The first time each turn you break an enemy's Block, gain 1 Energy, draw 1 card, and deal 8 damage to all enemies.",
+  "HUISHI_LI_WU_CHOU.description": "Lose the Ink Bamboo Slips. At the start of each turn, all characters gain 8 Block. The first time each turn you break an enemy's Block, gain 1 Energy, draw 2 cards, and deal 12 damage to all enemies.",
   "HUISHI_LI_WU_CHOU.flavor": "Extend care to all things; Heaven and Earth are one body.",
   "ANAXIMENES_BREATH.title": "Breath in Motion",
   "ANAXIMENES_BREATH.description": "At turn end, if you have at least 1 unspent Energy, gain 1 Energy and draw 1 card next turn.",
