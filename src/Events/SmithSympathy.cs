@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -57,10 +58,22 @@ public sealed class SmithSympathy : EventModel
             {
                 Block("SmithSympathy entry persistence is unknown."); return;
             }
-            if (state.PendingAction != SmithSympathyAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+            if (state.PendingAction != SmithSympathyAction.None)
             {
-                Block("The saved SmithSympathy choice remains blocked for recovery."); return;
+                SmithSympathyAction pendingAction = state.PendingAction;
+                if (!CommitPending(shared, state))
+                {
+                    Block("The saved SmithSympathy choice remains blocked for recovery."); return;
+                }
+                if (pendingAction == SmithSympathyAction.Leave
+                    && state.Standard is SmithSympathyStandard.Sympathy or SmithSympathyStandard.Exchange)
+                {
+                    await ReplaceSealWithLedgerAsync(state.Standard);
+                }
+                if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
+                {
+                    Block("The saved SmithSympathy choice remains blocked for recovery."); return;
+                }
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -95,6 +108,11 @@ public sealed class SmithSympathy : EventModel
             if (!IsActiveRoom(run) || !CommitPending(shared, state))
             {
                 Block($"SmithSympathy choice could not commit: {action}."); return;
+            }
+            if (action == SmithSympathyAction.Leave
+                && state.Standard is SmithSympathyStandard.Sympathy or SmithSympathyStandard.Exchange)
+            {
+                await ReplaceSealWithLedgerAsync(state.Standard);
             }
             if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
             {
@@ -133,12 +151,35 @@ public sealed class SmithSympathy : EventModel
         string instanceId = state.InstanceId;
         SmithSympathyStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return SmithSympathyFlow.Options(stage)
+        string stageKey = SmithSympathyFlow.StageKey(state);
+        return SmithSympathyFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
-                $"{LocalizationRoot}.pages.{SmithSympathyFlow.StageKey(stage)}.options.{SmithSympathyFlow.ActionKey(action)}",
+                $"{LocalizationRoot}.pages.{stageKey}.options.{SmithSympathyFlow.ActionKey(action)}",
                 Array.Empty<IHoverTip>()))
             .ToArray();
+    }
+
+    private async Task ReplaceSealWithLedgerAsync(SmithSympathyStandard standard)
+    {
+        if (Owner is null) return;
+        SmithSpectatorLedger? existingLedger = Owner.Relics
+            .OfType<SmithSpectatorLedger>()
+            .FirstOrDefault();
+        SmithLedgerVariant variant = standard == SmithSympathyStandard.Exchange
+            ? SmithLedgerVariant.Exchange
+            : SmithLedgerVariant.Sympathy;
+        if (existingLedger is not null)
+        {
+            existingLedger.ConfigureVariant(variant);
+            return;
+        }
+
+        PlatoCivicSeal? seal = Owner.Relics.OfType<PlatoCivicSeal>().FirstOrDefault();
+        if (seal is not null)
+            await RelicCmd.Remove(seal);
+        await RelicCmd.Obtain<SmithSpectatorLedger>(Owner);
+        Owner.Relics.OfType<SmithSpectatorLedger>().FirstOrDefault()?.ConfigureVariant(variant);
     }
 
     private SmithSympathyState? TryRestoreState()

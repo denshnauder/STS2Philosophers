@@ -7,9 +7,9 @@ internal enum SmithSympathyAction { None, SympathyOrder, ExchangeOrder, Preserve
 internal enum SmithSympathyStandard { None, Sympathy, Exchange, Arrangement }
 
 /// <summary>
-/// Smith's first-act room on the freedom-and-institutions line. The player
-/// either adopts the sympathy route (sympathy as order or exchange as order) or
-/// keeps Plato's arrangement and gives up the act's fixed slot.
+/// Adam Smith's event on the Sympathy and Public Action (互换) line.
+/// - Act 1 question (ActIndex == 1, EdgeId == WESTERN_EDGE_174): 3 pages (A -> B Sympathy / C Decline).
+/// - Act 2 fixed (ActIndex == 2, EdgeId == WESTERN_EDGE_116): 4 pages (A -> B Sympathy / C Exchange / D Leave).
 /// </summary>
 internal sealed class SmithSympathyState : IJsonOnDeserialized
 {
@@ -17,6 +17,8 @@ internal sealed class SmithSympathyState : IJsonOnDeserialized
     public const string SourceNodeId = "PLATO__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string AdoptedNodeId = "ADAM_SMITH__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string CompletionEdgeId = "WESTERN_EDGE_054";
+    public const string EarlyQuestionEdgeId = "WESTERN_EDGE_174";
+    public const string ActTwoFixedEdgeId = "WESTERN_EDGE_116";
 
     public int Version { get; set; } = CurrentVersion;
     public string InstanceId { get; set; } = string.Empty;
@@ -30,12 +32,18 @@ internal sealed class SmithSympathyState : IJsonOnDeserialized
 
     public int ActIndex { get; set; } = 1;
     public string EdgeId { get; set; } = CompletionEdgeId;
-    // The node this room's fixed edge leads to. The default room adopts Smith;
-    // the early turn room already stands on Smith and completes on 175 to Mill.
     public string TargetNodeId { get; set; } = AdoptedNodeId;
     public string RoomSourceNodeId { get; set; } = SourceNodeId;
 
+    public bool IsEarlyQuestion => ActIndex == 1 && EdgeId == EarlyQuestionEdgeId;
+
     public static SmithSympathyState Create(string instanceId) => CreateAt(instanceId, 2, CompletionEdgeId);
+
+    public static SmithSympathyState CreateActOneQuestion(string instanceId) =>
+        CreateAt(instanceId, 1, EarlyQuestionEdgeId, AdoptedNodeId, SourceNodeId);
+
+    public static SmithSympathyState CreateActTwoFixed(string instanceId) =>
+        CreateAt(instanceId, 2, ActTwoFixedEdgeId, AdoptedNodeId, SourceNodeId);
 
     public static SmithSympathyState CreateAt(string instanceId, int actIndex, string edgeId,
         string? targetNodeId = null, string? roomSourceNodeId = null) => new()
@@ -65,11 +73,11 @@ internal sealed class SmithSympathyState : IJsonOnDeserialized
             || ConfirmedActions.Any(action => !Enum.IsDefined(action))
             || Closed && PendingAction != SmithSympathyAction.None
             || PendingAction != SmithSympathyAction.None
-                && !SmithSympathyFlow.Options(Stage).Contains(PendingAction)) return false;
+                && !SmithSympathyFlow.Options(this).Contains(PendingAction)) return false;
         var replay = CreateAt(InstanceId, ActIndex, EdgeId, TargetNodeId, RoomSourceNodeId);
         foreach (SmithSympathyAction action in ConfirmedActions)
         {
-            if (replay.Closed || !SmithSympathyFlow.Options(replay.Stage).Contains(action)) return false;
+            if (replay.Closed || !SmithSympathyFlow.Options(replay).Contains(action)) return false;
             SmithSympathyFlow.Apply(replay, action);
         }
         return Stage == replay.Stage && Standard == replay.Standard && EdgeCommitted == replay.EdgeCommitted
@@ -79,8 +87,18 @@ internal sealed class SmithSympathyState : IJsonOnDeserialized
 
 internal static class SmithSympathyFlow
 {
-    public static IReadOnlyList<SmithSympathyAction> Options(SmithSympathyStage stage) => stage switch
+    public static IReadOnlyList<SmithSympathyAction> Options(SmithSympathyStage stage) =>
+        Options(stage, isEarlyQuestion: false);
+
+    public static IReadOnlyList<SmithSympathyAction> Options(SmithSympathyState state) =>
+        Options(state.Stage, state.IsEarlyQuestion);
+
+    public static IReadOnlyList<SmithSympathyAction> Options(
+        SmithSympathyStage stage,
+        bool isEarlyQuestion) => stage switch
     {
+        SmithSympathyStage.Invitation when isEarlyQuestion =>
+            [SmithSympathyAction.SympathyOrder, SmithSympathyAction.PreserveArrangement],
         SmithSympathyStage.Invitation =>
             [SmithSympathyAction.SympathyOrder, SmithSympathyAction.ExchangeOrder,
                 SmithSympathyAction.PreserveArrangement],
@@ -92,7 +110,7 @@ internal static class SmithSympathyFlow
     public static bool TryPrepare(SmithSympathyState state, SmithSympathyAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != SmithSympathyAction.None
-            || !Options(state.Stage).Contains(action)) return false;
+            || !Options(state).Contains(action)) return false;
         state.PendingAction = action;
         return true;
     }
@@ -133,8 +151,19 @@ internal static class SmithSympathyFlow
         bool declines = action == SmithSympathyAction.PreserveArrangement;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
             && !graph.TryApply(journey, state.EdgeId)) return false;
-        if (declines && !journey.DeclinedFixedActs.Contains(state.ActIndex)
-            && !graph.TryDecline(journey, "Fixed", state.ActIndex)) return false;
+        if (declines)
+        {
+            if (state.IsEarlyQuestion)
+            {
+                if (!journey.ResolvedQuestionActs.Contains(1))
+                    graph.TryReserveQuestion(journey, 1);
+            }
+            else if (!journey.DeclinedFixedActs.Contains(state.ActIndex)
+                && !graph.TryDecline(journey, "Fixed", state.ActIndex))
+            {
+                return false;
+            }
+        }
         Apply(state, action);
         return IsRouteConsistent(state, journey);
     }
@@ -143,6 +172,18 @@ internal static class SmithSympathyFlow
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
+        if (state.IsEarlyQuestion)
+        {
+            if (!state.EdgeCommitted && !state.FixedDeclined)
+                return journey.LastFixedAct == 1 && !adopted && !journey.ResolvedQuestionActs.Contains(1)
+                    && journey.CurrentNodeId == state.RoomSourceNodeId;
+            if (state.EdgeCommitted)
+                return !state.FixedDeclined && adopted && journey.ResolvedQuestionActs.Contains(1)
+                    && journey.CurrentNodeId == state.TargetNodeId;
+            return !adopted && journey.ResolvedQuestionActs.Contains(1)
+                && journey.CurrentNodeId == state.RoomSourceNodeId;
+        }
+
         int declined = state.ActIndex;
         if (!state.EdgeCommitted && !state.FixedDeclined)
             return journey.LastFixedAct == state.ActIndex && !adopted && !journey.DeclinedFixedActs.Contains(declined)
@@ -154,14 +195,43 @@ internal static class SmithSympathyFlow
             && journey.CurrentNodeId == state.RoomSourceNodeId;
     }
 
-    public static string DescriptionKey(SmithSympathyState state) => state.Stage switch
+    public static string DescriptionKey(SmithSympathyState state)
     {
-        SmithSympathyStage.Invitation => "INVITATION",
-        SmithSympathyStage.ResultSympathy => "RESULT_SYMPATHY",
-        SmithSympathyStage.ResultExchange => "RESULT_EXCHANGE",
-        SmithSympathyStage.ResultArrangement => "RESULT_ARRANGEMENT",
-        _ => "INVITATION",
-    };
+        if (state.Closed)
+        {
+            if (state.IsEarlyQuestion)
+                return state.Standard == SmithSympathyStandard.Sympathy ? "ACT1_B_RESULT" : "ACT1_C_RESULT";
+            return state.Standard switch
+            {
+                SmithSympathyStandard.Sympathy => "ACT2_B_RESULT",
+                SmithSympathyStandard.Exchange => "ACT2_C_RESULT",
+                _ => "ACT2_D_RESULT",
+            };
+        }
+
+        if (state.IsEarlyQuestion)
+        {
+            return state.Stage switch
+            {
+                SmithSympathyStage.Invitation => "ACT1_INVITATION",
+                SmithSympathyStage.ResultSympathy => "ACT1_RESULT_SYMPATHY",
+                SmithSympathyStage.ResultArrangement => "ACT1_RESULT_ARRANGEMENT",
+                _ => "ACT1_INVITATION",
+            };
+        }
+
+        return state.Stage switch
+        {
+            SmithSympathyStage.Invitation => "INVITATION",
+            SmithSympathyStage.ResultSympathy => "RESULT_SYMPATHY",
+            SmithSympathyStage.ResultExchange => "RESULT_EXCHANGE",
+            SmithSympathyStage.ResultArrangement => "RESULT_ARRANGEMENT",
+            _ => "INVITATION",
+        };
+    }
+
+    public static string StageKey(SmithSympathyState state) =>
+        state.IsEarlyQuestion ? $"ACT1_{UpperSnake(state.Stage.ToString())}" : UpperSnake(state.Stage.ToString());
 
     public static string StageKey(SmithSympathyStage stage) => UpperSnake(stage.ToString());
     public static string ActionKey(SmithSympathyAction action) => UpperSnake(action.ToString());

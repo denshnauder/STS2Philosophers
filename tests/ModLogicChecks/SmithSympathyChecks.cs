@@ -76,5 +76,52 @@ internal static class SmithSympathyChecks
                     $"Smith's {stage} page key {key} must exist in {language}.");
             }
         }
+        // ENC-218: Act 1 early question (3 pages: A -> B Sympathy / C Decline)
+        WesternJourneyState earlyAcceptJourney = earlyGraph.Start(SmithSympathyState.SourceNodeId);
+        earlyAcceptJourney.RouteId = "SYMPATHY_AND_PUBLIC_ACTION";
+        earlyAcceptJourney.RouteRules = true;
+        var earlyAccept = SmithSympathyState.CreateActOneQuestion("SMITH_SYMPATHY:EARLY:1");
+        Check(earlyAccept.IsEarlyQuestion
+              && SmithSympathyFlow.Options(earlyAccept).SequenceEqual(
+                  [SmithSympathyAction.SympathyOrder, SmithSympathyAction.PreserveArrangement]),
+            "Act 1 Smith question must expose only the two early options (B Sympathy / C Decline).");
+        Check(SmithSympathyFlow.TryPrepare(earlyAccept, SmithSympathyAction.SympathyOrder)
+              && SmithSympathyFlow.TryCommitPending(earlyAccept, earlyAcceptJourney, earlyGraph)
+              && earlyAccept.EdgeCommitted
+              && earlyAcceptJourney.CompletedEdgeIds.Contains(SmithSympathyState.EarlyQuestionEdgeId)
+              && earlyAcceptJourney.CurrentNodeId == SmithSympathyState.AdoptedNodeId
+              && earlyAcceptJourney.ResolvedQuestionActs.Contains(1),
+            "Act 1 early accept must commit WESTERN_EDGE_174 and advance to Adam Smith.");
+        Check(SmithSympathyFlow.TryPrepare(earlyAccept, SmithSympathyAction.Leave)
+              && SmithSympathyFlow.TryCommitPending(earlyAccept, earlyAcceptJourney, earlyGraph)
+              && earlyAccept.Closed
+              && SmithSympathyFlow.DescriptionKey(earlyAccept) == "ACT1_B_RESULT",
+            "Act 1 early accept must close on ACT1_B_RESULT.");
+        earlyAcceptJourney.LastFixedAct = 2;
+        Check(earlyGraph.GetEligibleEdges(earlyAcceptJourney, "Fixed").Any(e => e.EdgeId == "WESTERN_EDGE_175"),
+            "After Act 1 early Smith accept, Act 2 fixed must hand over to Mill via WESTERN_EDGE_175.");
+
+        WesternJourneyState earlyDeclineJourney = earlyGraph.Start(SmithSympathyState.SourceNodeId);
+        earlyDeclineJourney.RouteId = "SYMPATHY_AND_PUBLIC_ACTION";
+        earlyDeclineJourney.RouteRules = true;
+        var earlyDecline = SmithSympathyState.CreateActOneQuestion("SMITH_SYMPATHY:EARLY:2");
+        Check(SmithSympathyFlow.TryPrepare(earlyDecline, SmithSympathyAction.PreserveArrangement)
+              && SmithSympathyFlow.TryCommitPending(earlyDecline, earlyDeclineJourney, earlyGraph)
+              && earlyDecline.FixedDeclined
+              && earlyDeclineJourney.CurrentNodeId == SmithSympathyState.SourceNodeId
+              && earlyDeclineJourney.ResolvedQuestionActs.Contains(1),
+            "Act 1 early decline must keep Plato node and mark Act 1 question resolved.");
+        Check(SmithSympathyFlow.TryPrepare(earlyDecline, SmithSympathyAction.Leave)
+              && SmithSympathyFlow.TryCommitPending(earlyDecline, earlyDeclineJourney, earlyGraph)
+              && earlyDecline.Closed
+              && SmithSympathyFlow.DescriptionKey(earlyDecline) == "ACT1_C_RESULT",
+            "Act 1 early decline must close on ACT1_C_RESULT.");
+
+        // Trigger policy: Division seal (HasExchangeSeal == false) must never trigger Adam Smith
+        SmithSympathyTriggerContext wrongSealContext = new(
+            true, true, true, 0, true, 1, SmithSympathyState.SourceNodeId, 1,
+            true, false, false, false, false, true, RouteAct: 1, IsEarlyQuestion: true, HasExchangeSeal: false);
+        Check(!SmithSympathyTriggerPolicy.ShouldInsert(wrongSealContext),
+            "Adam Smith must not trigger without the Exchange variant of Civic Seal.");
     }
 }
