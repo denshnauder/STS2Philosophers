@@ -40,6 +40,8 @@ internal static class RouteTurnQuestionPatch
         if (journey.RetainedEnding || journey.ResolvedQuestionActs.Contains(1)) return null;
         if (WesternQuestionNodePolicy.HasOpenQuestion(shared)) return null;
         if (journey.CurrentNodeId != journey.EntryNodeId) return null;
+        if (journey.CurrentNodeId == ZenoCivicChallengeState.SourceNodeId
+            && journey.RouteId is "CHECKS_AND_JUSTICE" or "SYMPATHY_AND_PUBLIC_ACTION") return null;
         // The fork is asked once per run: an answered record means the run already
         // chose, and staying is an answer too.
         // An unreadable record is no answer: it must not spend the fork, or a save

@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -57,10 +58,22 @@ public sealed class MontesquieuBalance : EventModel
             {
                 Block("MontesquieuBalance entry persistence is unknown."); return;
             }
-            if (state.PendingAction != MontesquieuBalanceAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+            if (state.PendingAction != MontesquieuBalanceAction.None)
             {
-                Block("The saved MontesquieuBalance choice remains blocked for recovery."); return;
+                MontesquieuBalanceAction pendingAction = state.PendingAction;
+                if (!CommitPending(shared, state))
+                {
+                    Block("The saved MontesquieuBalance choice remains blocked for recovery."); return;
+                }
+                if (pendingAction == MontesquieuBalanceAction.Leave
+                    && state.Standard is MontesquieuBalanceStandard.Separation or MontesquieuBalanceStandard.Balance)
+                {
+                    await ReplaceSealWithCharterAsync(state.Standard);
+                }
+                if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
+                {
+                    Block("The saved MontesquieuBalance choice remains blocked for recovery."); return;
+                }
             }
             if (state.Voltaire is { PendingAction: not VoltaireToleranceAction.None } segment)
             {
@@ -108,6 +121,11 @@ public sealed class MontesquieuBalance : EventModel
             if (!IsActiveRoom(run) || !CommitPending(shared, state))
             {
                 Block($"MontesquieuBalance choice could not commit: {action}."); return;
+            }
+            if (action == MontesquieuBalanceAction.Leave
+                && state.Standard is MontesquieuBalanceStandard.Separation or MontesquieuBalanceStandard.Balance)
+            {
+                await ReplaceSealWithCharterAsync(state.Standard);
             }
             if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
             {
@@ -157,22 +175,35 @@ public sealed class MontesquieuBalance : EventModel
         }
         MontesquieuBalanceStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        var options = MontesquieuBalanceFlow.Options(stage)
+        string stageKey = MontesquieuBalanceFlow.StageKey(state);
+        return MontesquieuBalanceFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
-                $"{LocalizationRoot}.pages.{MontesquieuBalanceFlow.StageKey(stage)}.options.{MontesquieuBalanceFlow.ActionKey(action)}",
+                $"{LocalizationRoot}.pages.{stageKey}.options.{MontesquieuBalanceFlow.ActionKey(action)}",
                 Array.Empty<IHoverTip>()))
-            .ToList();
-        if (state.Voltaire is { Closed: false } tolerant && tolerant.IsUsable()
-            && stage is MontesquieuBalanceStage.ResultSeparation or MontesquieuBalanceStage.ResultBalance
-                or MontesquieuBalanceStage.ResultPrivilege)
+            .ToArray();
+    }
+
+    private async Task ReplaceSealWithCharterAsync(MontesquieuBalanceStandard standard)
+    {
+        if (Owner is null) return;
+        MontesquieuThreeCabinetCharter? existingCharter = Owner.Relics
+            .OfType<MontesquieuThreeCabinetCharter>()
+            .FirstOrDefault();
+        MontesquieuCharterVariant variant = standard == MontesquieuBalanceStandard.Separation
+            ? MontesquieuCharterVariant.Division
+            : MontesquieuCharterVariant.Interlock;
+        if (existingCharter is not null)
         {
-            options.Insert(0, new EventOption(this,
-                () => AskVoltaire(state, instanceId),
-                $"{LocalizationRoot}.pages.{MontesquieuBalanceFlow.StageKey(stage)}.options.ASK_VOLTAIRE",
-                Array.Empty<IHoverTip>()));
+            existingCharter.ConfigureVariant(variant);
+            return;
         }
-        return options;
+
+        PlatoCivicSeal? seal = Owner.Relics.OfType<PlatoCivicSeal>().FirstOrDefault();
+        if (seal is not null)
+            await RelicCmd.Remove(seal);
+        await RelicCmd.Obtain<MontesquieuThreeCabinetCharter>(Owner);
+        Owner.Relics.OfType<MontesquieuThreeCabinetCharter>().FirstOrDefault()?.ConfigureVariant(variant);
     }
 
     private MontesquieuBalanceState? TryRestoreState()

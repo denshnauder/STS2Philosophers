@@ -28,21 +28,52 @@ internal static class MontesquieuBalancePatch
         MontesquieuBalanceState? saved = shared.MontesquieuBalance;
         MontesquieuBalance? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        PlatoCivicSeal? seal = run.Players[0].Relics.OfType<PlatoCivicSeal>().SingleOrDefault();
+        bool hasDivisionSeal = seal is not null && seal.ResolveVariant() == PlatoCivicSealVariant.Division;
+        bool isChecksRoute = string.Equals(journey?.RouteId, "CHECKS_AND_JUSTICE", StringComparison.Ordinal);
+
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
-        // A route that names Montesquieu in a later act brings its own fixed edge
-        // and its own position; otherwise this stays the first act's question.
+
+        // Act 1 map question on the Division (CHECKS_AND_JUSTICE) line:
+        // eligible only at real map question nodes (not at fixed act boundaries).
+        if (!FixedEntryScope.Active && run.CurrentActIndex == 0 && isChecksRoute)
+        {
+            bool earlyEdgeEligible = journey is not null
+                && !journey.ResolvedQuestionActs.Contains(1)
+                && graph.GetEligibleEdges(journey, "Question")
+                    .Any(edge => edge.EdgeId == MontesquieuBalanceState.EarlyQuestionEdgeId);
+            MontesquieuBalanceTriggerContext earlyContext = new(
+                RunManager.Instance.IsInProgress, NativeQuestionNodeEvents.IsEntry(run), run.Players.Count == 1,
+                run.CurrentActIndex, true, 1, journey?.CurrentNodeId, journey?.LastFixedAct ?? 0,
+                earlyEdgeEligible, saved is not null, saved?.IsUsable() == true, saved?.Closed == true,
+                saved is not null && journey is not null && MontesquieuBalanceFlow.IsRouteConsistent(saved, journey),
+                canonical is not null,
+                RouteAct: 1, IsEarlyQuestion: true, HasDivisionSeal: hasDivisionSeal);
+            if (!MontesquieuBalanceTriggerPolicy.ShouldInsert(earlyContext)) return null;
+            var earlyCandidate = saved ?? MontesquieuBalanceState.CreateActOneQuestion(
+                $"MONTESQUIEU_BALANCE:{run.Rng.Seed}:1");
+            if (journey is null || !MontesquieuBalanceFlow.IsRouteConsistent(earlyCandidate, journey)) return null;
+            shared.MontesquieuBalance = earlyCandidate;
+            Log.Info("[STS2Philosophers] Presenting Montesquieu's act-one balance question.");
+            return canonical;
+        }
+
+        // Act 2 fixed (after Ancient) on CHECKS_AND_JUSTICE, or legacy route-act placement.
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes
             .Where(route => route.RouteId == journey.RouteId)
             .Select(route => route.ActTwoFigure == "MONTESQUIEU" ? 2
                 : route.ActThreeFigure == "MONTESQUIEU" ? 3 : 0)
             .DefaultIfEmpty(0).First();
+        if (routeAct == 2 && !FixedEntryScope.Active) return null;
         string edgeId = routeAct >= 2
             ? graph.GetEligibleEdges(journey!, "Fixed")
                 .Where(edge => edge.Act == routeAct
                     && edge.ToNodeId == MontesquieuBalanceState.AdoptedNodeId)
                 .Select(edge => edge.EdgeId).FirstOrDefault()
-                ?? MontesquieuBalanceState.CompletionEdgeId
+                ?? MontesquieuBalanceState.ActTwoFixedEdgeId
             : MontesquieuBalanceState.CompletionEdgeId;
         bool edgeEligible = journey is not null
             && graph.GetEligibleEdges(journey, "Fixed").Any(edge => edge.EdgeId == edgeId);
@@ -55,14 +86,14 @@ internal static class MontesquieuBalancePatch
             saved is not null, saved?.IsUsable() == true, saved?.Closed == true,
             saved is not null && journey is not null && MontesquieuBalanceFlow.IsRouteConsistent(saved, journey),
             canonical is not null,
-            routeAct);
+            routeAct, IsEarlyQuestion: false, HasDivisionSeal: hasDivisionSeal);
         if (!MontesquieuBalanceTriggerPolicy.ShouldInsert(context)) return null;
         var candidate = saved ?? (routeAct >= 2
             ? MontesquieuBalanceState.CreateAt($"MONTESQUIEU_BALANCE:{run.Rng.Seed}:{routeAct}", routeAct, edgeId)
             : MontesquieuBalanceState.Create($"MONTESQUIEU_BALANCE:{run.Rng.Seed}:1"));
         if (journey is null || !MontesquieuBalanceFlow.IsRouteConsistent(candidate, journey)) return null;
         shared.MontesquieuBalance = candidate;
-        Log.Info("[STS2Philosophers] Presenting Montesquieu's balance question.");
+        Log.Info("[STS2Philosophers] Presenting Montesquieu's balance event.");
         return canonical;
     }
 

@@ -123,5 +123,51 @@ internal static class MontesquieuBalanceChecks
         Check(!tampered.IsUsable(), "A standard without its recorded action must be rejected.");
         tampered.Version = MontesquieuBalanceState.CurrentVersion + 1;
         Check(!tampered.IsUsable(), "An unknown state version must be rejected.");
+
+        // ENC-217: Act 1 early question (3 pages: A -> B Interlock / C Decline)
+        WesternJourneyState earlyAcceptJourney = graph.Start(MontesquieuBalanceState.SourceNodeId);
+        earlyAcceptJourney.RouteId = "CHECKS_AND_JUSTICE";
+        var earlyAccept = MontesquieuBalanceState.CreateActOneQuestion("MONTESQUIEU_BALANCE:EARLY:1");
+        Check(earlyAccept.IsEarlyQuestion
+              && MontesquieuBalanceFlow.Options(earlyAccept).SequenceEqual(
+                  [MontesquieuBalanceAction.BalanceFactions, MontesquieuBalanceAction.PreservePrivilege]),
+            "Act 1 Montesquieu question must expose only the two early options (B Interlock / C Decline).");
+        Check(MontesquieuBalanceFlow.TryPrepare(earlyAccept, MontesquieuBalanceAction.BalanceFactions)
+              && MontesquieuBalanceFlow.TryCommitPending(earlyAccept, earlyAcceptJourney, graph)
+              && earlyAccept.EdgeCommitted
+              && earlyAcceptJourney.CompletedEdgeIds.Contains(MontesquieuBalanceState.EarlyQuestionEdgeId)
+              && earlyAcceptJourney.CurrentNodeId == MontesquieuBalanceState.AdoptedNodeId
+              && earlyAcceptJourney.ResolvedQuestionActs.Contains(1),
+            "Act 1 early accept must commit WESTERN_EDGE_171 and advance to Montesquieu.");
+        Check(MontesquieuBalanceFlow.TryPrepare(earlyAccept, MontesquieuBalanceAction.Leave)
+              && MontesquieuBalanceFlow.TryCommitPending(earlyAccept, earlyAcceptJourney, graph)
+              && earlyAccept.Closed
+              && MontesquieuBalanceFlow.DescriptionKey(earlyAccept) == "ACT1_B_RESULT",
+            "Act 1 early accept must close on ACT1_B_RESULT.");
+        earlyAcceptJourney.LastFixedAct = 2;
+        Check(graph.GetEligibleEdges(earlyAcceptJourney, "Fixed").Any(e => e.EdgeId == "WESTERN_EDGE_172"),
+            "After Act 1 early Montesquieu accept, Act 2 fixed must open Kant via WESTERN_EDGE_172.");
+
+        WesternJourneyState earlyDeclineJourney = graph.Start(MontesquieuBalanceState.SourceNodeId);
+        earlyDeclineJourney.RouteId = "CHECKS_AND_JUSTICE";
+        var earlyDecline = MontesquieuBalanceState.CreateActOneQuestion("MONTESQUIEU_BALANCE:EARLY:2");
+        Check(MontesquieuBalanceFlow.TryPrepare(earlyDecline, MontesquieuBalanceAction.PreservePrivilege)
+              && MontesquieuBalanceFlow.TryCommitPending(earlyDecline, earlyDeclineJourney, graph)
+              && earlyDecline.FixedDeclined
+              && earlyDeclineJourney.CurrentNodeId == MontesquieuBalanceState.SourceNodeId
+              && earlyDeclineJourney.ResolvedQuestionActs.Contains(1),
+            "Act 1 early decline must keep Plato node and mark Act 1 question resolved.");
+        Check(MontesquieuBalanceFlow.TryPrepare(earlyDecline, MontesquieuBalanceAction.Leave)
+              && MontesquieuBalanceFlow.TryCommitPending(earlyDecline, earlyDeclineJourney, graph)
+              && earlyDecline.Closed
+              && MontesquieuBalanceFlow.DescriptionKey(earlyDecline) == "ACT1_C_RESULT",
+            "Act 1 early decline must close on ACT1_C_RESULT.");
+
+        // Trigger policy: Exchange seal (HasDivisionSeal == false) must never trigger Montesquieu
+        MontesquieuBalanceTriggerContext wrongSealContext = new(
+            true, true, true, 0, true, 1, MontesquieuBalanceState.SourceNodeId, 1,
+            true, false, false, false, false, true, RouteAct: 1, IsEarlyQuestion: true, HasDivisionSeal: false);
+        Check(!MontesquieuBalanceTriggerPolicy.ShouldInsert(wrongSealContext),
+            "Montesquieu must not trigger without the Division variant of Civic Seal.");
     }
 }
