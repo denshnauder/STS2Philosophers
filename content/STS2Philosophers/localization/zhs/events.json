@@ -3166,9 +3166,9 @@
  "PHILOSOPHERS_GAZE.pages.ZHUANGZI_INTRO.options.ZHUANGZI_ROPE.title": "松一松岸绳",
  "PHILOSOPHERS_GAZE.pages.ZHUANGZI_INTRO.options.ZHUANGZI_ROPE.description": "",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.description": "杨朱正替一枚圆璧穿绳。禽子坐在门边，问他，若拔去身上一根毛便能救济天下，他肯不肯。杨朱把绳头抽齐：“天下哪是一根毛救得了的？”\n\n禽子又问：“就算救得了呢？”杨朱没有回答。禽子在门边站了一会儿，出门去找孟孙阳。",
- "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.options.YANGZHU_OUTSIDE.title": "跟禽子到门外",
+ "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.options.YANGZHU_OUTSIDE.title": "跟去听门外作答",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.options.YANGZHU_OUTSIDE.description": "",
- "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.options.YANGZHU_INSIDE.title": "在席上再坐片刻",
+ "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.options.YANGZHU_INSIDE.title": "在席上歇片刻",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.options.YANGZHU_INSIDE.description": "",
  "PHILOSOPHERS_GAZE.pages.HUISHI_RESULT_BAMBOO.description": "你把两根竹筹并在一起，留下骨筹。惠施让你闭上眼，从这一对里摸出长的。你一下就摸对了。\n\n“你亲口说它们同，手怎么又认出不同来？”他把骨筹抵在短竹筹旁。两端齐平。“这一根也有它的同伴。你方才看的是竹，现在看的又是什么？”他松开手，等着你给这三根筹换个排法。",
  "PHILOSOPHERS_GAZE.pages.HUISHI_RESULT_BAMBOO.options.AGAIN.title": "再出一题",
@@ -3226,8 +3226,8 @@
  "PHILOSOPHERS_GAZE.pages.ZHUANGZI_RESULT_WALK.options.DECLINE.description": "",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_TAKE.description": "你问杨朱，能不能带上这块璧。杨朱把绳圈搁在你摊开的掌心，绳子一动，席上的璧转了小半圈。门外又响起说话声，这次问的是路。",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_TAKE.options.ACCEPT.title": "全生",
- "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_TAKE.options.ACCEPT.description": "替换【水玉】为【全生璧】。回合结束保留至多2点未用能量并在下回合返还；期间受到的攻击伤害降低50%。",
+ "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_TAKE.options.ACCEPT.description": "获得【全生璧】：失去水玉，回合结束时保留至多2点未消耗能量并在下回合返还；期间受到的攻击伤害降低50%",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_COIL.description": "你把绳圈理圆，搁回席上。杨朱伸手接了过去。你起身时，腰间的水玉轻轻碰了一下门框。他听见了，抬头同你点了点头。",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_COIL.options.DECLINE.title": "谢绝杨朱",
- "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_COIL.options.DECLINE.description": "保留【水玉】"
+ "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_COIL.options.DECLINE.description": ""
 }

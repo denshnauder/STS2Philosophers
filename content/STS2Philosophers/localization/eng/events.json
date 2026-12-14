@@ -3166,9 +3166,9 @@
  "PHILOSOPHERS_GAZE.pages.ZHUANGZI_INTRO.options.ZHUANGZI_ROPE.title": "Loosen the shore rope",
  "PHILOSOPHERS_GAZE.pages.ZHUANGZI_INTRO.options.ZHUANGZI_ROPE.description": "",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.description": "Yang Zhu is threading a rope through a round bi. Qinzi sits by the door and asks whether he would pluck one hair from his body if it could save the world. Yang Zhu evens the rope ends: \"How could the world be saved by one hair?\"\n\nQinzi asks again: \"And if it could?\" Yang Zhu does not answer. Qinzi waits by the door a while, then goes out to find Meng Sunyang.",
- "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.options.YANGZHU_OUTSIDE.title": "Follow Qinzi outside",
+ "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.options.YANGZHU_OUTSIDE.title": "Follow outside to hear the answer",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.options.YANGZHU_OUTSIDE.description": "",
- "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.options.YANGZHU_INSIDE.title": "Sit a while longer on the mat",
+ "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.options.YANGZHU_INSIDE.title": "Rest a moment on the mat",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_INTRO.options.YANGZHU_INSIDE.description": "",
  "PHILOSOPHERS_GAZE.pages.HUISHI_RESULT_BAMBOO.description": "You put the two bamboo counters together and leave the bone one aside. Huishi asks you to close your eyes and pick the longer from the pair by touch. You do it at once.\n\n\"You say they are the same, so why does your hand recognize a difference?\" He sets the bone counter against the short bamboo one. Their ends are level. \"This one has its own pair. You were looking at bamboo; what are you looking at now?\" He lets go and waits for you to rearrange the three counters.",
  "PHILOSOPHERS_GAZE.pages.HUISHI_RESULT_BAMBOO.options.AGAIN.title": "Ask for another puzzle",
@@ -3226,8 +3226,8 @@
  "PHILOSOPHERS_GAZE.pages.ZHUANGZI_RESULT_WALK.options.DECLINE.description": "",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_TAKE.description": "You ask Yang Zhu whether you may take the bi. He lays the rope loop in your open palm; the rope moves, and the bi on the mat turns a little. The voices outside start again, this time asking about the road.",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_TAKE.options.ACCEPT.title": "Preserve life",
- "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_TAKE.options.ACCEPT.description": "Replace the Water Jade with the Whole Life Bi: At the end of your turn, retain up to 2 unspent Energy and return it next turn; attack damage taken in between is reduced by 50%.",
+ "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_TAKE.options.ACCEPT.description": "Obtain [Whole Life Bi]: Lose Water Jade. At the end of your turn, retain up to 2 unspent Energy and return it next turn; Attack damage taken during this time is reduced by 50%.",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_COIL.description": "You smooth the rope loop and set it back on the mat. Yang Zhu reaches out and takes it. As you rise, the Water Jade at your waist knocks softly against the doorframe. He hears it and looks up, nodding to you.",
  "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_COIL.options.DECLINE.title": "Decline Yang Zhu",
- "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_COIL.options.DECLINE.description": "Keep the Water Jade."
+ "PHILOSOPHERS_GAZE.pages.YANGZHU_RESULT_COIL.options.DECLINE.description": ""
 }

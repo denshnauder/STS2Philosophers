@@ -1115,8 +1115,22 @@ Check(quanShengBiState.TryTakePreservedEnergy(2, out int returnedEnergy)
       && !quanShengBiState.DamageReductionActive
       && !quanShengBiState.TryTakePreservedEnergy(2, out _),
     "Whole Life Bi must return preserved Energy exactly once and end protection.");
-Check(!quanShengBiState.EvaluateTurnEnd(2, remainingEnergy: 0, maximumPreservedEnergy: 2),
-    "Whole Life Bi must remain inactive when no Energy is left.");
+Check(!quanShengBiState.EvaluateTurnEnd(2, remainingEnergy: 0, maximumPreservedEnergy: 2)
+      && quanShengBiState.PreservedEnergy == 0
+      && !quanShengBiState.DamageReductionActive,
+    "Whole Life Bi must remain inactive when 0 Energy is left.");
+Check(quanShengBiState.EvaluateTurnEnd(3, remainingEnergy: 1, maximumPreservedEnergy: 2)
+      && quanShengBiState.PreservedEnergy == 1
+      && quanShengBiState.DamageReductionActive
+      && quanShengBiState.TryTakePreservedEnergy(4, out int oneReturned)
+      && oneReturned == 1
+      && !quanShengBiState.DamageReductionActive,
+    "Whole Life Bi must preserve 1 Energy when 1 is left and return it once.");
+Check(quanShengBiState.EvaluateTurnEnd(4, remainingEnergy: 2, maximumPreservedEnergy: 2)
+      && quanShengBiState.PreservedEnergy == 2
+      && quanShengBiState.TryTakePreservedEnergy(5, out int twoReturned)
+      && twoReturned == 2,
+    "Whole Life Bi must preserve 2 Energy when 2 are left and return them once.");
 quanShengBiState.EndCombat();
 Check(quanShengBiState.PreservedEnergy == 0
       && quanShengBiState.LastEvaluatedTurn == 0,
@@ -1674,7 +1688,7 @@ foreach (PhilosophersGazePage page in eastPages)
 }
 
 Check(eastPages.Length == 31, "The final East flow must contain exactly 31 pages.");
-Check(eastOptionCount == 55, "The final East flow must contain exactly 55 page options.");
+Check(eastOptionCount == 54, "The final East flow must contain exactly 54 page options.");
 
 PhilosophersGazeTransition[] rootRelicTransitions =
 [
@@ -1753,6 +1767,10 @@ Check(Transition(PhilosophersGazePage.HUISHI_RESULT_BAMBOO, PhilosophersGazeOpti
       && Transition(PhilosophersGazePage.YANGZHU_RESULT_OUTSIDE, PhilosophersGazeOption.YangzhuTake).Destination
           == PhilosophersGazePage.YANGZHU_RESULT_TAKE
       && Transition(PhilosophersGazePage.YANGZHU_RESULT_OUTSIDE, PhilosophersGazeOption.YangzhuCoil).Destination
+          == PhilosophersGazePage.YANGZHU_RESULT_COIL
+      && !PhilosophersGazeFlowPolicy.TryGetTransition(
+          PhilosophersGazePage.YANGZHU_RESULT_INSIDE, PhilosophersGazeOption.YangzhuTake, out _)
+      && Transition(PhilosophersGazePage.YANGZHU_RESULT_INSIDE, PhilosophersGazeOption.YangzhuCoil).Destination
           == PhilosophersGazePage.YANGZHU_RESULT_COIL,
     "The second-step Huishi, Zhuangzi, and Yangzhu pages must preserve their final accept/decline split.");
 

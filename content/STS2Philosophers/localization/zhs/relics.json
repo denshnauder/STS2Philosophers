@@ -93,7 +93,7 @@
   "ZHUANGZI_DA_HU.description": "若某一回合打出不超过2张牌，保留全部手牌，下回合开始时获得2点能量和3点临时敏捷，且下回合打出的第1张牌耗能变为0并额外打出一次。",
   "ZHUANGZI_DA_HU.flavor": "何不虑以为大樽，而浮乎江湖？",
   "YANGZHU_QUAN_SHENG_BI.title": "全生璧",
-  "YANGZHU_QUAN_SHENG_BI.description": "回合结束时，若有未消耗的能量，保全至多2点。直到下回合开始，受到的攻击伤害降低50%，随后返还保全的能量。",
+  "YANGZHU_QUAN_SHENG_BI.description": "回合结束时保留至多2点未消耗能量并在下回合返还；期间受到的攻击伤害降低50%。",
   "YANGZHU_QUAN_SHENG_BI.flavor": "全性保真，不以物累形。",
   "HUISHI_LI_WU_CHOU.title": "历物筹",
   "HUISHI_LI_WU_CHOU.description": "失去【墨色简】。每回合开始时，所有角色获得8点格挡；每回合首次击破敌方格挡时，获得1点能量、抽2张牌，并对所有敌人造成12点伤害。",

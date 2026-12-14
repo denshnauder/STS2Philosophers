@@ -143,6 +143,11 @@ public sealed class YangzhuQuanShengBi : RelicModel
         CardModel? cardSource,
         CardPlay? cardPlay)
     {
+        if (Owner.GetRelicById(ModelDb.GetId<LaoziShuiYu>()) is not null)
+        {
+            return 1m;
+        }
+
         return YangzhuQuanShengBiDamagePolicy.GetMultiplier(
             _yangzhuQuanShengBi.DamageReductionActive,
             target == Owner.Creature,
