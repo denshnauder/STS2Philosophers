@@ -1631,7 +1631,7 @@ foreach (PhilosophersGazePage page in eastPages)
 }
 
 Check(eastPages.Length == 31, "The final East flow must contain exactly 31 pages.");
-Check(eastOptionCount == 59, "The final East flow must contain exactly 59 page options.");
+Check(eastOptionCount == 58, "The final East flow must contain exactly 58 page options.");
 
 PhilosophersGazeTransition[] rootRelicTransitions =
 [
@@ -1671,8 +1671,12 @@ Check(Transition(PhilosophersGazePage.XUNZI_RESULT_EDGE, PhilosophersGazeOption.
           == PhilosophersGazeEffect.ReplaceWithXunziShengMoRepeatable
       && Transition(PhilosophersGazePage.XUNZI_RESULT_LINE, PhilosophersGazeOption.Accept).Effect
           == PhilosophersGazeEffect.ReplaceWithXunziShengMo
-      && Transition(PhilosophersGazePage.MENGZI_RESULT_FISH, PhilosophersGazeOption.Accept).Effect
+      && Transition(PhilosophersGazePage.MENGZI_RESULT_WHO, PhilosophersGazeOption.Accept).Effect
           == PhilosophersGazeEffect.ReplaceWithMengziXiongZhang
+      && !PhilosophersGazeFlowPolicy.TryGetTransition(
+          PhilosophersGazePage.MENGZI_RESULT_FISH, PhilosophersGazeOption.Accept, out _)
+      && Transition(PhilosophersGazePage.MENGZI_RESULT_FISH, PhilosophersGazeOption.Leave).Effect
+          == PhilosophersGazeEffect.RecordContinuationDecline
       && Transition(PhilosophersGazePage.QIN_RESULT_MAP, PhilosophersGazeOption.Accept).Effect
           == PhilosophersGazeEffect.ReplaceWithQinGuliShouChengXie
       && Transition(PhilosophersGazePage.HUISHI_RESULT_FIST, PhilosophersGazeOption.Accept).Effect
