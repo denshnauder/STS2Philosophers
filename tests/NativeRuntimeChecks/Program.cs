@@ -37,6 +37,11 @@ if (args.Contains("--enc197-only"))
     await PhilosophersGazeSaveRecoveryNativeChecks.Run();
     return;
 }
+if (args.Contains("--eastern-only"))
+{
+    await EasternQuestionEntryNativeChecks.Run();
+    return;
+}
 if (args.Contains("--enc198-only"))
 {
     await SlyCostReceiptNativeChecks.Run();

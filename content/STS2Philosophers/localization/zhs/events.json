@@ -3124,7 +3124,7 @@
  "PHILOSOPHERS_GAZE.pages.LAOZI_LOW.options.LEAVE.description": "",
  "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_EDGE.description": "你用掌心贴着木边走了一遍。鼓起的那一段摸起来很光滑，你的手也就跟着绕了过去。\n\n荀子请你按住线头，自己从两点之间提线一弹。墨痕笔直，方才最顺手的地方偏在墨痕外面。你把手掌重新贴上去，这回摸出了那一点弯。",
  "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_EDGE.options.ACCEPT.title": "立规",
- "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_EDGE.options.ACCEPT.description": "获得【绳墨】：失去木铎，每回合首次连续打出技能牌、攻击牌、技能牌时，获得1点力量和1点敏捷",
+ "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_EDGE.options.ACCEPT.description": "获得【绳墨】：失去木铎，每当你连续打出技能牌、攻击牌、技能牌时，获得1点力量和1点敏捷",
  "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_EDGE.options.DECLINE.title": "拒绝荀子",
  "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_EDGE.options.DECLINE.description": "保留【木铎】",
  "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_LINE.description": "你把墨线的一端按在点上，荀子在另一端收紧。你提起线，松手。啪的一声，木上多了一道细黑印。两点之间，多余的木头现出了窄窄一道月牙。\n\n荀子沿线刨去薄薄一屑，把墨线交还到你手边。“现在再弹一次。刨过了，也得验。”",

@@ -3124,7 +3124,7 @@
  "PHILOSOPHERS_GAZE.pages.LAOZI_LOW.options.LEAVE.description": "",
  "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_EDGE.description": "You run your palm along the edge of the door. The bulging section feels smooth, and your hand follows it. Xunzi asks you to hold one end of the line while he lifts it between the two dots and lets it snap. The ink mark is straight; the place that felt most natural lies outside it. You put your palm back and this time feel the slight curve.",
  "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_EDGE.options.ACCEPT.title": "Set the standard",
- "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_EDGE.options.ACCEPT.description": "Obtain the Ink Line: Lose the Muduo. The first time each turn you play Skill, Attack, Skill in sequence, gain 1 Strength and 1 Dexterity.",
+ "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_EDGE.options.ACCEPT.description": "Obtain the Ink Line: Lose the Muduo. Whenever you consecutively play a Skill, an Attack, and a Skill, gain 1 Strength and 1 Dexterity.",
  "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_EDGE.options.DECLINE.title": "Refuse Xunzi",
  "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_EDGE.options.DECLINE.description": "Keep the Muduo.",
  "PHILOSOPHERS_GAZE.pages.XUNZI_RESULT_LINE.description": "You press one end of the ink line to a dot; Xunzi pulls the other tight. You lift the line and release. Snap—a thin black mark appears on the wood. Between the two dots, the excess wood shows as a narrow crescent.\n\nXunzi planes away a thin shaving along the line and hands it back. \"Snap it again. After planing, it still must be tested.\"",

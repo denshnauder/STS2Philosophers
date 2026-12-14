@@ -262,7 +262,10 @@ public sealed partial class PhilosophersGaze : EventModel
                 await AcceptMengziXiongZhang();
                 break;
             case PhilosophersGazeEffect.ReplaceWithXunziShengMo:
-                await AcceptXunziShengMo();
+                await AcceptXunziShengMo(allowsMultipleTriggersPerTurn: false);
+                break;
+            case PhilosophersGazeEffect.ReplaceWithXunziShengMoRepeatable:
+                await AcceptXunziShengMo(allowsMultipleTriggersPerTurn: true);
                 break;
             case PhilosophersGazeEffect.ReplaceWithQinGuliShouChengXie:
                 await AcceptQinGuliShouChengXie();
@@ -410,7 +413,8 @@ public sealed partial class PhilosophersGaze : EventModel
 
     private Task AcceptMengziXiongZhang() => ReplaceWithMengziXiongZhang();
 
-    private Task AcceptXunziShengMo() => ReplaceWithXunziShengMo();
+    private Task AcceptXunziShengMo(bool allowsMultipleTriggersPerTurn = false) =>
+        ReplaceWithXunziShengMo(allowsMultipleTriggersPerTurn);
 
     private Task AcceptQinGuliShouChengXie() => ReplaceContinuationRelic<MoziShouChengTu, QinGuliShouChengXie>(
         PhilosophersGazeContinuationOption.QinGuliShouChengXie,
@@ -575,7 +579,7 @@ public sealed partial class PhilosophersGaze : EventModel
         }
     }
 
-    private async Task ReplaceWithXunziShengMo()
+    private async Task ReplaceWithXunziShengMo(bool allowsMultipleTriggersPerTurn = false)
     {
         if (!IsActiveEventRoom())
         {
@@ -602,6 +606,7 @@ public sealed partial class PhilosophersGaze : EventModel
 
             ContinuationResolutionSnapshot snapshot = RecordContinuation(owner);
             XunziShengMo replacement = (XunziShengMo)ModelDb.Relic<XunziShengMo>().ToMutable();
+            replacement.ConfigureTriggerMode(allowsMultipleTriggersPerTurn);
             try
             {
                 await RelicCmd.Replace(original, replacement);
@@ -613,9 +618,12 @@ public sealed partial class PhilosophersGaze : EventModel
                 return;
             }
 
+            XunziShengMo? obtained = owner.GetRelicById(ModelDb.GetId<XunziShengMo>()) as XunziShengMo;
             if (!PhilosophersGazeReplacementPolicy.IsXunziReplacementVerified(
                     owner.GetRelicById(ModelDb.GetId<KongziMuduo>()) is not null,
-                    owner.GetRelicById(ModelDb.GetId<XunziShengMo>()) is not null))
+                    obtained is not null,
+                    allowsMultipleTriggersPerTurn,
+                    obtained?.AllowsMultipleTriggersPerTurn ?? false))
             {
                 RestoreContinuation(owner, snapshot);
                 Log.Error("[STS2Philosophers] PhilosophersGaze did not finish because the Ink Line replacement could not be verified.");

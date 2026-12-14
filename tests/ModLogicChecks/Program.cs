@@ -380,6 +380,81 @@ Check(!restoredInkLine.RecordCard(XunziShengMoCardKind.Skill, new object()),
 Check(restoredInkLine.Progress == 0 && restoredInkLine.HasTriggeredThisTurn,
     "A restored trigger lock must remain authoritative over restored progress.");
 
+// ENC-207: Page B (Palm / Edge) repeatable Ink Line vs Page C (Ink Mark / Line) once-per-turn Ink Line
+XunziShengMoState pageCInkLine = new();
+pageCInkLine.ConfigureTriggerMode(allowsMultipleTriggersPerTurn: false);
+pageCInkLine.BeginCombat();
+pageCInkLine.BeginTurn();
+Check(PlayXunziShengMoCards(
+        ref pageCInkLine,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill) == 1,
+    "Page C (once-per-turn) Ink Line must grant only 1 trigger across two Skill-Attack-Skill groups in one turn.");
+Check(pageCInkLine.HasTriggeredThisTurn && !pageCInkLine.AllowsMultipleTriggersPerTurn,
+    "Page C Ink Line must lock after its first trigger in a turn.");
+
+XunziShengMoState pageBInkLine = new();
+pageBInkLine.ConfigureTriggerMode(allowsMultipleTriggersPerTurn: true);
+pageBInkLine.BeginCombat();
+pageBInkLine.BeginTurn();
+Check(PlayXunziShengMoCards(
+        ref pageBInkLine,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill) == 2,
+    "Page B (repeatable) Ink Line must grant 2 triggers across two independent Skill-Attack-Skill groups in one turn.");
+Check(!pageBInkLine.HasTriggeredThisTurn && pageBInkLine.Progress == 0,
+    "Page B Ink Line must not lock the turn after triggering.");
+
+pageBInkLine.EndTurn();
+pageBInkLine.BeginTurn();
+Check(PlayXunziShengMoCards(
+        ref pageBInkLine,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Other,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill) == 0,
+    "Page B Ink Line must not trigger on a non-consecutive Skill-Other-Attack-Skill sequence.");
+Check(PlayXunziShengMoCards(
+        ref pageBInkLine,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill) == 1,
+    "Page B Ink Line must recover from the trailing Skill of a broken sequence and trigger on Attack-Skill.");
+Check(PlayXunziShengMoCards(
+        ref pageBInkLine,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill) == 0,
+    "Page B Ink Line must not reuse the third Skill of a completed group to start an overlapping sequence.");
+
+XunziShengMoState restoredRepeatableInkLine = new();
+restoredRepeatableInkLine.RestoreTriggeredThisTurn(true);
+restoredRepeatableInkLine.ConfigureTriggerMode(allowsMultipleTriggersPerTurn: true);
+Check(!restoredRepeatableInkLine.HasTriggeredThisTurn
+      && restoredRepeatableInkLine.AllowsMultipleTriggersPerTurn,
+    "Restoring repeatable mode must clear any stale per-turn lock regardless of property order.");
+Check(PlayXunziShengMoCards(
+        ref restoredRepeatableInkLine,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill) == 2,
+    "Restored repeatable Ink Line must still trigger twice in one turn.");
+
+Check(PhilosophersGazeReplacementPolicy.IsXunziReplacementVerified(false, true, true, true)
+      && PhilosophersGazeReplacementPolicy.IsXunziReplacementVerified(false, true, false, false)
+      && !PhilosophersGazeReplacementPolicy.IsXunziReplacementVerified(false, true, true, false)
+      && !PhilosophersGazeReplacementPolicy.IsXunziReplacementVerified(true, true, true, true),
+    "Xunzi replacement verification must confirm both relic swap and trigger mode.");
+
 Console.WriteLine("Ink Line logic checks passed.");
 
 static KongziQingYuPeiState BeginKongziQingYuPeiOpportunity(bool hasPlayableAttack)
@@ -1536,6 +1611,8 @@ Check(Transition(PhilosophersGazePage.XUNZI_INTRO, PhilosophersGazeOption.XunziE
     "Xunzi and Mengzi introductions must lead to their two result pages.");
 
 Check(Transition(PhilosophersGazePage.XUNZI_RESULT_EDGE, PhilosophersGazeOption.Accept).Effect
+          == PhilosophersGazeEffect.ReplaceWithXunziShengMoRepeatable
+      && Transition(PhilosophersGazePage.XUNZI_RESULT_LINE, PhilosophersGazeOption.Accept).Effect
           == PhilosophersGazeEffect.ReplaceWithXunziShengMo
       && Transition(PhilosophersGazePage.MENGZI_RESULT_FISH, PhilosophersGazeOption.Accept).Effect
           == PhilosophersGazeEffect.ReplaceWithMengziXiongZhang

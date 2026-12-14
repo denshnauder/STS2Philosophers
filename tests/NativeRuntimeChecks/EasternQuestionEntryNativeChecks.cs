@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Rooms;
@@ -29,8 +30,13 @@ internal static class EasternQuestionEntryNativeChecks
         object priorSynchronizer = manager.EventSynchronizer;
         object priorExecutor = manager.ActionExecutor;
         object? priorTurn = typeof(CombatManager).GetField("_turnState", Flags)!.GetValue(CombatManager.Instance);
+        PropertyInfo locInstanceProp = typeof(LocManager).GetProperty(nameof(LocManager.Instance), Flags)!;
+        object? priorLocManager = locInstanceProp.GetValue(null);
+        FieldInfo smartFormatterField = typeof(LocManager).GetField("_smartFormatter", BindingFlags.NonPublic | BindingFlags.Static)!;
+        object? priorFormatter = smartFormatterField.GetValue(null);
         try
         {
+            InitializeLocalization("zhs");
             TestMode.IsOn = true;
             foreach (Type model in new[] { typeof(PhilosophersGaze), typeof(MengziXiongZhang), typeof(XunziShengMo), typeof(QinGuliShouChengXie), typeof(HuishiLiWuChou), typeof(ZhuangziDaHu), typeof(YangzhuQuanShengBi) }) ModelDb.Inject(model);
             foreach (Type starter in Starters)
@@ -80,7 +86,8 @@ internal static class EasternQuestionEntryNativeChecks
             CheckWuWeiTemporaryDexterity().GetAwaiter().GetResult();
             CheckQinBlockTiming().GetAwaiter().GetResult();
             CheckActTwoFixedEntry();
-            Console.WriteLine("Eastern question-entry checks passed: all six real starter relic hooks through native PullNextEvent, act-two shared-ID/visited behavior, map/combat rejection, unchanged Western state/RNG/queue, native room identity and actual resolved-flag prevention; the ancient-boundary fixed entry opens the correct successor page without a question, spends its slot once and survives the codec; Wu Wei applies temporary Dexterity and Qin gains no Block at turn start; Xunzi public Han Fei hook. No rendered UI, full run replay or player-save access.");
+            CheckXunziShengMoVariants().GetAwaiter().GetResult();
+            Console.WriteLine("Eastern question-entry checks passed: all six real starter relic hooks through native PullNextEvent, act-two shared-ID/visited behavior, map/combat rejection, unchanged Western state/RNG/queue, native room identity and actual resolved-flag prevention; the ancient-boundary fixed entry opens the correct successor page without a question, spends its slot once and survives the codec; Xunzi ShengMo repeatable (Page B) vs once-per-turn (Page C) native combat triggers, DynamicVars and save/restore; Wu Wei applies temporary Dexterity and Qin gains no Block at turn start; Xunzi public Han Fei hook. No rendered UI, full run replay or player-save access.");
             return Task.CompletedTask;
         }
         finally
@@ -88,7 +95,37 @@ internal static class EasternQuestionEntryNativeChecks
             Set(manager, "State", prior); Set(manager, "ShouldSave", priorSave); Set(manager, "NetService", priorNetwork);
             Set(manager, "EventSynchronizer", priorSynchronizer); Set(manager, "ActionExecutor", priorExecutor);
             Set(CombatManager.Instance, "_turnState", priorTurn); TestMode.IsOn = priorTest;
+            locInstanceProp.SetValue(null, priorLocManager);
+            smartFormatterField.SetValue(null, priorFormatter);
         }
+    }
+
+    private static void InitializeLocalization(string lang)
+    {
+        string locDir = Path.Combine(Directory.GetCurrentDirectory(), "content", "STS2Philosophers", "localization", lang);
+        var eventsDict = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(locDir, "events.json")))!;
+        var relicsDict = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(Path.Combine(locDir, "relics.json")))!;
+        var eventsTable = (LocTable)Activator.CreateInstance(typeof(LocTable), Flags, null, ["events", eventsDict, null], null)!;
+        var relicsTable = (LocTable)Activator.CreateInstance(typeof(LocTable), Flags, null, ["relics", relicsDict, null], null)!;
+        var locMgr = (LocManager)RuntimeHelpers.GetUninitializedObject(typeof(LocManager));
+        typeof(LocManager).GetMethod("LoadLocFormatters", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(locMgr, null);
+        var tables = new Dictionary<string, LocTable> { ["events"] = eventsTable, ["relics"] = relicsTable };
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Characters.Ironclad));
+        CharacterModel character = ModelDb.Character<MegaCrit.Sts2.Core.Models.Characters.Ironclad>();
+        var strings = new[] { "ShortTitle", "Title", "TitleObject" }
+            .Select(name => (LocString)typeof(CharacterModel).GetProperty(name, Flags)!.GetValue(character)!).ToList();
+        MethodInfo pronoun = typeof(CharacterModel).GetMethod("GetPronoun", Flags)!;
+        object guess = Activator.CreateInstance(pronoun.GetParameters()[1].ParameterType)!;
+        foreach (string name in new[] { "possessiveAdjective", "pronounObject", "pronounPossessive", "pronounSubject" })
+            strings.Add((LocString)pronoun.Invoke(character, [name, guess])!);
+        foreach (var group in strings.GroupBy(loc => loc.LocTable))
+        {
+            var translations = group.Select(loc => loc.LocEntryKey).Distinct().ToDictionary(key => key, _ => "fixture character");
+            tables[group.Key] = (LocTable)Activator.CreateInstance(typeof(LocTable), Flags, null, [group.Key, translations, null], null)!;
+        }
+        Set(locMgr, "_tables", tables);
+        Set(locMgr, "_engTables", tables);
+        typeof(LocManager).GetProperty(nameof(LocManager.Instance), Flags)!.SetValue(null, locMgr);
     }
 
     private static void CheckHanFeiHook()
@@ -184,6 +221,113 @@ private static void CheckActTwoFixedEntry()
         object?[] second = [run, null];
         Check(!(bool)Call("ActFixedEntryHost", "TryPrepare", second)!,
             "The same act-two boundary must not present the Eastern continuation a second time.");
+    }
+
+    private static async Task CheckXunziShengMoVariants()
+    {
+        ModelDb.Inject(typeof(XunziShengMo));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.StrengthPower));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.DexterityPower));
+        MegaCrit.Sts2.Core.Modding.AssemblyInfo.Init();
+        MegaCrit.Sts2.Core.Modding.AssemblyInfo.ModMap![typeof(XunziShengMo).Assembly] = new MegaCrit.Sts2.Core.Modding.Mod
+        {
+            path = "isolated_test_fixture",
+            manifest = new MegaCrit.Sts2.Core.Modding.ModManifest { id = "STS2Philosophers", affectsGameplay = true },
+            assemblies = [typeof(XunziShengMo).Assembly],
+        };
+        MegaCrit.Sts2.Core.Multiplayer.Serialization.ModelIdSerializationCache.ResetForTest();
+        MegaCrit.Sts2.Core.Multiplayer.Serialization.ModelIdSerializationCache.Init();
+
+        static async Task<(int Strength, int Dexterity)> RunTwoGroups(bool repeatable)
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Flags)!
+                .Invoke(null, [typeof(HeraclitusLyre), 1])!;
+            var fixture = (NativeRuntimeFixture)tuple[0]!;
+            var relic = (XunziShengMo)ModelDb.GetById<RelicModel>(ModelDb.GetId<XunziShengMo>()).ToMutable();
+            typeof(XunziShengMo).GetMethod("ConfigureTriggerMode", Flags)!.Invoke(relic, [repeatable]);
+            relic.Owner = fixture.Player;
+
+            var boolVar = (MegaCrit.Sts2.Core.Localization.DynamicVars.BoolVar)relic.DynamicVars["Repeatable"];
+            Check(relic.AllowsMultipleTriggersPerTurn == repeatable && boolVar.BoolVal == repeatable,
+                $"XunziShengMo (repeatable={repeatable}) must sync its Repeatable BoolVar with AllowsMultipleTriggersPerTurn.");
+
+            var cloned = (XunziShengMo)relic.MutableClone();
+            var clonedVar = (MegaCrit.Sts2.Core.Localization.DynamicVars.BoolVar)cloned.DynamicVars["Repeatable"];
+            Check(cloned.AllowsMultipleTriggersPerTurn == repeatable && clonedVar.BoolVal == repeatable,
+                $"XunziShengMo.MutableClone (repeatable={repeatable}) must preserve trigger mode and Repeatable BoolVar.");
+
+            var restored = (XunziShengMo)RelicModel.FromSerializable(relic.ToSerializable());
+            var restoredVar = (MegaCrit.Sts2.Core.Localization.DynamicVars.BoolVar)restored.DynamicVars["Repeatable"];
+            Check(restored.AllowsMultipleTriggersPerTurn == repeatable && restoredVar.BoolVal == repeatable,
+                $"XunziShengMo save/restore (repeatable={repeatable}) must preserve trigger mode and Repeatable BoolVar.");
+
+            InitializeLocalization("zhs");
+            LocString zhsLoc = new LocString("relics", "XUNZI_SHENG_MO.description");
+            restored.DynamicVars.AddTo(zhsLoc);
+            string zhsDesc = zhsLoc.GetFormattedText();
+            Check(repeatable
+                    ? zhsDesc.Contains("每当你连续打出技能牌、攻击牌、技能牌时", StringComparison.Ordinal)
+                      && !zhsDesc.Contains("每回合首次", StringComparison.Ordinal)
+                    : zhsDesc.Contains("每回合首次连续打出技能牌、攻击牌、技能牌时", StringComparison.Ordinal)
+                      && !zhsDesc.Contains("每当你", StringComparison.Ordinal),
+                $"XunziShengMo zhs DynamicDescription mismatch for repeatable={repeatable}: {zhsDesc}");
+
+            InitializeLocalization("eng");
+            LocString engLoc = new LocString("relics", "XUNZI_SHENG_MO.description");
+            restored.DynamicVars.AddTo(engLoc);
+            string engDesc = engLoc.GetFormattedText();
+            Check(repeatable
+                    ? engDesc.Contains("Whenever you consecutively play", StringComparison.Ordinal)
+                      && !engDesc.Contains("The first time each turn", StringComparison.Ordinal)
+                    : engDesc.Contains("The first time each turn you consecutively play", StringComparison.Ordinal)
+                      && !engDesc.Contains("Whenever you", StringComparison.Ordinal),
+                $"XunziShengMo eng DynamicDescription mismatch for repeatable={repeatable}: {engDesc}");
+            InitializeLocalization("zhs");
+
+            restored.Owner = fixture.Player;
+            ((List<RelicModel>)fixture.Player.Relics).Clear();
+            ((List<RelicModel>)fixture.Player.Relics).Add(restored);
+            await fixture.Begin();
+            await restored.BeforeCombatStart();
+            await restored.BeforeSideTurnStart(null!, CombatSide.Player, [fixture.Player.Creature], fixture.Player.Creature.CombatState!);
+
+            CardModel skill = fixture.AddCard<MegaCrit.Sts2.Core.Models.Cards.DefendIronclad>();
+            CardModel attack = fixture.AddCard<MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad>();
+            CardModel[] plays = [skill, attack, skill, skill, attack, skill];
+            foreach (CardModel card in plays)
+            {
+                var play = new MegaCrit.Sts2.Core.Entities.Cards.CardPlay
+                {
+                    Card = card,
+                    Player = fixture.Player,
+                    Target = card == attack ? fixture.Enemy : null,
+                    IsAutoPlay = false,
+                    ResultPile = MegaCrit.Sts2.Core.Entities.Cards.PileType.Discard,
+                    PlayIndex = 0,
+                    PlayCount = 1,
+                    Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo
+                    {
+                        EnergySpent = 0,
+                        EnergyValue = 0,
+                        StarsSpent = 0,
+                        StarValue = 0,
+                    },
+                };
+                await restored.AfterCardPlayed(new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext(), play);
+            }
+
+            return (
+                fixture.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.StrengthPower>(),
+                fixture.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.DexterityPower>());
+        }
+
+        var pageB = await RunTwoGroups(repeatable: true);
+        Check(pageB.Strength == 2 && pageB.Dexterity == 2,
+            $"Page B repeatable XunziShengMo must grant +2 Strength and +2 Dexterity across two S-A-S groups, got +{pageB.Strength}/+{pageB.Dexterity}.");
+
+        var pageC = await RunTwoGroups(repeatable: false);
+        Check(pageC.Strength == 1 && pageC.Dexterity == 1,
+            $"Page C once-per-turn XunziShengMo must grant +1 Strength and +1 Dexterity across two S-A-S groups, got +{pageC.Strength}/+{pageC.Dexterity}.");
     }
 
 }
