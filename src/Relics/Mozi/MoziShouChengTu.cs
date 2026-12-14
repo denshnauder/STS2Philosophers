@@ -31,7 +31,7 @@ public sealed class MoziShouChengTu : RelicModel
 
     protected override IEnumerable<DynamicVar> CanonicalVars =>
     [
-        new BlockVar(MoziShouChengTuState.BlockAmount, ValueProp.Unpowered),
+        new BlockVar(MoziShouChengTuState.TurnEndBlockAmount, ValueProp.Unpowered),
     ];
 
     [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
@@ -53,6 +53,28 @@ public sealed class MoziShouChengTu : RelicModel
     internal void RestorePhilosophersGazeContinuation(bool resolved)
     {
         HasResolvedPhilosophersGazeContinuation = resolved;
+    }
+
+    [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
+    public bool PlayedAttackThisTurn
+    {
+        get => _moziShouChengTu.PlayedAttackThisTurn;
+        set
+        {
+            AssertMutable();
+            _moziShouChengTu.PlayedAttackThisTurn = value;
+        }
+    }
+
+    [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
+    public int LastTurnEndBlockTurn
+    {
+        get => _moziShouChengTu.LastTurnEndBlockTurn;
+        set
+        {
+            AssertMutable();
+            _moziShouChengTu.LastTurnEndBlockTurn = Math.Max(0, value);
+        }
     }
 
     [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
@@ -164,9 +186,11 @@ public sealed class MoziShouChengTu : RelicModel
         return Task.CompletedTask;
     }
 
-    public override async Task AfterBlockCleared(Creature creature)
+    public override async Task AfterPlayerTurnStart(
+        PlayerChoiceContext choiceContext,
+        Player player)
     {
-        if (creature != Owner.Creature)
+        if (player != Owner)
         {
             return;
         }
@@ -180,25 +204,20 @@ public sealed class MoziShouChengTu : RelicModel
         MoziShouChengTuState nextState = _moziShouChengTu;
         if (!nextState.TryTakePendingReward(
                 playerCombatState.TurnNumber,
-                out bool shouldGrantBlock))
+                out bool shouldGrantReward))
         {
             return;
         }
 
-        // Save the payout lock before awaiting so synchronization or replay cannot
-        // grant the same successful defense twice.
         ApplyState(nextState);
-        if (!shouldGrantBlock)
+        if (!shouldGrantReward)
         {
             return;
         }
 
         Flash();
-        await CreatureCmd.GainBlock(
-            Owner.Creature,
-            DynamicVars.Block,
-            cardPlay: null,
-            fast: true);
+        await PlayerCmd.GainEnergy(MoziShouChengTuState.EnergyReward, Owner);
+        await CardPileCmd.Draw(choiceContext, MoziShouChengTuState.DrawReward, Owner);
     }
 
     public override Task AfterPlayerTurnStartLate(
@@ -230,6 +249,59 @@ public sealed class MoziShouChengTu : RelicModel
         }
 
         return Task.CompletedTask;
+    }
+
+    public override Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
+    {
+        if (cardPlay.Player != Owner || cardPlay.Card.Type != CardType.Attack)
+        {
+            return Task.CompletedTask;
+        }
+
+        PlayerCombatState? playerCombatState = Owner.PlayerCombatState;
+        if (playerCombatState is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        MoziShouChengTuState nextState = _moziShouChengTu;
+        if (nextState.RecordAttackPlayed(playerCombatState.TurnNumber))
+        {
+            ApplyState(nextState);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public override async Task AfterSideTurnEnd(
+        PlayerChoiceContext choiceContext,
+        CombatSide side,
+        IEnumerable<Creature> participants)
+    {
+        if (side != CombatSide.Player || !participants.Contains(Owner.Creature))
+        {
+            return;
+        }
+
+        PlayerCombatState? playerCombatState = Owner.PlayerCombatState;
+        if (playerCombatState is null)
+        {
+            return;
+        }
+
+        MoziShouChengTuState nextState = _moziShouChengTu;
+        if (!nextState.TryClaimTurnEndBlock(playerCombatState.TurnNumber))
+        {
+            return;
+        }
+
+        ApplyState(nextState);
+        Flash();
+        await CreatureCmd.GainBlock(
+            Owner.Creature,
+            DynamicVars.Block,
+            cardPlay: null,
+            fast: true);
     }
 
     public override Task AfterDamageGiven(

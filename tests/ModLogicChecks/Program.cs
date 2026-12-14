@@ -703,75 +703,67 @@ Check(restoredCombat.TryTrigger(2, virtue: 2),
 
 Console.WriteLine("Bear Paw logic checks passed.");
 
-Check(MoziMoSeZhuJianState.BlockAmount == 6,
-    "Ink Bamboo Slips must grant 6 Block to every living combatant each player turn.");
-Check(MoziMoSeZhuJianState.XiangLiCap == 2,
-    "Mutual Benefit must be capped at 2.");
+Check(MoziMoSeZhuJianState.BlockAmount == 6
+      && MoziMoSeZhuJianState.StrengthReward == 1
+      && MoziMoSeZhuJianState.DexterityReward == 1
+      && MoziMoSeZhuJianState.HealReward == 2,
+    "Ink Bamboo Slips must grant 6 Block to all combatants and +1 Str/+1 Dex/heal 2 when nobody loses HP.");
 
 MoziMoSeZhuJianState moziMoSeZhuJianState = new();
-Check(moziMoSeZhuJianState.BeginPlayerTurn(1),
-    "The first player-turn boundary must initialize Ink Bamboo Slips.");
-Check(moziMoSeZhuJianState.XiangLi == 0
-        && moziMoSeZhuJianState.PendingRewardAmount == 0,
-    "The first turn must not gain Mutual Benefit or resources without a prior unharmed turn.");
+Check(moziMoSeZhuJianState.BeginPlayerTurn(1) && moziMoSeZhuJianState.CurrentTurnUnharmed,
+    "The first player-turn boundary must initialize Ink Bamboo Slips as unharmed.");
 Check(!moziMoSeZhuJianState.BeginPlayerTurn(1),
-    "A repeated boundary hook must not resolve the same turn twice.");
+    "A repeated boundary hook must not reset the same turn twice.");
 Check(moziMoSeZhuJianState.TryMarkBlockGranted(1)
         && !moziMoSeZhuJianState.TryMarkBlockGranted(1),
     "All-character Block must be granted at most once per player turn.");
-Check(moziMoSeZhuJianState.TryTakePendingReward(1, out int firstTurnReward)
-        && firstTurnReward == 0
-        && !moziMoSeZhuJianState.TryTakePendingReward(1, out _),
-    "The first turn's zero reward must still be recorded against duplicate payout.");
+// Unharmed turn end -> claims reward once.
+Check(moziMoSeZhuJianState.TryClaimTurnEndReward(1)
+        && !moziMoSeZhuJianState.TryClaimTurnEndReward(1),
+    "An unharmed turn end must grant the reward exactly once.");
 
-Check(moziMoSeZhuJianState.BeginPlayerTurn(2)
-        && moziMoSeZhuJianState.XiangLi == 1
-        && moziMoSeZhuJianState.PendingRewardAmount == 1,
-    "One completed unharmed turn must grant 1 Mutual Benefit for the next turn.");
-Check(moziMoSeZhuJianState.RecordHpChange(-1m)
-        && moziMoSeZhuJianState.XiangLi == 0,
-    "Any actual HP loss must immediately clear Mutual Benefit.");
-Check(moziMoSeZhuJianState.TryTakePendingReward(2, out int lockedReward)
-        && lockedReward == 1,
-    "HP loss after the turn boundary must not revoke the reward already earned last turn.");
-Check(!moziMoSeZhuJianState.BeginPlayerTurn(2),
-    "A restored or replayed boundary must not increase Mutual Benefit twice.");
+// Turn 2: lose HP once then heal back -> still harmed, no turn-end reward!
+Check(moziMoSeZhuJianState.BeginPlayerTurn(2) && moziMoSeZhuJianState.CurrentTurnUnharmed,
+    "Turn 2 must reset to unharmed.");
+Check(moziMoSeZhuJianState.RecordHpChange(-3m) && !moziMoSeZhuJianState.CurrentTurnUnharmed,
+    "Any creature losing HP must mark the turn as harmed.");
+Check(!moziMoSeZhuJianState.RecordHpChange(5m) && !moziMoSeZhuJianState.CurrentTurnUnharmed,
+    "Healing back after losing HP must not restore unharmed status.");
+Check(!moziMoSeZhuJianState.TryClaimTurnEndReward(2),
+    "A turn where HP was lost (even if healed back or only an enemy lost HP) must not grant the reward.");
+
+// Turn 3: 0 delta (fully blocked) & positive delta (heal) stay unharmed -> claims reward.
 Check(moziMoSeZhuJianState.BeginPlayerTurn(3)
-        && moziMoSeZhuJianState.XiangLi == 0,
-    "A harmed turn must not rebuild Mutual Benefit at its next boundary.");
-Check(!moziMoSeZhuJianState.RecordHpChange(0m)
-        && !moziMoSeZhuJianState.RecordHpChange(3m),
-    "Fully blocked damage and healing must not break an unharmed turn.");
-Check(moziMoSeZhuJianState.BeginPlayerTurn(4)
-        && moziMoSeZhuJianState.XiangLi == 1,
-    "A new complete unharmed turn must rebuild Mutual Benefit from 0 to 1.");
-Check(moziMoSeZhuJianState.BeginPlayerTurn(5)
-        && moziMoSeZhuJianState.XiangLi == 2,
-    "A second consecutive unharmed turn must raise Mutual Benefit to 2.");
-Check(moziMoSeZhuJianState.BeginPlayerTurn(6)
-        && moziMoSeZhuJianState.XiangLi == 2
-        && moziMoSeZhuJianState.PendingRewardAmount == 2,
-    "Further unharmed turns must remain at the cap and lock a 2 Energy, 2 card reward.");
+        && !moziMoSeZhuJianState.RecordHpChange(0m)
+        && !moziMoSeZhuJianState.RecordHpChange(2m)
+        && moziMoSeZhuJianState.TryClaimTurnEndReward(3),
+    "Fully blocked damage and healing without prior HP loss must keep the turn unharmed.");
 moziMoSeZhuJianState.Reset();
 Check(moziMoSeZhuJianState == default,
-    "Combat cleanup must reset all Ink Bamboo Slips state and replay locks.");
+    "Combat cleanup must reset all Ink Bamboo Slips state.");
 
 Console.WriteLine("Ink Bamboo Slips logic checks passed.");
 
-Check(MoziShouChengTuState.BlockAmount == 6,
-    "City Defense Diagram must grant exactly 6 Block after a successful defense.");
+Check(MoziShouChengTuState.TurnEndBlockAmount == 10
+      && MoziShouChengTuState.EnergyReward == 1
+      && MoziShouChengTuState.DrawReward == 1,
+    "City Defense Diagram must grant 10 turn-end Block when no Attack was played and +1 Energy/+1 Draw next turn on successful defense.");
 
 MoziShouChengTuState moziShouChengTuState = new();
 Check(moziShouChengTuState.BeginPlayerTurn(1),
     "The first player-turn boundary must initialize City Defense Diagram.");
 Check(!moziShouChengTuState.HasPendingReward,
-    "The first turn must not receive a reward without an earlier defense window.");
+    "The first turn must not receive a next-turn reward without an earlier defense window.");
 Check(!moziShouChengTuState.BeginPlayerTurn(1),
     "A repeated boundary hook must not resolve City Defense Diagram twice.");
+
+// Case 1: Both satisfied (no Attack played -> +10 Block; enemy Attack intent & no enemy damage -> next turn +1 Energy/+1 Draw).
 Check(moziShouChengTuState.SampleEnemyIntents(1, anyLivingEnemyIntendsToAttack: true),
     "A visible enemy Attack intent must open the defense window.");
 Check(!moziShouChengTuState.SampleEnemyIntents(1, anyLivingEnemyIntendsToAttack: false),
     "A repeated intent hook must not replace the turn's locked observation.");
+Check(moziShouChengTuState.TryClaimTurnEndBlock(1) && !moziShouChengTuState.TryClaimTurnEndBlock(1),
+    "Playing no Attack must grant turn-end 10 Block once.");
 Check(!MoziShouChengTuDamagePolicy.IsEnemyHpLossToOwner(
         resultReceiverIsOwner: true,
         hookTargetIsOwner: true,
@@ -798,40 +790,49 @@ Check(MoziShouChengTuDamagePolicy.IsEnemyHpLossToOwner(
     "A lethal or nonlethal enemy hit with actual HP loss must fail City Defense Diagram.");
 Check(moziShouChengTuState.BeginPlayerTurn(2)
         && moziShouChengTuState.HasPendingReward,
-    "An enemy Attack intent followed by no enemy HP damage must earn next-turn Block.");
+    "An enemy Attack intent followed by no enemy HP damage must earn next-turn Energy and draw.");
 Check(moziShouChengTuState.TryTakePendingReward(2, out bool firstDefenseReward)
         && firstDefenseReward,
-    "A successful defense must grant its locked Block reward.");
+    "A successful defense must grant its locked Energy/draw reward.");
 Check(!moziShouChengTuState.TryTakePendingReward(2, out _),
     "A successful defense must not pay twice after replay or restoration.");
 
+// Case 2: Attack played (no 10 Block), enemy Attack intent & enemy damage taken (no next-turn reward).
 Check(moziShouChengTuState.SampleEnemyIntents(2, anyLivingEnemyIntendsToAttack: true),
     "City Defense Diagram must open a fresh window on a later eligible turn.");
+Check(moziShouChengTuState.RecordAttackPlayed(2) && !moziShouChengTuState.TryClaimTurnEndBlock(2),
+    "Playing an Attack card must prevent turn-end 10 Block.");
 Check(moziShouChengTuState.RecordEnemyHpLoss(unblockedDamage: 1),
     "Actual HP damage from an enemy must fail the current defense window.");
 Check(!moziShouChengTuState.RecordEnemyHpLoss(unblockedDamage: 8),
     "Multiple enemy hits must merge into one failed round state.");
 Check(moziShouChengTuState.BeginPlayerTurn(3)
         && !moziShouChengTuState.HasPendingReward,
-    "A failed defense must not earn next-turn Block.");
+    "A failed defense must not earn next-turn Energy/draw.");
 Check(moziShouChengTuState.TryTakePendingReward(3, out bool failedDefenseReward)
         && !failedDefenseReward,
     "A zero reward must still be locked against duplicate payout.");
 
+// Case 3: No Attack played (gets 10 Block), no enemy Attack intent (no next-turn reward).
 Check(moziShouChengTuState.SampleEnemyIntents(3, anyLivingEnemyIntendsToAttack: false),
     "A non-Attack turn must be sampled without opening a defense window.");
+Check(moziShouChengTuState.TryClaimTurnEndBlock(3),
+    "Playing no Attack must still grant turn-end 10 Block even when no enemy intends to Attack.");
 Check(!moziShouChengTuState.RecordEnemyHpLoss(unblockedDamage: 4),
     "Enemy damage must not create a failure state when no Attack intent qualified the round.");
 Check(moziShouChengTuState.BeginPlayerTurn(4)
         && !moziShouChengTuState.HasPendingReward,
-    "A turn without an enemy Attack intent must not earn Block.");
+    "A turn without an enemy Attack intent must not earn next-turn Energy/draw.");
 
+// Case 4: Attack played (no 10 Block), enemy Attack intent & no enemy damage (still gets next-turn Energy/draw!).
 Check(moziShouChengTuState.SampleEnemyIntents(4, anyLivingEnemyIntendsToAttack: true),
     "City Defense Diagram must remain reusable throughout combat.");
+Check(moziShouChengTuState.RecordAttackPlayed(4) && !moziShouChengTuState.TryClaimTurnEndBlock(4),
+    "Playing an Attack prevents turn-end Block without blocking the enemy-defense reward.");
 Check(moziShouChengTuState.BeginPlayerTurn(5)
         && moziShouChengTuState.TryTakePendingReward(5, out bool repeatedDefenseReward)
         && repeatedDefenseReward,
-    "A later successful defense must independently grant Block once, even if the original attacker was killed or stunned.");
+    "Playing an Attack must not prevent next-turn Energy/draw when no enemy damage was taken.");
 
 MoziShouChengTuState restoredShouChengTuState = new();
 Check(restoredShouChengTuState.BeginPlayerTurn(1)

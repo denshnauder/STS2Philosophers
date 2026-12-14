@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Entities.Relics;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Saves.Runs;
 using MegaCrit.Sts2.Core.ValueProps;
@@ -21,10 +22,6 @@ public sealed class MoziMoSeZhuJian : RelicModel
     private bool _hasResolvedPhilosophersGazeContinuation;
 
     public override RelicRarity Rarity => RelicRarity.None;
-
-    public override bool ShowCounter => CombatManager.Instance.IsInProgress;
-
-    public override int DisplayAmount => IsMutable ? XiangLi : 0;
 
     public override string PackedIconPath => "res://STS2Philosophers/images/mozi_mo_se_zhu_jian.png";
 
@@ -59,27 +56,13 @@ public sealed class MoziMoSeZhuJian : RelicModel
     }
 
     [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
-    public int XiangLi
-    {
-        get => _moziMoSeZhuJian.XiangLi;
-        set
-        {
-            AssertMutable();
-            _moziMoSeZhuJian.XiangLi = Math.Clamp(
-                value,
-                0,
-                MoziMoSeZhuJianState.XiangLiCap);
-        }
-    }
-
-    [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
     public bool CurrentRoundUnharmed
     {
-        get => _moziMoSeZhuJian.CurrentRoundUnharmed;
+        get => _moziMoSeZhuJian.CurrentTurnUnharmed;
         set
         {
             AssertMutable();
-            _moziMoSeZhuJian.CurrentRoundUnharmed = value;
+            _moziMoSeZhuJian.CurrentTurnUnharmed = value;
         }
     }
 
@@ -91,31 +74,6 @@ public sealed class MoziMoSeZhuJian : RelicModel
         {
             AssertMutable();
             _moziMoSeZhuJian.LastBoundaryTurn = Math.Max(0, value);
-        }
-    }
-
-    [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
-    public int PendingRewardAmount
-    {
-        get => _moziMoSeZhuJian.PendingRewardAmount;
-        set
-        {
-            AssertMutable();
-            _moziMoSeZhuJian.PendingRewardAmount = Math.Clamp(
-                value,
-                0,
-                MoziMoSeZhuJianState.XiangLiCap);
-        }
-    }
-
-    [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
-    public int PendingRewardTurn
-    {
-        get => _moziMoSeZhuJian.PendingRewardTurn;
-        set
-        {
-            AssertMutable();
-            _moziMoSeZhuJian.PendingRewardTurn = Math.Max(0, value);
         }
     }
 
@@ -215,40 +173,6 @@ public sealed class MoziMoSeZhuJian : RelicModel
         }
     }
 
-    public override async Task AfterPlayerTurnStart(
-        PlayerChoiceContext choiceContext,
-        Player player)
-    {
-        if (player != Owner)
-        {
-            return;
-        }
-
-        PlayerCombatState? playerCombatState = Owner.PlayerCombatState;
-        if (playerCombatState is null)
-        {
-            return;
-        }
-
-        MoziMoSeZhuJianState nextState = _moziMoSeZhuJian;
-        if (!nextState.TryTakePendingReward(
-                playerCombatState.TurnNumber,
-                out int amount))
-        {
-            return;
-        }
-
-        ApplyState(nextState);
-        if (amount <= 0)
-        {
-            return;
-        }
-
-        Flash();
-        await PlayerCmd.GainEnergy(amount, Owner);
-        await CardPileCmd.Draw(choiceContext, amount, Owner);
-    }
-
     public override Task AfterCurrentHpChanged(Creature creature, decimal delta)
     {
         ICombatState? combatState = Owner.Creature.CombatState;
@@ -268,6 +192,46 @@ public sealed class MoziMoSeZhuJian : RelicModel
         }
 
         return Task.CompletedTask;
+    }
+
+    public override async Task AfterSideTurnEnd(
+        PlayerChoiceContext choiceContext,
+        CombatSide side,
+        IEnumerable<Creature> participants)
+    {
+        if (side != CombatSide.Player || !participants.Contains(Owner.Creature))
+        {
+            return;
+        }
+
+        PlayerCombatState? playerCombatState = Owner.PlayerCombatState;
+        if (playerCombatState is null)
+        {
+            return;
+        }
+
+        MoziMoSeZhuJianState nextState = _moziMoSeZhuJian;
+        if (!nextState.TryClaimTurnEndReward(playerCombatState.TurnNumber))
+        {
+            return;
+        }
+
+        ApplyState(nextState);
+        UpdatePresentation();
+        Flash();
+        await PowerCmd.Apply<StrengthPower>(
+            choiceContext,
+            Owner.Creature,
+            MoziMoSeZhuJianState.StrengthReward,
+            Owner.Creature,
+            null);
+        await PowerCmd.Apply<DexterityPower>(
+            choiceContext,
+            Owner.Creature,
+            MoziMoSeZhuJianState.DexterityReward,
+            Owner.Creature,
+            null);
+        await CreatureCmd.Heal(Owner.Creature, MoziMoSeZhuJianState.HealReward);
     }
 
     public override Task AfterCombatEnd(CombatRoom room)
@@ -292,9 +256,8 @@ public sealed class MoziMoSeZhuJian : RelicModel
 
     private void UpdatePresentation()
     {
-        Status = XiangLi > 0
+        Status = _moziMoSeZhuJian.CurrentTurnUnharmed
             ? RelicStatus.Active
             : RelicStatus.Normal;
-        InvokeDisplayAmountChanged();
     }
 }
