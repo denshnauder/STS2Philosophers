@@ -48,7 +48,8 @@ internal static class PhilosophersGazeSaveRecovery
         // an overlapping grant could still hold their runtime gate, so that mixed
         // history stays blocked rather than guessing that either callback committed.
         return ChoiceKeys(owner).Any(key => key is
-                "PHILOSOPHERS_GAZE.pages.ACT_ONE_DECLINE_CONFIRM.options.CONFIRM.title"
+                "PHILOSOPHERS_GAZE.pages.INITIAL.options.DECLINE.title"
+                or "PHILOSOPHERS_GAZE.pages.ACT_ONE_DECLINE_CONFIRM.options.CONFIRM.title"
                 or "PHILOSOPHERS_GAZE.pages.KONGZI.options.DECLINE.title"
                 or "PHILOSOPHERS_GAZE.pages.MOZI.options.DECLINE.title"
                 or "PHILOSOPHERS_GAZE.pages.LAOZI.options.DECLINE.title"

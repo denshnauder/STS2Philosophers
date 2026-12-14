@@ -101,7 +101,7 @@ public sealed partial class PhilosophersGaze : EventModel
             });
         }
 
-        options.Add(Option(ShowActOneDeclineConfirmation, PhilosophersGazePage.Initial, PhilosophersGazeOption.Decline));
+        options.Add(Option(ConfirmActOneDecline, PhilosophersGazePage.Initial, PhilosophersGazeOption.Decline));
         return options;
     }
 

@@ -1632,16 +1632,24 @@ PhilosophersGazeTransition initialLaozi = Transition(
 PhilosophersGazeTransition initialDecline = Transition(
     PhilosophersGazePage.Initial,
     PhilosophersGazeOption.Decline);
+PhilosophersGazeTransition legacyDeclineConfirm = Transition(
+    PhilosophersGazePage.ActOneDeclineConfirm,
+    PhilosophersGazeOption.Confirm);
 Check(initialKongzi.Destination == PhilosophersGazePage.KONGZI
       && initialMozi.Destination == PhilosophersGazePage.MOZI
       && initialLaozi.Destination == PhilosophersGazePage.LAOZI
-      && initialDecline.Destination == PhilosophersGazePage.ActOneDeclineConfirm,
-    "The act one flow must support Kongzi, Mozi, Laozi, and the refusal confirmation route before candidate filtering.");
-Check(new[] { initialKongzi, initialMozi, initialLaozi, initialDecline }.All(transition =>
+      && initialDecline.Destination == PhilosophersGazePage.Decline
+      && !initialDecline.IsNavigation
+      && initialDecline.UsesNativeProceed
+      && initialDecline.Effect == PhilosophersGazeEffect.None
+      && legacyDeclineConfirm.Destination == PhilosophersGazePage.Decline
+      && legacyDeclineConfirm.UsesNativeProceed,
+    "The act one flow must support Kongzi, Mozi, Laozi, direct leave from the invitation, and legacy confirmation recovery.");
+Check(new[] { initialKongzi, initialMozi, initialLaozi }.All(transition =>
         transition.IsNavigation
         && transition.Effect == PhilosophersGazeEffect.None
         && !transition.UsesNativeProceed),
-    "Every act one home-page option must be navigation-only with zero relic side effects.");
+    "Every act one thinker invitation option must be navigation-only with zero relic side effects.");
 
 PhilosophersGazePage[] eastPages =
 [

@@ -161,7 +161,7 @@ internal static class PhilosophersGazeSaveRecoveryNativeChecks
 
     private static void CheckHistory()
     {
-        foreach (string suffix in new[] { "ACT_ONE_DECLINE_CONFIRM.options.CONFIRM", "KONGZI.options.DECLINE",
+        foreach (string suffix in new[] { "INITIAL.options.DECLINE", "ACT_ONE_DECLINE_CONFIRM.options.CONFIRM", "KONGZI.options.DECLINE",
             "MOZI.options.DECLINE", "LAOZI.options.DECLINE",
             "KONGZI_VIEWPOINTS.options.DECLINE", "MOZI_VIEWPOINTS.options.DECLINE",
             "LAOZI_VIEWPOINTS.options.DECLINE", "MOZI_JIANAI.options.LEAVE",
@@ -171,7 +171,7 @@ internal static class PhilosophersGazeSaveRecoveryNativeChecks
             var f = Create(); AddChoice(f, $"PHILOSOPHERS_GAZE.pages.{suffix}.title"); Import(f);
             Check(Resolved(f) && Recover() is { IsPreFinished: true }, "Only an actual terminal first-act decline closes a rewardless old invitation.");
         }
-        foreach (string suffix in new[] { "INITIAL.options.DECLINE", "WESTERN.options.BACK_UNIFIED", "INITIAL.options.KONGZI",
+        foreach (string suffix in new[] { "WESTERN.options.BACK_UNIFIED", "INITIAL.options.KONGZI",
             "WESTERN.options.HERACLITUS", "WESTERN.options.BEING_AND_CHANGE", "ACT_TWO_DECLINE_CONFIRM.options.CONFIRM" })
         {
             var f = Create(); AddChoice(f, $"PHILOSOPHERS_GAZE.pages.{suffix}.title"); Import(f);

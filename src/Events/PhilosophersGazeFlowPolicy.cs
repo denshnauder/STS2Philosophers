@@ -148,7 +148,7 @@ internal static class PhilosophersGazeFlowPolicy
             (PhilosophersGazePage.Initial, PhilosophersGazeOption.Kongzi) => Navigate(PhilosophersGazePage.KONGZI),
             (PhilosophersGazePage.Initial, PhilosophersGazeOption.Mozi) => Navigate(PhilosophersGazePage.MOZI),
             (PhilosophersGazePage.Initial, PhilosophersGazeOption.Laozi) => Navigate(PhilosophersGazePage.LAOZI),
-            (PhilosophersGazePage.Initial, PhilosophersGazeOption.Decline) => Navigate(PhilosophersGazePage.ActOneDeclineConfirm),
+            (PhilosophersGazePage.Initial, PhilosophersGazeOption.Decline) => Finish(PhilosophersGazePage.Decline),
             (PhilosophersGazePage.Continuation, PhilosophersGazeOption.Mengzi) => Navigate(PhilosophersGazePage.MENGZI_INTRO),
             (PhilosophersGazePage.Continuation, PhilosophersGazeOption.Xunzi) => Navigate(PhilosophersGazePage.XUNZI_INTRO),
             (PhilosophersGazePage.Continuation, PhilosophersGazeOption.QinGuli) => Navigate(PhilosophersGazePage.QIN_INTRO),
