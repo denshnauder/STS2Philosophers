@@ -16,7 +16,7 @@ public sealed class KongziMuduo : RelicModel
     public override EventModel ModifyNextEvent(EventModel nextEvent) =>
         NativeQuestionNodeEvents.ModifyNextEvent(this, nextEvent);
 
-    private const int StrengthCap = 5;
+    private const int StrengthCap = KongziMuduoState.DefaultStrengthCap;
 
     private KongziMuduoState _kongziMuduo;
     private bool _hasResolvedPhilosophersGazeContinuation;
@@ -76,24 +76,27 @@ public sealed class KongziMuduo : RelicModel
             return;
         }
 
-        if (cardPlay.Card.Type is CardType.Skill or CardType.Power)
+        KongziMuduoCardKind cardKind = cardPlay.Card.Type switch
         {
-            _kongziMuduo.HonorRitual();
-            UpdatePresentation();
+            CardType.Attack => KongziMuduoCardKind.Attack,
+            CardType.Skill => KongziMuduoCardKind.Skill,
+            _ => KongziMuduoCardKind.OtherNonAttack,
+        };
+
+        bool shouldDishonor = _kongziMuduo.ObserveCardBeforePlay(cardKind, cardPlay);
+        UpdatePresentation();
+        if (!shouldDishonor)
+        {
             return;
         }
 
-        if (cardPlay.Card.Type == CardType.Attack && _kongziMuduo.TryDishonor())
-        {
-            UpdatePresentation();
-            Flash();
-            await PowerCmd.Apply<KongziMuduoDiscourtesyStrengthPower>(
-                new ThrowingPlayerChoiceContext(),
-                Owner.Creature,
-                1m,
-                Owner.Creature,
-                cardPlay.Card);
-        }
+        Flash();
+        await PowerCmd.Apply<KongziMuduoDiscourtesyStrengthPower>(
+            new ThrowingPlayerChoiceContext(),
+            Owner.Creature,
+            1m,
+            Owner.Creature,
+            cardPlay.Card);
     }
 
     public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
@@ -103,7 +106,7 @@ public sealed class KongziMuduo : RelicModel
             return;
         }
 
-        int amountToGrant = _kongziMuduo.GetNextSkillStrengthToGrant(StrengthCap);
+        int amountToGrant = _kongziMuduo.GetNextSkillStrengthToGrant(StrengthCap, cardPlay);
         if (amountToGrant <= 0)
         {
             return;
@@ -149,7 +152,8 @@ public sealed class KongziMuduo : RelicModel
     {
         Status = _kongziMuduo.Order switch
         {
-            KongziMuduoOrder.Honored => RelicStatus.Active,
+            KongziMuduoOrder.Honored when !_kongziMuduo.IsStreakBroken => RelicStatus.Active,
+            KongziMuduoOrder.Honored => RelicStatus.Disabled,
             KongziMuduoOrder.Dishonored => RelicStatus.Disabled,
             _ => RelicStatus.Normal,
         };

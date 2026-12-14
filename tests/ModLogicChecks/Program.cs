@@ -182,35 +182,92 @@ static void Check(bool condition, string message)
 
 KongziMuduoState state = new();
 
+static (bool Dishonored, int Granted) PlayMuduoCard(
+    ref KongziMuduoState s,
+    KongziMuduoCardKind kind,
+    int cap = KongziMuduoState.DefaultStrengthCap)
+{
+    object token = new();
+    bool dishonored = s.ObserveCardBeforePlay(kind, token);
+    int granted = kind == KongziMuduoCardKind.Skill
+        ? s.GetNextSkillStrengthToGrant(cap, token)
+        : 0;
+    if (granted > 0)
+    {
+        s.RecordGrantedStrength(granted, cap);
+    }
+
+    return (dishonored, granted);
+}
+
+// 1. First card Skill counts toward consecutive Skills (+1 each, capped at 4).
 state.BeginTurn();
-Check(state.Order == KongziMuduoOrder.Undecided, "A new turn must begin without a decided order.");
-Check(state.GrantedStrength == 0, "A new turn must not inherit granted Strength.");
+Check(state.Order == KongziMuduoOrder.Undecided && state.GrantedStrength == 0,
+    "A new turn must begin without a decided order or granted Strength.");
 
-state.HonorRitual();
-Check(state.Order == KongziMuduoOrder.Honored, "A Skill or Power played first must honor the ritual.");
-Check(state.GetNextSkillStrengthToGrant(5) == 2, "The first Skill must grant 2 temporary Strength.");
+int[] skillFirstGrants =
+[
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+];
+Check(state.Order == KongziMuduoOrder.Honored
+      && skillFirstGrants.SequenceEqual([1, 1, 1, 1, 0])
+      && state.GrantedStrength == 4,
+    "Consecutive Skills starting with Skill must grant 1 temporary Strength each up to cap 4.");
 
-state.RecordGrantedStrength(2, 5);
-Check(state.GrantedStrength == 2, "The first Skill reward must be tracked.");
-Check(state.GetNextSkillStrengthToGrant(5) == 1, "Later Skills must grant 1 temporary Strength.");
-
-state.RecordGrantedStrength(1, 5);
-state.RecordGrantedStrength(1, 5);
-state.RecordGrantedStrength(1, 5);
-Check(state.GrantedStrength == 5, "Skill rewards must reach the configured cap.");
-Check(state.GetNextSkillStrengthToGrant(5) == 0, "No Strength may be granted above the cap.");
-
+// Cross-turn reset.
 state.EndTurn();
-Check(state.Order == KongziMuduoOrder.Undecided, "Turn end must reset the order.");
-Check(state.GrantedStrength == 0, "Turn end must reset reward tracking.");
+Check(state.Order == KongziMuduoOrder.Undecided && state.GrantedStrength == 0 && !state.IsStreakBroken,
+    "Turn end must reset order, granted Strength, and streak status.");
+
+// 2. Other non-Attack (Power / Status / Curse) opener followed by consecutive Skills.
+state.BeginTurn();
+var opener = PlayMuduoCard(ref state, KongziMuduoCardKind.OtherNonAttack);
+Check(!opener.Dishonored && opener.Granted == 0 && state.Order == KongziMuduoOrder.Honored,
+    "A non-Attack non-Skill opener (Power/Status/Curse) must honor ritual with 0 Strength.");
+int[] afterOpenerGrants =
+[
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+];
+Check(afterOpenerGrants.SequenceEqual([1, 1, 1, 1, 0]) && state.GrantedStrength == 4,
+    "Consecutive Skills after a non-Attack opener must grant 1 each up to cap 4.");
+
+// 3. Streak broken by Attack or other non-Skill ends Strength gain for the rest of the turn.
+state.BeginTurn();
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted == 1,
+    "First Skill must grant 1 temporary Strength.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Attack) == (false, 0) && state.IsStreakBroken,
+    "An Attack after a Skill must break the consecutive Skill streak without triggering discourtesy.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted == 0,
+    "A Skill played after the streak is broken must grant 0 temporary Strength for the rest of the turn.");
 
 state.BeginTurn();
-Check(state.TryDishonor(), "The first Attack must be able to choose discourtesy.");
-Check(state.Order == KongziMuduoOrder.Dishonored, "An Attack played first must mark the turn as dishonored.");
-Check(!state.TryDishonor(), "The discourtesy penalty must trigger only once per turn.");
-state.HonorRitual();
-Check(state.Order == KongziMuduoOrder.Dishonored, "A later Skill must not undo discourtesy.");
-Check(state.GetNextSkillStrengthToGrant(5) == 0, "Skills played after discourtesy must grant no Strength.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.OtherNonAttack) == (false, 0),
+    "Power/Status/Curse opener honors ritual.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted == 1,
+    "First Skill after opener grants 1.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.OtherNonAttack) == (false, 0) && state.IsStreakBroken,
+    "Another non-Skill breaks the consecutive Skill streak.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted == 0,
+    "Skills after a non-Skill interruption must grant 0 Strength.");
+
+// 4. First card Attack triggers discourtesy once and disables Skill Strength for the turn.
+state.BeginTurn();
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Attack) == (true, 0)
+      && state.Order == KongziMuduoOrder.Dishonored,
+    "An Attack played first must mark the turn as dishonored and trigger the penalty once.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Attack) == (false, 0),
+    "A second Attack must not trigger the discourtesy penalty again.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Skill) == (false, 0)
+      && state.Order == KongziMuduoOrder.Dishonored,
+    "Skills played after discourtesy must grant no Strength and must not undo discourtesy.");
 
 Check(KongziMuduoConsoleText.GrantSuccess ==
         "Granted Muduo. Zhou Li applies from the player's next applicable card play.",

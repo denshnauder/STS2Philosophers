@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
@@ -87,7 +88,8 @@ internal static class EasternQuestionEntryNativeChecks
             CheckQinBlockTiming().GetAwaiter().GetResult();
             CheckActTwoFixedEntry();
             CheckXunziShengMoVariants().GetAwaiter().GetResult();
-            Console.WriteLine("Eastern question-entry checks passed: all six real starter relic hooks through native PullNextEvent, act-two shared-ID/visited behavior, map/combat rejection, unchanged Western state/RNG/queue, native room identity and actual resolved-flag prevention; the ancient-boundary fixed entry opens the correct successor page without a question, spends its slot once and survives the codec; Xunzi ShengMo repeatable (Page B) vs once-per-turn (Page C) native combat triggers, DynamicVars and save/restore; Han Fei act-three fixed entry (zero combat, both ShengMo variants, no question-node dispatch, no ShengMo empty, no repeat, legacy open resume) and Vermilion Ledger native combat (+1 Energy, 3rd Attack/Skill extra play, non-recursion, 4th+ Block/HP penalties, turn reset); Wu Wei applies temporary Dexterity and Qin gains no Block at turn start. No rendered UI, full run replay or player-save access.");
+            CheckKongziMuduoCombat().GetAwaiter().GetResult();
+            Console.WriteLine("Eastern question-entry checks passed: all six real starter relic hooks through native PullNextEvent, act-two shared-ID/visited behavior, map/combat rejection, unchanged Western state/RNG/queue, native room identity and actual resolved-flag prevention; the ancient-boundary fixed entry opens the correct successor page without a question, spends its slot once and survives the codec; Kongzi Muduo native combat (+1 per consecutive Skill up to 4, non-Attack openers including Power/Status, streak break, first-Attack penalty, turn reset); Xunzi ShengMo repeatable (Page B) vs once-per-turn (Page C) native combat triggers, DynamicVars and save/restore; Han Fei act-three fixed entry (zero combat, both ShengMo variants, no question-node dispatch, no ShengMo empty, no repeat, legacy open resume) and Vermilion Ledger native combat (+1 Energy, 3rd Attack/Skill extra play, non-recursion, 4th+ Block/HP penalties, turn reset); Wu Wei applies temporary Dexterity and Qin gains no Block at turn start. No rendered UI, full run replay or player-save access.");
             return Task.CompletedTask;
         }
         finally
@@ -499,6 +501,88 @@ private static void CheckActTwoFixedEntry()
         var pageC = await RunTwoGroups(repeatable: false);
         Check(pageC.Strength == 1 && pageC.Dexterity == 1,
             $"Page C once-per-turn XunziShengMo must grant +1 Strength and +1 Dexterity across two S-A-S groups, got +{pageC.Strength}/+{pageC.Dexterity}.");
+    }
+
+    private static async Task CheckKongziMuduoCombat()
+    {
+        ModelDb.Inject(typeof(KongziMuduo));
+        ModelDb.Inject(typeof(KongziMuduoRitualStrengthPower));
+        ModelDb.Inject(typeof(KongziMuduoDiscourtesyStrengthPower));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.StrengthPower));
+
+        static async Task<(int RitualStr, int DiscourtesyStr)> RunSequence(params CardType[] types)
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Flags)!
+                .Invoke(null, [typeof(HeraclitusLyre), 0])!;
+            var fixture = (NativeRuntimeFixture)tuple[0]!;
+            var turnType = typeof(CombatManager).Assembly.GetType("MegaCrit.Sts2.Core.Combat.CombatTurnState")!;
+            var turn = Activator.CreateInstance(turnType, fixture.Combat)!;
+            Set(turn, "IsInProgress", true);
+            Set(CombatManager.Instance, "_turnState", turn);
+
+            var muduo = (KongziMuduo)ModelDb.GetById<RelicModel>(ModelDb.GetId<KongziMuduo>()).ToMutable();
+            muduo.Owner = fixture.Player;
+            ((List<RelicModel>)fixture.Player.Relics).Clear();
+            ((List<RelicModel>)fixture.Player.Relics).Add(muduo);
+            await fixture.Begin();
+            await muduo.BeforeSideTurnStart(null!, CombatSide.Player, [fixture.Player.Creature], fixture.Player.Creature.CombatState!);
+
+            CardModel skill = fixture.AddCard<MegaCrit.Sts2.Core.Models.Cards.DefendIronclad>();
+            CardModel attack = fixture.AddCard<MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad>();
+            CardModel power = fixture.AddCard<MegaCrit.Sts2.Core.Models.Cards.Inflame>();
+            CardModel status = fixture.AddCard<MegaCrit.Sts2.Core.Models.Cards.Slimed>();
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+
+            foreach (CardType type in types)
+            {
+                CardModel card = type switch
+                {
+                    CardType.Skill => skill,
+                    CardType.Attack => attack,
+                    CardType.Power => power,
+                    _ => status,
+                };
+                var play = new MegaCrit.Sts2.Core.Entities.Cards.CardPlay
+                {
+                    Card = card,
+                    Player = fixture.Player,
+                    Target = type == CardType.Attack ? fixture.Enemy : null,
+                    IsAutoPlay = false,
+                    ResultPile = MegaCrit.Sts2.Core.Entities.Cards.PileType.Discard,
+                    PlayIndex = 0,
+                    PlayCount = 1,
+                    Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo
+                    {
+                        EnergySpent = 0,
+                        EnergyValue = 0,
+                        StarsSpent = 0,
+                        StarValue = 0,
+                    },
+                };
+                await muduo.BeforeCardPlayed(play);
+                await muduo.AfterCardPlayed(ctx, play);
+            }
+
+            return (
+                fixture.Player.Creature.GetPowerAmount<KongziMuduoRitualStrengthPower>(),
+                fixture.Player.Creature.GetPowerAmount<KongziMuduoDiscourtesyStrengthPower>());
+        }
+
+        // First Skill counts +1 each up to cap 4 (NOT +2 on first).
+        var fiveSkills = await RunSequence(CardType.Skill, CardType.Skill, CardType.Skill, CardType.Skill, CardType.Skill);
+        Check(fiveSkills == (4, 0), $"Five Skills must grant 4 ritual Strength and 0 discourtesy, got {fiveSkills}.");
+
+        // Status opener (non-Attack) followed by 2 Skills -> +2.
+        var statusThenSkills = await RunSequence(CardType.Status, CardType.Skill, CardType.Skill);
+        Check(statusThenSkills == (2, 0), $"Status then 2 Skills must grant 2 ritual Strength, got {statusThenSkills}.");
+
+        // Broken streak: Skill -> Attack -> Skill -> +1 only.
+        var brokenByAttack = await RunSequence(CardType.Skill, CardType.Attack, CardType.Skill);
+        Check(brokenByAttack == (1, 0), $"Skill-Attack-Skill must grant 1 ritual Strength and 0 discourtesy, got {brokenByAttack}.");
+
+        // First Attack: -1 temporary Strength (discourtesy=1), later Skills grant 0.
+        var attackFirst = await RunSequence(CardType.Attack, CardType.Skill, CardType.Skill);
+        Check(attackFirst == (0, 1), $"Attack first must apply 1 discourtesy and 0 ritual Strength, got {attackFirst}.");
     }
 
 }

@@ -60,7 +60,7 @@
   "ROUSSEAU_UNCARVED_STONE.convention.spent": "This turn's convention discount is spent. The card type persists until replaced; its once-per-turn opportunity returns next turn.",
   "ROUSSEAU_UNCARVED_STONE.flavor": "Leaving something untouched can be a choice.",
   "KONGZI_MUDUO.title": "Muduo",
-  "KONGZI_MUDUO.description": "If the first card you play each turn is not an Attack, each Skill you play grants 1 temporary Strength (up to 5); otherwise lose 1 temporary Strength and Skills grant no Strength this turn.",
+  "KONGZI_MUDUO.description": "If the first card you play each turn is not an Attack, each consecutive Skill you play thereafter grants 1 temporary Strength (up to 4); otherwise lose 1 temporary Strength.",
   "KONGZI_MUDUO.flavor": "A wooden-tongued bell used to carry an ordered proclamation.",
   "KONGZI_QING_YU_PEI.title": "Green Jade Pendant",
   "KONGZI_QING_YU_PEI.description": "Once per combat. When no enemy intends to Attack, if you have an Attack you could play but play none, gain 1 Virtue and add 1 distinct Uncommon or Rare card to the card reward. Attacking first disables this relic for the combat.",

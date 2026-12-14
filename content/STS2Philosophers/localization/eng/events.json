@@ -3079,7 +3079,7 @@
  "RAWLS_POSITION.pages.RULE_FROZEN_LOTTERY_WEALTHY.description": "You publish a lottery for the pass itself: everyone has the same chance to draw it, and the gap in fares stays as it is. The rule is published; only now does the clerk read out your standing. The fixed slot stays open until you act on the published rule. Your standing: a wealthy merchant.",
  "PHILOSOPHERS_GAZE.pages.KONGZI.description": "Confucius stands with his hand on his sword, mild and upright. \"The benevolent love others; therefore they hold a blade but cannot bear to strike rashly. Ritual establishes order; therefore advance and retreat must have precedence. In this tower, would you rather restrain yourself through benevolence, or establish order through ritual?\"",
  "PHILOSOPHERS_GAZE.pages.KONGZI.options.KONGZI_LI.title": "Follow ritual",
- "PHILOSOPHERS_GAZE.pages.KONGZI.options.KONGZI_LI.description": "Obtain the Muduo: If the first card you play each turn is not an Attack, each Skill you play grants 1 temporary Strength; otherwise lose 1 temporary Strength.",
+ "PHILOSOPHERS_GAZE.pages.KONGZI.options.KONGZI_LI.description": "Obtain the Muduo: If the first card you play each turn is not an Attack, each consecutive Skill you play thereafter grants 1 temporary Strength, up to 4; otherwise lose 1 temporary Strength.",
  "PHILOSOPHERS_GAZE.pages.KONGZI.options.KONGZI_REN.title": "Practice benevolence",
  "PHILOSOPHERS_GAZE.pages.KONGZI.options.KONGZI_REN.description": "Obtain the Green Jade Pendant: When an enemy's intent is not an Attack, if you have an Attack you could play but do not, gain 1 Virtue and add one Uncommon or Rare card to card rewards.",
  "PHILOSOPHERS_GAZE.pages.KONGZI.options.DECLINE.title": "Decline Confucius",

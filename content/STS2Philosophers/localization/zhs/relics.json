@@ -60,7 +60,7 @@
   "ROUSSEAU_UNCARVED_STONE.convention.spent": "本回合惯例优惠已使用。没有新惯例时沿用原牌种，下回合恢复一次机会。",
   "ROUSSEAU_UNCARVED_STONE.flavor": "留下的空白也可以是一种选择。",
   "KONGZI_MUDUO.title": "木铎",
-  "KONGZI_MUDUO.description": "若每回合打出的首张牌为非攻击牌，则每打出一张技能牌获得1点临时力量（至多5点）；否则失去1点临时力量，且本回合技能牌不再获得力量。",
+  "KONGZI_MUDUO.description": "若每回合打出的首张牌为非攻击牌，则此后每连续打出一张技能牌获得1点临时力量（上限为4）；否则失去1点临时力量。",
   "KONGZI_MUDUO.flavor": "以木为舌，振铎宣令。",
   "KONGZI_QING_YU_PEI.title": "青玉佩",
   "KONGZI_QING_YU_PEI.description": "每场战斗一次。敌人均无攻击意图时，若本回合有可打出的攻击牌却未打出，获得1点“德”，并使卡牌奖励多1张不同的罕见或稀有牌。若先打出攻击牌，本场战斗失效。",
