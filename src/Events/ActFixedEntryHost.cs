@@ -20,14 +20,21 @@ internal static class ActFixedEntryHost
             return false;
         if (shared.WesternJourney is not { } journey)
         {
-            // The Eastern continuation is a fixed act-two slot of its own. It
-            // has no WesternJourney, so it must be offered before that field is
-            // required; the room itself still checks relic and durable facts.
-            if (run.CurrentActIndex != 1) return false;
+            // Eastern fixed act boundaries have no WesternJourney:
+            // act two offers the PhilosophersGaze successor, and act three offers
+            // Han Fei when the player holds Ink Line from Xunzi's branch.
             EventModel? eastern;
             try
             {
-                using (FixedEntryScope.Begin()) eastern = ActTwoPhilosophersGazePatch.TrySelectFixedNative(run);
+                using (FixedEntryScope.Begin())
+                {
+                    eastern = run.CurrentActIndex switch
+                    {
+                        1 => ActTwoPhilosophersGazePatch.TrySelectFixedNative(run),
+                        2 => HanFeiPublicStandardPatch.TrySelectFixedNative(run),
+                        _ => null,
+                    };
+                }
             }
             catch (Exception exception)
             {
@@ -35,7 +42,10 @@ internal static class ActFixedEntryHost
                 return false;
             }
             if (eastern is null) return false;
-            shared.PhilosophersGazeFixedEntryAct = run.CurrentActIndex + 1;
+            if (eastern is PhilosophersGaze)
+            {
+                shared.PhilosophersGazeFixedEntryAct = run.CurrentActIndex + 1;
+            }
             room = new EventRoom(eastern);
             return true;
         }

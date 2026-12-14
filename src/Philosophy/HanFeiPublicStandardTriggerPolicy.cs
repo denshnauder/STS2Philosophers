@@ -30,6 +30,6 @@ internal static class HanFeiPublicStandardTriggerPolicy
             return context.SavedInstanceUsable && !context.SavedInstanceClosed;
         }
 
-        return context.CompletedCombatCount >= 1 && context.HasRequiredRelic;
+        return context.HasRequiredRelic;
     }
 }

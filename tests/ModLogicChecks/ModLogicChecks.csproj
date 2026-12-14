@@ -122,6 +122,7 @@
     <Compile Include="..\..\src\Relics\Kongzi\KongziQingYuPeiRewardPolicy.cs" Link="KongziQingYuPeiRewardPolicy.cs" />
     <Compile Include="..\..\src\Relics\Mengzi\MengziXiongZhangState.cs" Link="MengziXiongZhangState.cs" />
     <Compile Include="..\..\src\Relics\Xunzi\XunziShengMoState.cs" Link="XunziShengMoState.cs" />
+    <Compile Include="..\..\src\Relics\HanFei\HanFeiZhuBiBuState.cs" Link="HanFeiZhuBiBuState.cs" />
     <Compile Include="..\..\src\Relics\Mozi\MoziMoSeZhuJianState.cs" Link="MoziMoSeZhuJianState.cs" />
     <Compile Include="..\..\src\Relics\Mozi\MoziShouChengTuState.cs" Link="MoziShouChengTuState.cs" />
     <Compile Include="..\..\src\Relics\Mozi\MoziShouChengTuDamagePolicy.cs" Link="MoziShouChengTuDamagePolicy.cs" />

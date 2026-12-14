@@ -22,6 +22,7 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, KongziQingYuPei>();
         ModHelper.AddModelToPool<EventRelicPool, MengziXiongZhang>();
         ModHelper.AddModelToPool<EventRelicPool, XunziShengMo>();
+        ModHelper.AddModelToPool<EventRelicPool, HanFeiZhuBiBu>();
         ModHelper.AddModelToPool<EventRelicPool, MoziMoSeZhuJian>();
         ModHelper.AddModelToPool<EventRelicPool, MoziShouChengTu>();
         ModHelper.AddModelToPool<EventRelicPool, LaoziWuWeiShuJian>();

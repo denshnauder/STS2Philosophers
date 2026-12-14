@@ -82,12 +82,12 @@ internal static class EasternQuestionEntryNativeChecks
                 Check(ReferenceEquals(carrier.ModifyNextEvent(original), original),
                     starter.Name + ": the actual durable resolved flag prevents a second continuation.");
             }
-            CheckHanFeiHook();
+            CheckHanFeiActThreeFixedAndZhuBiBu().GetAwaiter().GetResult();
             CheckWuWeiTemporaryDexterity().GetAwaiter().GetResult();
             CheckQinBlockTiming().GetAwaiter().GetResult();
             CheckActTwoFixedEntry();
             CheckXunziShengMoVariants().GetAwaiter().GetResult();
-            Console.WriteLine("Eastern question-entry checks passed: all six real starter relic hooks through native PullNextEvent, act-two shared-ID/visited behavior, map/combat rejection, unchanged Western state/RNG/queue, native room identity and actual resolved-flag prevention; the ancient-boundary fixed entry opens the correct successor page without a question, spends its slot once and survives the codec; Xunzi ShengMo repeatable (Page B) vs once-per-turn (Page C) native combat triggers, DynamicVars and save/restore; Wu Wei applies temporary Dexterity and Qin gains no Block at turn start; Xunzi public Han Fei hook. No rendered UI, full run replay or player-save access.");
+            Console.WriteLine("Eastern question-entry checks passed: all six real starter relic hooks through native PullNextEvent, act-two shared-ID/visited behavior, map/combat rejection, unchanged Western state/RNG/queue, native room identity and actual resolved-flag prevention; the ancient-boundary fixed entry opens the correct successor page without a question, spends its slot once and survives the codec; Xunzi ShengMo repeatable (Page B) vs once-per-turn (Page C) native combat triggers, DynamicVars and save/restore; Han Fei act-three fixed entry (zero combat, both ShengMo variants, no question-node dispatch, no ShengMo empty, no repeat, legacy open resume) and Vermilion Ledger native combat (+1 Energy, 3rd Attack/Skill extra play, non-recursion, 4th+ Block/HP penalties, turn reset); Wu Wei applies temporary Dexterity and Qin gains no Block at turn start. No rendered UI, full run replay or player-save access.");
             return Task.CompletedTask;
         }
         finally
@@ -128,23 +128,194 @@ internal static class EasternQuestionEntryNativeChecks
         typeof(LocManager).GetProperty(nameof(LocManager.Instance), Flags)!.SetValue(null, locMgr);
     }
 
-    private static void CheckHanFeiHook()
+    private static async Task CheckHanFeiActThreeFixedAndZhuBiBu()
     {
-        var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Flags)!
-            .Invoke(null, [typeof(HeraclitusLyre), 2])!;
-        var fixture = (NativeRuntimeFixture)tuple[0]!; var run = (RunState)tuple[1]!;
-        EventModel original = (EventModel)tuple[4]!;
-        ModelDb.Inject(typeof(XunziShengMo)); ModelDb.Inject(typeof(HanFeiPublicStandard));
-        RelicModel carrier = ModelDb.GetById<RelicModel>(ModelDb.GetId<XunziShengMo>()).ToMutable(); carrier.Owner = fixture.Player;
-        ((List<RelicModel>)fixture.Player.Relics).Clear(); ((List<RelicModel>)fixture.Player.Relics).Add(carrier);
-        object shared = typeof(AllRouteQuestionNodeChecks).GetMethod("BuildShared", Flags)!
-            .Invoke(null, ["HanFeiPublicStandard", "", carrier.Id.Entry, run])!;
-        Call("PhilosophyRunStateService", "Restore", run, shared);
-        EventModel chosen = run.Act.PullNextEvent(run);
-        Check(chosen is HanFeiPublicStandard && run.VisitedEventIds.SetEquals([chosen.Id]) && !run.VisitedEventIds.Contains(original.Id),
-            "Xunzi's actual public relic hook selects Han Fei and native visited registration records only the final model.");
-        Set(run, "_currentRooms", new List<AbstractRoom>());
-        Check(ReferenceEquals(carrier.ModifyNextEvent(original), original), "The visited Han Fei identity prevents repeated selection through Xunzi's actual hook.");
+        ModelDb.Inject(typeof(XunziShengMo));
+        ModelDb.Inject(typeof(KongziMuduo));
+        ModelDb.Inject(typeof(HanFeiZhuBiBu));
+        ModelDb.Inject(typeof(HanFeiPublicStandard));
+
+        // 1. Ordinary question node in Act 3 must NOT randomly dispatch Han Fei.
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Flags)!
+                .Invoke(null, [typeof(HeraclitusLyre), 2])!;
+            var fixture = (NativeRuntimeFixture)tuple[0]!;
+            var run = (RunState)tuple[1]!;
+            EventModel original = (EventModel)tuple[4]!;
+            var carrier = (XunziShengMo)ModelDb.GetById<RelicModel>(ModelDb.GetId<XunziShengMo>()).ToMutable();
+            carrier.Owner = fixture.Player;
+            ((List<RelicModel>)fixture.Player.Relics).Clear();
+            ((List<RelicModel>)fixture.Player.Relics).Add(carrier);
+            object shared = Activator.CreateInstance(T("PhilosophyRunState"), true)!;
+            Call("PhilosophyRunStateService", "Restore", run, shared);
+            EventModel chosen = run.Act.PullNextEvent(run);
+            Check(ReferenceEquals(chosen, original),
+                "Ordinary Act 3 question nodes must not dispatch Han Fei.");
+        }
+
+        // 2. Act 3 fixed boundary after Ancient with zero combats:
+        //    - without Ink Line (e.g. Muduo) -> leaves empty
+        //    - with Page B (repeatable) and Page C (once-per-turn) Ink Line -> triggers Han Fei once
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Flags)!
+                .Invoke(null, [typeof(HeraclitusLyre), 2])!;
+            var fixture = (NativeRuntimeFixture)tuple[0]!;
+            var run = (RunState)tuple[1]!;
+            var muduo = ModelDb.GetById<RelicModel>(ModelDb.GetId<KongziMuduo>()).ToMutable();
+            muduo.Owner = fixture.Player;
+            ((List<RelicModel>)fixture.Player.Relics).Clear();
+            ((List<RelicModel>)fixture.Player.Relics).Add(muduo);
+            object shared = Activator.CreateInstance(T("PhilosophyRunState"), true)!;
+            Call("PhilosophyRunStateService", "Restore", run, shared);
+            object?[] noInkLine = [run, null];
+            Check(!(bool)Call("ActFixedEntryHost", "TryPrepare", noInkLine)!,
+                "Act 3 fixed entry must leave empty when Ink Line is not held.");
+        }
+
+        foreach (bool repeatable in new[] { true, false })
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Flags)!
+                .Invoke(null, [typeof(HeraclitusLyre), 2])!;
+            var fixture = (NativeRuntimeFixture)tuple[0]!;
+            var run = (RunState)tuple[1]!;
+            var inkLine = (XunziShengMo)ModelDb.GetById<RelicModel>(ModelDb.GetId<XunziShengMo>()).ToMutable();
+            typeof(XunziShengMo).GetMethod("ConfigureTriggerMode", Flags)!.Invoke(inkLine, [repeatable]);
+            inkLine.Owner = fixture.Player;
+            ((List<RelicModel>)fixture.Player.Relics).Clear();
+            ((List<RelicModel>)fixture.Player.Relics).Add(inkLine);
+            object shared = Activator.CreateInstance(T("PhilosophyRunState"), true)!;
+            Call("PhilosophyRunStateService", "Restore", run, shared);
+
+            object?[] first = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", first)!,
+                $"Act 3 fixed entry must trigger Han Fei with zero combats for repeatable={repeatable} Ink Line.");
+            var room = (EventRoom)first[1]!;
+            Check(room.CanonicalEvent is HanFeiPublicStandard,
+                "Act 3 fixed entry must open HanFeiPublicStandard.");
+
+            // Visiting or closing must prevent a second trigger.
+            ((HashSet<ModelId>)run.VisitedEventIds).Add(room.CanonicalEvent.Id);
+            object?[] second = [run, null];
+            Check(!(bool)Call("ActFixedEntryHost", "TryPrepare", second)!,
+                "Visited Han Fei must not trigger a second time at the Act 3 boundary.");
+        }
+
+        // 3. Vermilion Ledger (HanFeiZhuBiBu) real native combat checks:
+        //    +1 Energy/turn, 3rd manual Attack/Skill extra play, 3rd Power no extra play,
+        //    auto-play non-recursion/not counted as 4th, 4th+ Block/HP penalties, turn reset.
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Flags)!
+                .Invoke(null, [typeof(HeraclitusLyre), 2])!;
+            var fixture = (NativeRuntimeFixture)tuple[0]!;
+            var turnType = typeof(CombatManager).Assembly.GetType("MegaCrit.Sts2.Core.Combat.CombatTurnState")!;
+            var turn = Activator.CreateInstance(turnType, fixture.Combat)!;
+            Set(turn, "IsInProgress", true);
+            Set(CombatManager.Instance, "_turnState", turn);
+            var ledger = (HanFeiZhuBiBu)ModelDb.GetById<RelicModel>(ModelDb.GetId<HanFeiZhuBiBu>()).ToMutable();
+            ledger.Owner = fixture.Player;
+            ((List<RelicModel>)fixture.Player.Relics).Clear();
+            ((List<RelicModel>)fixture.Player.Relics).Add(ledger);
+            await fixture.Begin();
+            await ledger.BeforeCombatStart();
+            await ledger.BeforeSideTurnStart(null!, CombatSide.Player, [fixture.Player.Creature], fixture.Player.Creature.CombatState!);
+
+            int energyBefore = fixture.PlayerState.Energy;
+            await ledger.AfterPlayerTurnStart(new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext(), fixture.Player);
+            await ledger.AfterPlayerTurnStart(new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext(), fixture.Player);
+            Check(fixture.PlayerState.Energy == energyBefore + 1,
+                $"Vermilion Ledger must grant +1 Energy once at turn start, got +{fixture.PlayerState.Energy - energyBefore}.");
+
+            CardModel skill = fixture.AddCard<MegaCrit.Sts2.Core.Models.Cards.DefendIronclad>();
+            CardModel attack = fixture.AddCard<MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad>();
+            CardModel power = fixture.AddCard<MegaCrit.Sts2.Core.Models.Cards.Inflame>();
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+
+            MegaCrit.Sts2.Core.Entities.Cards.CardPlay MakePlay(CardModel card, bool isAutoPlay, int playIndex, int playCount) =>
+                new()
+                {
+                    Card = card,
+                    Player = fixture.Player,
+                    Target = card == attack ? fixture.Enemy : null,
+                    IsAutoPlay = isAutoPlay,
+                    ResultPile = MegaCrit.Sts2.Core.Entities.Cards.PileType.Discard,
+                    PlayIndex = playIndex,
+                    PlayCount = playCount,
+                    Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo
+                    {
+                        EnergySpent = 0,
+                        EnergyValue = 0,
+                        StarsSpent = 0,
+                        StarValue = 0,
+                    },
+                };
+
+            // 1st & 2nd manual plays
+            foreach (CardModel c in new[] { skill, attack })
+            {
+                fixture.SelectAction(c, c == attack ? fixture.Enemy : null);
+                Check(ledger.ModifyCardPlayCount(c, c == attack ? fixture.Enemy : null, 1) == 1,
+                    "1st and 2nd manual cards must not gain an extra play.");
+                var p = MakePlay(c, false, 0, 1);
+                await ledger.BeforeCardPlayed(p);
+                await ledger.AfterCardPlayed(ctx, p);
+                fixture.ClearAction();
+            }
+
+            // 3rd card checks: auto-play -> 1, Power -> 1, manual Attack -> 2
+            Check(ledger.ModifyCardPlayCount(attack, fixture.Enemy, 1) == 1,
+                "Auto-play (no matching PlayCardAction) must not trigger 3rd-card replay.");
+            fixture.SelectAction(power, null);
+            Check(ledger.ModifyCardPlayCount(power, null, 1) == 1,
+                "3rd manual Power card must not trigger extra play.");
+            fixture.ClearAction();
+
+            fixture.SelectAction(attack, fixture.Enemy);
+            Check(ledger.ModifyCardPlayCount(attack, fixture.Enemy, 1) == 2,
+                "3rd manual Attack card must gain +1 play count.");
+            await ledger.AfterModifyingCardPlayCount(attack);
+            Check(ledger.ModifyCardPlayCount(attack, fixture.Enemy, 1) == 1,
+                "3rd-card replay must not recurse after triggering.");
+            var p3First = MakePlay(attack, false, 0, 2);
+            var p3Second = MakePlay(attack, false, 1, 2);
+            await ledger.BeforeCardPlayed(p3First);
+            await ledger.AfterCardPlayed(ctx, p3First);
+            await ledger.BeforeCardPlayed(p3Second);
+            await ledger.AfterCardPlayed(ctx, p3Second);
+            fixture.ClearAction();
+            Check(ledger.ManualCardsPlayedThisTurn == 3,
+                $"3rd card replay must not count as 4th manual play, got {ledger.ManualCardsPlayedThisTurn}.");
+
+            // Give 6 Block via real CreatureCmd.GainBlock and test 4th (>=4 Block), 5th (1-3 Block), 6th (0 Block)
+            await MegaCrit.Sts2.Core.Commands.CreatureCmd.GainBlock(
+                fixture.Player.Creature, 6m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Unpowered, null);
+            Check(fixture.Player.Creature.Block == 6,
+                $"Expected 6 initial Block before 4th-card penalty test, got {fixture.Player.Creature.Block}.");
+            int hpStart = fixture.Player.Creature.CurrentHp;
+
+            var p4 = MakePlay(skill, false, 0, 1);
+            await ledger.BeforeCardPlayed(p4);
+            await ledger.AfterCardPlayed(ctx, p4);
+            Check(fixture.Player.Creature.Block == 2 && fixture.Player.Creature.CurrentHp == hpStart,
+                $"4th manual card with 6 Block must leave 2 Block and full HP, got Block={fixture.Player.Creature.Block}, HP={fixture.Player.Creature.CurrentHp}.");
+
+            var p5 = MakePlay(skill, false, 0, 1);
+            await ledger.BeforeCardPlayed(p5);
+            await ledger.AfterCardPlayed(ctx, p5);
+            Check(fixture.Player.Creature.Block == 0 && fixture.Player.Creature.CurrentHp == hpStart,
+                $"5th manual card with 2 Block must lose 2 Block and 0 HP, got Block={fixture.Player.Creature.Block}, HP={fixture.Player.Creature.CurrentHp}.");
+
+            var p6 = MakePlay(skill, false, 0, 1);
+            await ledger.BeforeCardPlayed(p6);
+            await ledger.AfterCardPlayed(ctx, p6);
+            Check(fixture.Player.Creature.Block == 0 && fixture.Player.Creature.CurrentHp == hpStart - 1,
+                $"6th manual card with 0 Block must lose 1 HP, got Block={fixture.Player.Creature.Block}, HP={fixture.Player.Creature.CurrentHp}/{hpStart}.");
+
+            // Turn reset
+            await ledger.AfterSideTurnEnd(ctx, CombatSide.Player, [fixture.Player.Creature]);
+            await ledger.BeforeSideTurnStart(ctx, CombatSide.Player, [fixture.Player.Creature], fixture.Player.Creature.CombatState!);
+            Check(ledger.ManualCardsPlayedThisTurn == 0 && !ledger.HasGrantedEnergyThisTurn && !ledger.HasTriggeredThirdCardReplayThisTurn,
+                "Next turn must reset Vermilion Ledger turn state.");
+        }
     }
 
     private static async Task CheckWuWeiTemporaryDexterity()

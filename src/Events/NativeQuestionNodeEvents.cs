@@ -179,9 +179,10 @@ internal static class NativeQuestionNodeEvents
     {
         if (!IsEntry(run)) return null;
         if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null) return null;
-        // The Eastern continuation owns its own act-two fixed slot and does not
-        // depend on a Western journey record.
-        EventModel? eastern = ActTwoPhilosophersGazePatch.TrySelectFixedNative(run);
+        // The Eastern continuation owns its own act-two fixed slot and Han Fei
+        // owns the act-three fixed slot for the Xunzi Ink Line route.
+        EventModel? eastern = ActTwoPhilosophersGazePatch.TrySelectFixedNative(run)
+            ?? HanFeiPublicStandardPatch.TrySelectFixedNative(run);
         if (eastern is not null) return eastern;
         // Rousseau's act-two slot is shared by two rooms; the seed decides which
         // one opens the slot, so the pair is asked before the plain chain.
@@ -264,7 +265,8 @@ RouteTurnQuestionPatch.TrySelectExistingNative(run)
             ?? FreudUnconsciousPatch.TrySelectExistingNative(run)
             ?? LacanSignifierPatch.TrySelectExistingNative(run)
             ?? KuhnParadigmPatch.TrySelectExistingNative(run)
-            ?? FregeSensePatch.TrySelectExistingNative(run);
+            ?? FregeSensePatch.TrySelectExistingNative(run)
+            ?? HanFeiPublicStandardPatch.TrySelectExistingNative(run);
 
     // The routed chain is shared by the map question node (with the carrier
     // relic and its question budget) and the act boundary (carrier null, so
@@ -334,7 +336,6 @@ RouteTurnQuestionPatch.TrySelectExistingNative(run)
             ?? ButlerAddressPatch.TrySelectNative(run)
             ?? RawlsPositionPatch.TrySelectNative(run)
             ?? ArendtBeginningPatch.TrySelectNative(run)
-            ?? HanFeiPublicStandardPatch.TrySelectNative(run)
             ?? Question(WesternQuestionKind.Parmenides)
             ?? Question(WesternQuestionKind.Anaximander)
             ?? AnaximenesBreathInvitationPatch.TrySelectNative(run)

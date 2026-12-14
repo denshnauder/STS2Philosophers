@@ -35,7 +35,6 @@ internal static class AllRouteQuestionNodeChecks
         ("MachiavelliFloodPreparation", 1, typeof(RousseauUncarvedStone), "ROUSSEAU__HISTORY_AND_POWER__CORE"),
         ("EpicurusSharedMargin", 2, typeof(SocratesBalanceWeight), "SOCRATES__VIRTUE_AND_HAPPINESS__CORE"),
         ("PlotinusCommonGround", 2, typeof(SocratesBalanceWeight), "SOCRATES__VIRTUE_AND_HAPPINESS__CORE"),
-        ("HanFeiPublicStandard", 2, typeof(XunziShengMo), ""),
         ("AnaximenesBreathInvitation", 2, typeof(HeraclitusLyre), "HERACLITUS__BEING_AND_CHANGE__CORE"),
         ("AquinasBridgeNotice", 2, typeof(PlatoCivicSeal), "PLATO__FREEDOM_AND_INSTITUTIONS__CORE"),
         ("SenecaDailyReview", 2, typeof(SocratesBalanceWeight), "SOCRATES__VIRTUE_AND_HAPPINESS__CORE"),
