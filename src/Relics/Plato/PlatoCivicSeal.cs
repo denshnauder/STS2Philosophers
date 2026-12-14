@@ -5,6 +5,8 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves.Runs;
@@ -12,13 +14,27 @@ using MegaCrit.Sts2.Core.ValueProps;
 
 namespace STS2Philosophers;
 
+public enum PlatoCivicSealVariant
+{
+    Division = 0,
+    Exchange = 1,
+}
+
 public sealed class PlatoCivicSeal : WesternPracticeRelic
 {
+    private const string ExchangeVarName = "Exchange";
+    private const string DivisionPayloadValue = "division";
+    private const string ExchangePayloadValue = "exchange";
+
     protected override string ProblemId => "FREEDOM_AND_INSTITUTIONS";
     protected override string ResourceName => "plato_civic_seal";
 
+    protected override IEnumerable<DynamicVar> CanonicalVars =>
+        [new BoolVar(ExchangeVarName, false)];
+
     internal bool CanOfferLuther => IsMutable && Owner is not null && IsSoleDoctrine;
 
+    private string _sealVariantPayload = string.Empty;
     private AugustineCombatPracticeState? _augustinePractice;
     private string? _invalidAugustinePayload;
     // Canonical models are copied to mutable relics. Keep the canonical field
@@ -28,6 +44,9 @@ public sealed class PlatoCivicSeal : WesternPracticeRelic
     private ZenoCivicSealUpgradeState? _zenoUpgrade;
     private string? _invalidZenoPayload;
     private HashSet<CardPlay>? _zenoCallbacks;
+    private PlatoCivicSealTurnState? _platoTurn;
+    private string? _invalidPlatoTurnPayload;
+    private HashSet<CardPlay>? _platoCallbacks;
 
     [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
     public string ZenoCivicUpgradePayload
@@ -61,6 +80,69 @@ public sealed class PlatoCivicSeal : WesternPracticeRelic
         InvokeDisplayAmountChanged();
         return true;
     }
+
+    [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
+    public string SealVariantPayload
+    {
+        get => _sealVariantPayload;
+        private set
+        {
+            AssertMutable();
+            _sealVariantPayload = value ?? string.Empty;
+            SyncDynamicVars();
+        }
+    }
+
+    internal void ConfigureVariant(PlatoCivicSealVariant variant)
+    {
+        SealVariantPayload = variant == PlatoCivicSealVariant.Exchange
+            ? ExchangePayloadValue
+            : DivisionPayloadValue;
+    }
+
+    internal PlatoCivicSealVariant ResolveVariant()
+    {
+        if (string.Equals(_sealVariantPayload, ExchangePayloadValue, StringComparison.Ordinal))
+            return PlatoCivicSealVariant.Exchange;
+        if (string.Equals(_sealVariantPayload, DivisionPayloadValue, StringComparison.Ordinal))
+            return PlatoCivicSealVariant.Division;
+        RunManager manager = RunManager.Instance;
+        RunState? run = manager.IsInProgress ? manager.DebugOnlyGetState() : null;
+        if (run is not null
+            && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
+            && string.Equals(shared?.WesternJourney?.RouteId, "SYMPATHY_AND_PUBLIC_ACTION", StringComparison.Ordinal))
+            return PlatoCivicSealVariant.Exchange;
+        return PlatoCivicSealVariant.Division;
+    }
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        SyncDynamicVars();
+    }
+
+    private void SyncDynamicVars()
+    {
+        if (DynamicVars.ContainsKey(ExchangeVarName) && DynamicVars[ExchangeVarName] is BoolVar exchangeVar)
+            exchangeVar.BoolVal = ResolveVariant() == PlatoCivicSealVariant.Exchange;
+    }
+
+    [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
+    public string PlatoCivicTurnPayload
+    {
+        get => _invalidPlatoTurnPayload ?? _platoTurn?.Encode() ?? string.Empty;
+        private set
+        {
+            AssertMutable();
+            if (_invalidPlatoTurnPayload is not null) return;
+            if (PlatoCivicSealTurnState.TryRestore(value, out PlatoCivicSealTurnState restored))
+                _platoTurn = restored;
+            else _invalidPlatoTurnPayload = value;
+        }
+    }
+
+    public override int DisplayAmount =>
+        _invalidPlatoTurnPayload is null ? _platoTurn?.RecordedCount ?? 0 : 0;
 
     [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
     public string AugustinePracticePayload
@@ -129,7 +211,28 @@ public sealed class PlatoCivicSeal : WesternPracticeRelic
     public override Task BeforeCombatStart()
     {
         _zenoCallbacks = null;
+        _platoTurn = null;
+        _platoCallbacks = null;
+        SyncDynamicVars();
         return base.BeforeCombatStart();
+    }
+
+    public override bool TryModifyEnergyCostInCombat(
+        CardModel card,
+        decimal cost,
+        out decimal modifiedCost)
+    {
+        if (base.TryModifyEnergyCostInCombat(card, cost, out modifiedCost))
+            return true;
+        modifiedCost = cost;
+        if (card.Owner != Owner
+            || card.EnergyCost.CostsX
+            || ResolveVariant() != PlatoCivicSealVariant.Division
+            || Owner.PlayerCombatState is not { } combat
+            || _platoTurn?.IsDiscountedForTurn(combat.TurnNumber, card) != true)
+            return false;
+        modifiedCost = Math.Max(0m, cost - 1m);
+        return modifiedCost != cost;
     }
 
     public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
@@ -142,6 +245,10 @@ public sealed class PlatoCivicSeal : WesternPracticeRelic
             && (_zenoCallbacks ??= new(ReferenceEqualityComparer.Instance)).Add(cardPlay);
         await base.AfterCardPlayed(choiceContext, cardPlay);
         if (freshZenoCallback) await ResolveZenoUpgrade(choiceContext, cardPlay, lawBefore);
+        if (ResolveVariant() == PlatoCivicSealVariant.Exchange)
+            await ResolvePlatoCivicExchange(choiceContext, cardPlay);
+        else
+            await ResolvePlatoCivicReturn(cardPlay);
         if (cardPlay.Player != Owner || cardPlay.IsAutoPlay || _invalidAquinasPayload is not null
             || !TryGetAquinasRule(out AquinasRule rule)) return;
         RunManager manager = RunManager.Instance;
@@ -157,6 +264,45 @@ public sealed class PlatoCivicSeal : WesternPracticeRelic
                 cardPlay: null, fast: true);
         else
             await PlayerCmd.GainEnergy(1m, Owner);
+    }
+
+    private async Task ResolvePlatoCivicReturn(CardPlay play)
+    {
+        if (play.Player != Owner || play.IsAutoPlay || _invalidPlatoTurnPayload is not null
+            || Owner.PlayerCombatState is not { } combat
+            || play.Card.Type is not (CardType.Attack or CardType.Skill)) return;
+        _platoCallbacks ??= new(ReferenceEqualityComparer.Instance);
+        if (!_platoCallbacks.Add(play)) return;
+        _platoTurn ??= new();
+        bool pairReady = _platoTurn.Observe(combat.TurnNumber, play.Card, out _);
+        InvokeDisplayAmountChanged();
+        if (!pairReady) return;
+        // Return only the exact originally played CardModel instance if it is still in
+        // the discard pile; never fall back to a same-name substitute after a reload.
+        CardModel? target = _platoTurn.FirstCard;
+        if (target?.Pile?.Type != PileType.Discard) return;
+        await CardPileCmd.Add(target, PileType.Hand, CardPilePosition.Bottom, this);
+        _platoTurn.MarkReturned(target);
+        Flash();
+        InvokeDisplayAmountChanged();
+    }
+
+    private async Task ResolvePlatoCivicExchange(PlayerChoiceContext choiceContext, CardPlay play)
+    {
+        if (play.Player != Owner || _invalidPlatoTurnPayload is not null
+            || Owner.PlayerCombatState is not { } combat
+            || play.Card.Type is not (CardType.Attack or CardType.Skill)) return;
+        _platoCallbacks ??= new(ReferenceEqualityComparer.Instance);
+        if (!_platoCallbacks.Add(play)) return;
+        _platoTurn ??= new();
+        bool pairReady = _platoTurn.Observe(combat.TurnNumber, play.Card, out _);
+        InvokeDisplayAmountChanged();
+        if (!pairReady) return;
+        _platoTurn.MarkReturned(null);
+        Flash();
+        InvokeDisplayAmountChanged();
+        await PlayerCmd.GainEnergy(1m, Owner);
+        await CardPileCmd.Draw(choiceContext, 1m, Owner);
     }
 
     private async Task ResolveZenoUpgrade(PlayerChoiceContext context, CardPlay play,

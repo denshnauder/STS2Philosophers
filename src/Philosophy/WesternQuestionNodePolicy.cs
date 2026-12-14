@@ -35,7 +35,9 @@ internal static class WesternQuestionNodePolicy
                 (GorgiasSpeechInquiryState.RequiredNodeId, "ARISTOTLE_CATEGORY_TABLET")
                     when shared.GorgiasSpeechInquiry is null => WesternQuestionKind.Gorgias,
                 (ZenoCivicChallengeState.SourceNodeId, "PLATO_CIVIC_SEAL")
-                    when shared.ZenoCivicChallenge is null && Eligible(ZenoCivicChallengeState.EdgeId) => WesternQuestionKind.Zeno,
+                    when shared.ZenoCivicChallenge is null
+                        && !string.Equals(journey.RouteId, "SYMPATHY_AND_PUBLIC_ACTION", StringComparison.Ordinal)
+                        && Eligible(ZenoCivicChallengeState.EdgeId) => WesternQuestionKind.Zeno,
                 _ => WesternQuestionKind.None,
             };
         }
