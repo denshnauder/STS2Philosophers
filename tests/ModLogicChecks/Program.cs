@@ -953,32 +953,47 @@ Check(!shuiYuState.DamageReductionActive && shuiYuState.LastEvaluatedTurn == 0,
 Console.WriteLine("Laozi relic logic checks passed.");
 
 QinGuliShouChengXieState shouChengXieState = new();
-Check(shouChengXieState.BeginPlayerTurn(1, out bool firstWeakReward)
-      && !firstWeakReward,
+Check(QinGuliShouChengXieState.BlockPerAttacker == 8
+      && QinGuliShouChengXieState.EnergyReward == 1
+      && QinGuliShouChengXieState.DrawReward == 1
+      && QinGuliShouChengXieState.WeakStacks == 1
+      && QinGuliShouChengXieState.VulnerableStacks == 1,
+    "City Defense Machinery must grant 8 Block per attacker (uncapped) and +1 Energy, +1 Draw, 1 Weak, 1 Vulnerable on defense.");
+Check(shouChengXieState.BeginPlayerTurn(1, out bool firstDefenseRewardQin)
+      && !firstDefenseRewardQin,
     "City Defense Machinery must begin combat without a prior defense reward.");
 Check(shouChengXieState.SampleEnemyIntents(1, attackingEnemyCount: 4, out int preparedBlock)
-      && preparedBlock == QinGuliShouChengXieState.MaximumBlock,
-    "City Defense Machinery must gain 4 Block per attacker and respect its 12 Block cap.");
+      && preparedBlock == 32,
+    "4 attacking enemies must grant 32 Block (no 12 Block cap).");
 Check(!shouChengXieState.SampleEnemyIntents(1, attackingEnemyCount: 1, out _),
     "City Defense Machinery must sample enemy intents only once per turn.");
 Check(shouChengXieState.BeginPlayerTurn(2, out bool successfulDefense)
       && successfulDefense,
-    "A prepared defense with no enemy HP loss must schedule Weak on the next turn.");
-Check(shouChengXieState.SampleEnemyIntents(2, attackingEnemyCount: 1, out preparedBlock)
-      && preparedBlock == QinGuliShouChengXieState.BlockPerAttacker,
-    "A single attacker must prepare exactly 4 Block.");
-Check(shouChengXieState.RecordOwnerHpLoss(unblockedDamage: 1)
-      && !shouChengXieState.RecordOwnerHpLoss(unblockedDamage: 2),
-    "Any owner HP loss must fail the active defense window only once.");
+    "A prepared defense with no enemy HP loss must schedule next-turn Energy, Draw, Weak, and Vulnerable.");
+Check(shouChengXieState.SampleEnemyIntents(2, attackingEnemyCount: 2, out preparedBlock)
+      && preparedBlock == 16,
+    "2 attacking enemies must prepare 16 Block.");
+Check(shouChengXieState.RecordEnemyHpLoss(unblockedDamage: 1)
+      && !shouChengXieState.RecordEnemyHpLoss(unblockedDamage: 2),
+    "Enemy HP loss must fail the active defense window only once.");
 Check(shouChengXieState.BeginPlayerTurn(3, out bool failedDefense)
       && !failedDefense,
-    "A defense window with owner HP loss must not apply Weak.");
-Check(QinGuliShouChengXieDamagePolicy.IsOwnerHpLoss(true, true, 1)
-      && QinGuliShouChengXieDamagePolicy.IsOwnerHpLoss(true, true, 4)
-      && !QinGuliShouChengXieDamagePolicy.IsOwnerHpLoss(false, true, 1)
-      && !QinGuliShouChengXieDamagePolicy.IsOwnerHpLoss(true, false, 1)
-      && !QinGuliShouChengXieDamagePolicy.IsOwnerHpLoss(true, true, 0),
-    "The canvas's unqualified no-damage rule counts any positive HP loss to its owner.");
+    "A defense window with enemy HP loss must not grant next-turn rewards.");
+Check(shouChengXieState.SampleEnemyIntents(3, attackingEnemyCount: 0, out preparedBlock)
+      && preparedBlock == 0,
+    "0 attacking enemies must prepare 0 Block and no defense window.");
+Check(shouChengXieState.BeginPlayerTurn(4, out bool noAttackDefense)
+      && !noAttackDefense,
+    "A turn with 0 attacking enemies must not grant next-turn rewards.");
+Check(shouChengXieState.SampleEnemyIntents(4, attackingEnemyCount: 1, out preparedBlock)
+      && preparedBlock == 8,
+    "1 attacking enemy must prepare 8 Block.");
+Check(QinGuliShouChengXieDamagePolicy.IsEnemyHpLossToOwner(true, true, true, 1)
+      && !QinGuliShouChengXieDamagePolicy.IsEnemyHpLossToOwner(true, true, false, 4)
+      && !QinGuliShouChengXieDamagePolicy.IsEnemyHpLossToOwner(false, true, true, 1)
+      && !QinGuliShouChengXieDamagePolicy.IsEnemyHpLossToOwner(true, false, true, 1)
+      && !QinGuliShouChengXieDamagePolicy.IsEnemyHpLossToOwner(true, true, true, 0),
+    "City Defense Machinery only breaks its defense window on enemy-sourced unblocked HP loss.");
 shouChengXieState.Reset();
 Check(shouChengXieState == default,
     "Combat cleanup must clear City Defense Machinery state.");
@@ -1638,7 +1653,7 @@ foreach (PhilosophersGazePage page in eastPages)
 }
 
 Check(eastPages.Length == 31, "The final East flow must contain exactly 31 pages.");
-Check(eastOptionCount == 57, "The final East flow must contain exactly 57 page options.");
+Check(eastOptionCount == 56, "The final East flow must contain exactly 56 page options.");
 
 PhilosophersGazeTransition[] rootRelicTransitions =
 [
@@ -1684,8 +1699,12 @@ Check(Transition(PhilosophersGazePage.XUNZI_RESULT_EDGE, PhilosophersGazeOption.
           PhilosophersGazePage.MENGZI_RESULT_FISH, PhilosophersGazeOption.Accept, out _)
       && Transition(PhilosophersGazePage.MENGZI_RESULT_FISH, PhilosophersGazeOption.Leave).Effect
           == PhilosophersGazeEffect.RecordContinuationDecline
-      && Transition(PhilosophersGazePage.QIN_RESULT_MAP, PhilosophersGazeOption.Accept).Effect
+      && Transition(PhilosophersGazePage.QIN_RESULT_PUSH, PhilosophersGazeOption.Accept).Effect
           == PhilosophersGazeEffect.ReplaceWithQinGuliShouChengXie
+      && !PhilosophersGazeFlowPolicy.TryGetTransition(
+          PhilosophersGazePage.QIN_RESULT_MAP, PhilosophersGazeOption.Accept, out _)
+      && Transition(PhilosophersGazePage.QIN_RESULT_MAP, PhilosophersGazeOption.Leave).Effect
+          == PhilosophersGazeEffect.RecordContinuationDecline
       && Transition(PhilosophersGazePage.HUISHI_RESULT_FIST, PhilosophersGazeOption.Accept).Effect
           == PhilosophersGazeEffect.ReplaceWithHuishiLiWuChou
       && Transition(PhilosophersGazePage.ZHUANGZI_RESULT_BORROW, PhilosophersGazeOption.Accept).Effect

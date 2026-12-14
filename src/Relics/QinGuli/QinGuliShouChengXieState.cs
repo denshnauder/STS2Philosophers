@@ -2,8 +2,11 @@ namespace STS2Philosophers;
 
 internal record struct QinGuliShouChengXieState
 {
-    public const int BlockPerAttacker = 4;
-    public const int MaximumBlock = 12;
+    public const int BlockPerAttacker = 8;
+    public const int EnergyReward = 1;
+    public const int DrawReward = 1;
+    public const int WeakStacks = 1;
+    public const int VulnerableStacks = 1;
 
     public bool HasActiveDefenseWindow { get; internal set; }
 
@@ -15,16 +18,16 @@ internal record struct QinGuliShouChengXieState
 
     public int LastRewardedTurn { get; internal set; }
 
-    public bool BeginPlayerTurn(int turnNumber, out bool shouldApplyWeak)
+    public bool BeginPlayerTurn(int turnNumber, out bool shouldGrantReward)
     {
-        shouldApplyWeak = false;
+        shouldGrantReward = false;
         if (turnNumber <= 0 || turnNumber <= LastBoundaryTurn)
         {
             return false;
         }
 
-        shouldApplyWeak = HasActiveDefenseWindow && !EnemyDamageTaken;
-        if (shouldApplyWeak)
+        shouldGrantReward = HasActiveDefenseWindow && !EnemyDamageTaken;
+        if (shouldGrantReward)
         {
             LastRewardedTurn = turnNumber;
         }
@@ -51,13 +54,11 @@ internal record struct QinGuliShouChengXieState
         LastIntentSampleTurn = turnNumber;
         HasActiveDefenseWindow = attackingEnemyCount > 0;
         EnemyDamageTaken = false;
-        blockAmount = Math.Min(
-            MaximumBlock,
-            Math.Max(0, attackingEnemyCount) * BlockPerAttacker);
+        blockAmount = Math.Max(0, attackingEnemyCount) * BlockPerAttacker;
         return true;
     }
 
-    public bool RecordOwnerHpLoss(int unblockedDamage)
+    public bool RecordEnemyHpLoss(int unblockedDamage)
     {
         if (!HasActiveDefenseWindow
             || EnemyDamageTaken

@@ -87,7 +87,7 @@
   "LAOZI_SHUI_YU.description": "At the end of your turn, if you have unspent Energy, take 50% less Attack damage until your next turn.",
   "LAOZI_SHUI_YU.flavor": "Nothing is softer than water, yet nothing surpasses it in overcoming the hard.",
   "QIN_GULI_SHOU_CHENG_XIE.title": "City Defense Machinery",
-  "QIN_GULI_SHOU_CHENG_XIE.description": "Lose the City Defense Diagram. At the end of your turn, gain 4 Block for each enemy that intends to Attack (up to 12); before your turn starts, if you took no damage, apply 1 Weak to all enemies.",
+  "QIN_GULI_SHOU_CHENG_XIE.description": "Lose the City Defense Diagram. At the end of your turn, gain 8 Block for each enemy that intends to Attack; if an enemy intends to Attack and you take no damage from enemies, at the start of your next turn gain 1 Energy, draw 1 additional card, and apply 1 Weak and 1 Vulnerable to all enemies.",
   "QIN_GULI_SHOU_CHENG_XIE.flavor": "A small state may await a great assault when every defense is prepared.",
   "ZHUANGZI_DA_HU.title": "Great Gourd",
   "ZHUANGZI_DA_HU.description": "At the end of your turn, if you played no more than 2 cards, Retain your hand. The first 2 cards played next turn cost 1 less and each grant 4 Block.",
