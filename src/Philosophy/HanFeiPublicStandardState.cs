@@ -12,6 +12,8 @@ internal enum HanFeiPublicStandardStage
     ResultHanFeiQuota,
     ResultHanFeiPublicStock,
     ResultRuleRevoked,
+    ResultEnforceByLaw,
+    ResultWaiveShortfall,
 }
 
 internal enum HanFeiPublicStandardAction
@@ -26,6 +28,8 @@ internal enum HanFeiPublicStandardAction
     EnforceDeclaredStandard,
     RevokeDeclaredStandard,
     Leave,
+    EnforceByLaw,
+    WaiveShortfall,
 }
 
 internal enum HanFeiPublicStandardKind
@@ -77,9 +81,11 @@ internal sealed class HanFeiPublicStandardState
         {
             HanFeiPublicStandardStage.ResultXunziContext or
             HanFeiPublicStandardStage.ResultXunziRole or
-            HanFeiPublicStandardStage.ResultRuleRevoked => RouteDecision == HanFeiRouteDecision.Xunzi,
+            HanFeiPublicStandardStage.ResultRuleRevoked or
+            HanFeiPublicStandardStage.ResultWaiveShortfall => RouteDecision == HanFeiRouteDecision.Xunzi,
             HanFeiPublicStandardStage.ResultHanFeiQuota or
-            HanFeiPublicStandardStage.ResultHanFeiPublicStock => RouteDecision == HanFeiRouteDecision.HanFei,
+            HanFeiPublicStandardStage.ResultHanFeiPublicStock or
+            HanFeiPublicStandardStage.ResultEnforceByLaw => RouteDecision == HanFeiRouteDecision.HanFei,
             _ => RouteDecision == HanFeiRouteDecision.Undecided,
         };
         bool standardMatchesStage = Stage switch
@@ -135,7 +141,7 @@ internal static class HanFeiPublicStandardFlow
     {
         if (!state.IsUsable()
             || state.PendingAction == HanFeiPublicStandardAction.None
-            || !Options(state.Stage).Contains(state.PendingAction))
+            || !IsCommitAllowed(state.Stage, state.PendingAction))
         {
             return false;
         }
@@ -145,6 +151,22 @@ internal static class HanFeiPublicStandardFlow
         state.ConfirmedActions.Add(action);
         state.PendingAction = HanFeiPublicStandardAction.None;
         return state.IsUsable();
+    }
+
+    private static bool IsCommitAllowed(
+        HanFeiPublicStandardStage stage,
+        HanFeiPublicStandardAction action)
+    {
+        if (Options(stage).Contains(action))
+        {
+            return true;
+        }
+
+        // Preserve legacy in-flight pending actions saved on Invitation before the
+        // one-page flow refactor so an already-opened save can still recover cleanly.
+        return stage == HanFeiPublicStandardStage.Invitation
+            && action is HanFeiPublicStandardAction.StayWithXunzi
+                or HanFeiPublicStandardAction.TestPublicStandard;
     }
 
     public static bool TryClose(HanFeiPublicStandardState state)
@@ -167,8 +189,8 @@ internal static class HanFeiPublicStandardFlow
     {
         HanFeiPublicStandardStage.Invitation =>
         [
-            HanFeiPublicStandardAction.StayWithXunzi,
-            HanFeiPublicStandardAction.TestPublicStandard,
+            HanFeiPublicStandardAction.EnforceByLaw,
+            HanFeiPublicStandardAction.WaiveShortfall,
         ],
         HanFeiPublicStandardStage.XunziHearing =>
         [
@@ -200,7 +222,9 @@ internal static class HanFeiPublicStandardFlow
         HanFeiPublicStandardStage.ResultXunziRole or
         HanFeiPublicStandardStage.ResultHanFeiQuota or
         HanFeiPublicStandardStage.ResultHanFeiPublicStock or
-        HanFeiPublicStandardStage.ResultRuleRevoked;
+        HanFeiPublicStandardStage.ResultRuleRevoked or
+        HanFeiPublicStandardStage.ResultEnforceByLaw or
+        HanFeiPublicStandardStage.ResultWaiveShortfall;
 
     public static string StageKey(HanFeiPublicStandardStage stage) =>
         ToUpperSnake(stage.ToString());
@@ -250,6 +274,16 @@ internal static class HanFeiPublicStandardFlow
                     HanFeiPublicStandardStage.ResultRuleRevoked);
                 break;
             case HanFeiPublicStandardAction.Leave:
+                state.Closed = true;
+                break;
+            case HanFeiPublicStandardAction.EnforceByLaw:
+                Complete(state, HanFeiRouteDecision.HanFei,
+                    HanFeiPublicStandardStage.ResultEnforceByLaw);
+                state.Closed = true;
+                break;
+            case HanFeiPublicStandardAction.WaiveShortfall:
+                Complete(state, HanFeiRouteDecision.Xunzi,
+                    HanFeiPublicStandardStage.ResultWaiveShortfall);
                 state.Closed = true;
                 break;
         }

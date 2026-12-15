@@ -3,7 +3,9 @@ namespace STS2Philosophers;
 internal record struct HuishiLiWuChouState
 {
     public const int SharedBlock = 8;
-    public const int RewardDamage = 8;
+    public const int RewardEnergy = 1;
+    public const int RewardDraw = 2;
+    public const int RewardDamage = 12;
 
     public int LastTurnStarted { get; internal set; }
 

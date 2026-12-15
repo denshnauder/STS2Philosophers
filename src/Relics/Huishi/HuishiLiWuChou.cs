@@ -76,11 +76,9 @@ public sealed class HuishiLiWuChou : RelicModel
         }
 
         ApplyState(nextState);
-        List<Creature> targets =
-        [
-            Owner.Creature,
-            .. combatState.Enemies.Where(enemy => enemy.IsAlive),
-        ];
+        List<Creature> targets = combatState.Creatures
+            .Where(target => target.IsAlive)
+            .ToList();
 
         Flash();
         foreach (Creature target in targets)
@@ -115,8 +113,8 @@ public sealed class HuishiLiWuChou : RelicModel
 
         ApplyState(nextState);
         Flash();
-        await PlayerCmd.GainEnergy(1m, Owner);
-        await CardPileCmd.Draw(choiceContext, 1, Owner);
+        await PlayerCmd.GainEnergy(HuishiLiWuChouState.RewardEnergy, Owner);
+        await CardPileCmd.Draw(choiceContext, HuishiLiWuChouState.RewardDraw, Owner);
 
         if (Owner.Creature.CombatState is not { } combatState)
         {

@@ -3,18 +3,13 @@ namespace STS2Philosophers;
 internal record struct MoziMoSeZhuJianState
 {
     public const int BlockAmount = 6;
+    public const int StrengthReward = 1;
+    public const int DexterityReward = 1;
+    public const int HealReward = 2;
 
-    public const int XiangLiCap = 2;
-
-    public int XiangLi { get; internal set; }
-
-    public bool CurrentRoundUnharmed { get; internal set; }
+    public bool CurrentTurnUnharmed { get; internal set; }
 
     public int LastBoundaryTurn { get; internal set; }
-
-    public int PendingRewardAmount { get; internal set; }
-
-    public int PendingRewardTurn { get; internal set; }
 
     public int LastRewardedTurn { get; internal set; }
 
@@ -27,45 +22,33 @@ internal record struct MoziMoSeZhuJianState
             return false;
         }
 
-        if (LastBoundaryTurn > 0)
-        {
-            XiangLi = CurrentRoundUnharmed
-                ? Math.Min(XiangLi + 1, XiangLiCap)
-                : 0;
-        }
-
         LastBoundaryTurn = turnNumber;
-        CurrentRoundUnharmed = true;
-        PendingRewardAmount = XiangLi;
-        PendingRewardTurn = turnNumber;
+        CurrentTurnUnharmed = true;
         return true;
     }
 
     public bool RecordHpChange(decimal delta)
     {
-        if (delta >= 0m || LastBoundaryTurn <= 0)
+        if (delta >= 0m || LastBoundaryTurn <= 0 || !CurrentTurnUnharmed)
         {
             return false;
         }
 
-        bool changed = CurrentRoundUnharmed || XiangLi > 0;
-        CurrentRoundUnharmed = false;
-        XiangLi = 0;
-        return changed;
+        CurrentTurnUnharmed = false;
+        return true;
     }
 
-    public bool TryTakePendingReward(int turnNumber, out int amount)
+    public bool TryClaimTurnEndReward(int turnNumber)
     {
-        amount = 0;
         if (turnNumber <= 0
-            || PendingRewardTurn != turnNumber
-            || LastRewardedTurn == turnNumber)
+            || turnNumber != LastBoundaryTurn
+            || LastRewardedTurn == turnNumber
+            || !CurrentTurnUnharmed)
         {
             return false;
         }
 
         LastRewardedTurn = turnNumber;
-        amount = PendingRewardAmount;
         return true;
     }
 

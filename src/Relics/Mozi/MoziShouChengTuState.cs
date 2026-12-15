@@ -2,7 +2,13 @@ namespace STS2Philosophers;
 
 internal record struct MoziShouChengTuState
 {
-    public const int BlockAmount = 6;
+    public const int TurnEndBlockAmount = 10;
+    public const int EnergyReward = 1;
+    public const int DrawReward = 1;
+
+    public bool PlayedAttackThisTurn { get; internal set; }
+
+    public int LastTurnEndBlockTurn { get; internal set; }
 
     public bool HasActiveDefenseWindow { get; internal set; }
 
@@ -30,6 +36,32 @@ internal record struct MoziShouChengTuState
         LastBoundaryTurn = turnNumber;
         HasActiveDefenseWindow = false;
         EnemyDamageTaken = false;
+        PlayedAttackThisTurn = false;
+        return true;
+    }
+
+    public bool RecordAttackPlayed(int turnNumber)
+    {
+        if (turnNumber <= 0 || turnNumber != LastBoundaryTurn || PlayedAttackThisTurn)
+        {
+            return false;
+        }
+
+        PlayedAttackThisTurn = true;
+        return true;
+    }
+
+    public bool TryClaimTurnEndBlock(int turnNumber)
+    {
+        if (turnNumber <= 0
+            || turnNumber != LastBoundaryTurn
+            || LastTurnEndBlockTurn == turnNumber
+            || PlayedAttackThisTurn)
+        {
+            return false;
+        }
+
+        LastTurnEndBlockTurn = turnNumber;
         return true;
     }
 
@@ -61,9 +93,9 @@ internal record struct MoziShouChengTuState
         return true;
     }
 
-    public bool TryTakePendingReward(int turnNumber, out bool shouldGrantBlock)
+    public bool TryTakePendingReward(int turnNumber, out bool shouldGrantReward)
     {
-        shouldGrantBlock = false;
+        shouldGrantReward = false;
         if (turnNumber <= 0
             || PendingRewardTurn != turnNumber
             || LastRewardedTurn == turnNumber)
@@ -72,7 +104,7 @@ internal record struct MoziShouChengTuState
         }
 
         LastRewardedTurn = turnNumber;
-        shouldGrantBlock = HasPendingReward;
+        shouldGrantReward = HasPendingReward;
         HasPendingReward = false;
         return true;
     }

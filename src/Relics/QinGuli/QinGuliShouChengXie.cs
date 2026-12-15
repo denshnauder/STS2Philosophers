@@ -100,27 +100,36 @@ public sealed class QinGuliShouChengXie : RelicModel
         QinGuliShouChengXieState nextState = _qinGuliShouChengXie;
         if (!nextState.BeginPlayerTurn(
                 playerCombatState.TurnNumber,
-                out bool shouldApplyWeak))
+                out bool shouldGrantReward))
         {
             return;
         }
 
         ApplyState(nextState);
-        if (!shouldApplyWeak)
+        if (!shouldGrantReward)
         {
             return;
         }
+
+        Flash();
+        await PlayerCmd.GainEnergy(QinGuliShouChengXieState.EnergyReward, Owner);
+        await CardPileCmd.Draw(choiceContext, QinGuliShouChengXieState.DrawReward, Owner);
 
         Creature[] livingEnemies = combatState.Enemies
             .Where(enemy => enemy.IsAlive)
             .ToArray();
         if (livingEnemies.Length > 0)
         {
-            Flash();
             await PowerCmd.Apply<WeakPower>(
                 choiceContext,
                 livingEnemies,
-                1m,
+                QinGuliShouChengXieState.WeakStacks,
+                Owner.Creature,
+                null);
+            await PowerCmd.Apply<VulnerablePower>(
+                choiceContext,
+                livingEnemies,
+                QinGuliShouChengXieState.VulnerableStacks,
                 Owner.Creature,
                 null);
         }
@@ -174,16 +183,17 @@ public sealed class QinGuliShouChengXie : RelicModel
         Creature target,
         CardModel? cardSource)
     {
-        if (!QinGuliShouChengXieDamagePolicy.IsOwnerHpLoss(
+        if (!QinGuliShouChengXieDamagePolicy.IsEnemyHpLossToOwner(
                 result.Receiver == Owner.Creature,
                 target == Owner.Creature,
+                dealer is { Side: CombatSide.Enemy },
                 result.UnblockedDamage))
         {
             return Task.CompletedTask;
         }
 
         QinGuliShouChengXieState nextState = _qinGuliShouChengXie;
-        if (nextState.RecordOwnerHpLoss(result.UnblockedDamage))
+        if (nextState.RecordEnemyHpLoss(result.UnblockedDamage))
         {
             ApplyState(nextState);
         }

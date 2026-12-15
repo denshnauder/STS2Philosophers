@@ -174,7 +174,8 @@ internal static class NativeQuestionNodeEvents
             ?? OckhamNamesInquiryPatch.TrySelectExistingNative(run)
             ?? LutherSignedCarePatch.TrySelectExistingNative(run)
             ?? BerkeleyPerceivedMarkPatch.TrySelectExistingNative(run)
-            ?? CamusRevoltLimitPatch.TrySelectExistingNative(run);
+            ?? CamusRevoltLimitPatch.TrySelectExistingNative(run)
+            ?? HanFeiPublicStandardPatch.TrySelectExistingNative(run);
         if (existing is not null) return existing;
         if (WesternQuestionNodePolicy.HasOpenQuestion(shared)) return nextEvent;
 
@@ -224,7 +225,6 @@ internal static class NativeQuestionNodeEvents
             ?? BerkeleyPerceivedMarkPatch.TrySelectNative(run)
             ?? HumeInductionPatch.TrySelectNative(run)
             ?? CamusRevoltLimitPatch.TrySelectNative(run)
-            ?? HanFeiPublicStandardPatch.TrySelectNative(run)
             ?? Question(WesternQuestionKind.Parmenides)
             ?? Question(WesternQuestionKind.Anaximander)
             ?? AnaximenesBreathInvitationPatch.TrySelectNative(run)

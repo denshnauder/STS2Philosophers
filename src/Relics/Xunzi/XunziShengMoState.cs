@@ -15,6 +15,17 @@ internal struct XunziShengMoState
 
     public bool HasTriggeredThisTurn { get; private set; }
 
+    public bool AllowsMultipleTriggersPerTurn { get; private set; }
+
+    public void ConfigureTriggerMode(bool allowsMultipleTriggersPerTurn)
+    {
+        AllowsMultipleTriggersPerTurn = allowsMultipleTriggersPerTurn;
+        if (allowsMultipleTriggersPerTurn)
+        {
+            HasTriggeredThisTurn = false;
+        }
+    }
+
     public void BeginCombat()
     {
         ResetTurn();
@@ -30,7 +41,8 @@ internal struct XunziShengMoState
         ArgumentNullException.ThrowIfNull(callbackToken);
 
         _processedCallbackTokens ??= new HashSet<object>(ReferenceEqualityComparer.Instance);
-        if (!_processedCallbackTokens.Add(callbackToken) || HasTriggeredThisTurn)
+        if (!_processedCallbackTokens.Add(callbackToken)
+            || (!AllowsMultipleTriggersPerTurn && HasTriggeredThisTurn))
         {
             return false;
         }
@@ -51,7 +63,11 @@ internal struct XunziShengMoState
             case 2:
                 if (cardKind == XunziShengMoCardKind.Skill)
                 {
-                    HasTriggeredThisTurn = true;
+                    if (!AllowsMultipleTriggersPerTurn)
+                    {
+                        HasTriggeredThisTurn = true;
+                    }
+
                     Progress = 0;
                     return true;
                 }
@@ -68,14 +84,14 @@ internal struct XunziShengMoState
 
     public void RestoreProgress(int progress)
     {
-        Progress = HasTriggeredThisTurn ? 0 : Math.Clamp(progress, 0, 2);
+        Progress = (!AllowsMultipleTriggersPerTurn && HasTriggeredThisTurn) ? 0 : Math.Clamp(progress, 0, 2);
         _processedCallbackTokens = null;
     }
 
     public void RestoreTriggeredThisTurn(bool hasTriggeredThisTurn)
     {
-        HasTriggeredThisTurn = hasTriggeredThisTurn;
-        if (hasTriggeredThisTurn)
+        HasTriggeredThisTurn = !AllowsMultipleTriggersPerTurn && hasTriggeredThisTurn;
+        if (HasTriggeredThisTurn)
         {
             Progress = 0;
         }

@@ -40,6 +40,17 @@ internal static class PhilosophersGazeReplacementPolicy
         return !hasOriginal && hasReplacement;
     }
 
+    public static bool IsXunziReplacementVerified(
+        bool hasOriginal,
+        bool hasReplacement,
+        bool expectedAllowsMultipleTriggersPerTurn,
+        bool actualAllowsMultipleTriggersPerTurn)
+    {
+        return !hasOriginal
+            && hasReplacement
+            && actualAllowsMultipleTriggersPerTurn == expectedAllowsMultipleTriggersPerTurn;
+    }
+
     public static bool IsSimpleReplacementVerified(
         bool hasOriginal,
         bool hasReplacement)

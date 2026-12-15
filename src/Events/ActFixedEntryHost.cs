@@ -16,12 +16,15 @@ internal static class ActFixedEntryHost
         {
             // ENC-201: the Eastern fixed continuation has no WesternJourney.
             // Claim its one act-two slot before the reviewed Western selectors.
-            EventModel? eastern = ActTwoPhilosophersGazePatch.TrySelectFixedNative(run);
+            EventModel? eastern = run.CurrentActIndex == 1
+                ? ActTwoPhilosophersGazePatch.TrySelectFixedNative(run)
+                : HanFeiPublicStandardPatch.TrySelectFixedNative(run);
             if (eastern is not null
                 && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
                 && shared is not null)
             {
-                shared.PhilosophersGazeFixedEntryAct = run.CurrentActIndex + 1;
+                if (eastern is PhilosophersGaze)
+                    shared.PhilosophersGazeFixedEntryAct = run.CurrentActIndex + 1;
                 room = new EventRoom(eastern);
                 return true;
             }

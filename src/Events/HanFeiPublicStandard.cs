@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -61,7 +63,7 @@ public sealed class HanFeiPublicStandard : EventModel
                 return;
             }
             if (state.PendingAction != HanFeiPublicStandardAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(run, shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved HanFeiPublicStandard choice remains blocked for recovery.");
@@ -106,7 +108,7 @@ public sealed class HanFeiPublicStandard : EventModel
                 Block($"HanFeiPublicStandard prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(run, shared, state))
             {
                 Block($"HanFeiPublicStandard choice could not commit: {action}.");
                 return;
@@ -128,8 +130,56 @@ public sealed class HanFeiPublicStandard : EventModel
         }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, HanFeiPublicStandardState state) =>
-        ReferenceEquals(shared.HanFeiPublicStandard, state) && HanFeiPublicStandardFlow.TryCommitPending(state);
+    private async Task<bool> CommitPendingAsync(
+        RunState run,
+        PhilosophyRunState shared,
+        HanFeiPublicStandardState state)
+    {
+        if (!ReferenceEquals(shared.HanFeiPublicStandard, state))
+        {
+            return false;
+        }
+
+        if (state.PendingAction == HanFeiPublicStandardAction.EnforceByLaw)
+        {
+            Player? owner = Owner;
+            if (owner is null)
+            {
+                return false;
+            }
+
+            bool alreadyHasLedger = owner.GetRelicById(ModelDb.GetId<HanFeiZhuBiBu>()) is not null;
+            if (!alreadyHasLedger)
+            {
+                XunziShengMo? original = owner.GetRelicById(ModelDb.GetId<XunziShengMo>()) as XunziShengMo;
+                if (original is null)
+                {
+                    return false;
+                }
+
+                HanFeiZhuBiBu replacement = (HanFeiZhuBiBu)ModelDb.Relic<HanFeiZhuBiBu>().ToMutable();
+                await RelicCmd.Replace(original, replacement);
+
+                if (owner.GetRelicById(ModelDb.GetId<XunziShengMo>()) is not null
+                    || owner.GetRelicById(ModelDb.GetId<HanFeiZhuBiBu>()) is null)
+                {
+                    return false;
+                }
+            }
+        }
+
+        if (!HanFeiPublicStandardFlow.TryCommitPending(state))
+        {
+            return false;
+        }
+
+        if (state.Closed && run.CurrentRoom is EventRoom room && ReferenceEquals(room.LocalMutableEvent, this))
+        {
+            room.MarkPreFinished();
+        }
+
+        return true;
+    }
 
     private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 2);
 

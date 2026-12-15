@@ -106,35 +106,92 @@ static void Check(bool condition, string message)
 
 KongziMuduoState state = new();
 
+static (bool Dishonored, int Granted) PlayMuduoCard(
+    ref KongziMuduoState s,
+    KongziMuduoCardKind kind,
+    int cap = KongziMuduoState.DefaultStrengthCap)
+{
+    object token = new();
+    bool dishonored = s.ObserveCardBeforePlay(kind, token);
+    int granted = kind == KongziMuduoCardKind.Skill
+        ? s.GetNextSkillStrengthToGrant(cap, token)
+        : 0;
+    if (granted > 0)
+    {
+        s.RecordGrantedStrength(granted, cap);
+    }
+
+    return (dishonored, granted);
+}
+
+// 1. First card Skill counts toward consecutive Skills (+1 each, capped at 4).
 state.BeginTurn();
-Check(state.Order == KongziMuduoOrder.Undecided, "A new turn must begin without a decided order.");
-Check(state.GrantedStrength == 0, "A new turn must not inherit granted Strength.");
+Check(state.Order == KongziMuduoOrder.Undecided && state.GrantedStrength == 0,
+    "A new turn must begin without a decided order or granted Strength.");
 
-state.HonorRitual();
-Check(state.Order == KongziMuduoOrder.Honored, "A Skill or Power played first must honor the ritual.");
-Check(state.GetNextSkillStrengthToGrant(5) == 2, "The first Skill must grant 2 temporary Strength.");
+int[] skillFirstGrants =
+[
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+];
+Check(state.Order == KongziMuduoOrder.Honored
+      && skillFirstGrants.SequenceEqual([1, 1, 1, 1, 0])
+      && state.GrantedStrength == 4,
+    "Consecutive Skills starting with Skill must grant 1 temporary Strength each up to cap 4.");
 
-state.RecordGrantedStrength(2, 5);
-Check(state.GrantedStrength == 2, "The first Skill reward must be tracked.");
-Check(state.GetNextSkillStrengthToGrant(5) == 1, "Later Skills must grant 1 temporary Strength.");
-
-state.RecordGrantedStrength(1, 5);
-state.RecordGrantedStrength(1, 5);
-state.RecordGrantedStrength(1, 5);
-Check(state.GrantedStrength == 5, "Skill rewards must reach the configured cap.");
-Check(state.GetNextSkillStrengthToGrant(5) == 0, "No Strength may be granted above the cap.");
-
+// Cross-turn reset.
 state.EndTurn();
-Check(state.Order == KongziMuduoOrder.Undecided, "Turn end must reset the order.");
-Check(state.GrantedStrength == 0, "Turn end must reset reward tracking.");
+Check(state.Order == KongziMuduoOrder.Undecided && state.GrantedStrength == 0 && !state.IsStreakBroken,
+    "Turn end must reset order, granted Strength, and streak status.");
+
+// 2. Other non-Attack (Power / Status / Curse) opener followed by consecutive Skills.
+state.BeginTurn();
+var opener = PlayMuduoCard(ref state, KongziMuduoCardKind.OtherNonAttack);
+Check(!opener.Dishonored && opener.Granted == 0 && state.Order == KongziMuduoOrder.Honored,
+    "A non-Attack non-Skill opener (Power/Status/Curse) must honor ritual with 0 Strength.");
+int[] afterOpenerGrants =
+[
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+    PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted,
+];
+Check(afterOpenerGrants.SequenceEqual([1, 1, 1, 1, 0]) && state.GrantedStrength == 4,
+    "Consecutive Skills after a non-Attack opener must grant 1 each up to cap 4.");
+
+// 3. Streak broken by Attack or other non-Skill ends Strength gain for the rest of the turn.
+state.BeginTurn();
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted == 1,
+    "First Skill must grant 1 temporary Strength.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Attack) == (false, 0) && state.IsStreakBroken,
+    "An Attack after a Skill must break the consecutive Skill streak without triggering discourtesy.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted == 0,
+    "A Skill played after the streak is broken must grant 0 temporary Strength for the rest of the turn.");
 
 state.BeginTurn();
-Check(state.TryDishonor(), "The first Attack must be able to choose discourtesy.");
-Check(state.Order == KongziMuduoOrder.Dishonored, "An Attack played first must mark the turn as dishonored.");
-Check(!state.TryDishonor(), "The discourtesy penalty must trigger only once per turn.");
-state.HonorRitual();
-Check(state.Order == KongziMuduoOrder.Dishonored, "A later Skill must not undo discourtesy.");
-Check(state.GetNextSkillStrengthToGrant(5) == 0, "Skills played after discourtesy must grant no Strength.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.OtherNonAttack) == (false, 0),
+    "Power/Status/Curse opener honors ritual.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted == 1,
+    "First Skill after opener grants 1.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.OtherNonAttack) == (false, 0) && state.IsStreakBroken,
+    "Another non-Skill breaks the consecutive Skill streak.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Skill).Granted == 0,
+    "Skills after a non-Skill interruption must grant 0 Strength.");
+
+// 4. First card Attack triggers discourtesy once and disables Skill Strength for the turn.
+state.BeginTurn();
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Attack) == (true, 0)
+      && state.Order == KongziMuduoOrder.Dishonored,
+    "An Attack played first must mark the turn as dishonored and trigger the penalty once.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Attack) == (false, 0),
+    "A second Attack must not trigger the discourtesy penalty again.");
+Check(PlayMuduoCard(ref state, KongziMuduoCardKind.Skill) == (false, 0)
+      && state.Order == KongziMuduoOrder.Dishonored,
+    "Skills played after discourtesy must grant no Strength and must not undo discourtesy.");
 
 Check(KongziMuduoConsoleText.GrantSuccess ==
         "Granted Muduo. Zhou Li applies from the player's next applicable card play.",
@@ -303,6 +360,81 @@ Check(!restoredInkLine.RecordCard(XunziShengMoCardKind.Skill, new object()),
     "A restored successful turn must not repay Ink Line after loading.");
 Check(restoredInkLine.Progress == 0 && restoredInkLine.HasTriggeredThisTurn,
     "A restored trigger lock must remain authoritative over restored progress.");
+
+// ENC-207: Page B (Palm / Edge) repeatable Ink Line vs Page C (Ink Mark / Line) once-per-turn Ink Line
+XunziShengMoState pageCInkLine = new();
+pageCInkLine.ConfigureTriggerMode(allowsMultipleTriggersPerTurn: false);
+pageCInkLine.BeginCombat();
+pageCInkLine.BeginTurn();
+Check(PlayXunziShengMoCards(
+        ref pageCInkLine,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill) == 1,
+    "Page C (once-per-turn) Ink Line must grant only 1 trigger across two Skill-Attack-Skill groups in one turn.");
+Check(pageCInkLine.HasTriggeredThisTurn && !pageCInkLine.AllowsMultipleTriggersPerTurn,
+    "Page C Ink Line must lock after its first trigger in a turn.");
+
+XunziShengMoState pageBInkLine = new();
+pageBInkLine.ConfigureTriggerMode(allowsMultipleTriggersPerTurn: true);
+pageBInkLine.BeginCombat();
+pageBInkLine.BeginTurn();
+Check(PlayXunziShengMoCards(
+        ref pageBInkLine,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill) == 2,
+    "Page B (repeatable) Ink Line must grant 2 triggers across two independent Skill-Attack-Skill groups in one turn.");
+Check(!pageBInkLine.HasTriggeredThisTurn && pageBInkLine.Progress == 0,
+    "Page B Ink Line must not lock the turn after triggering.");
+
+pageBInkLine.EndTurn();
+pageBInkLine.BeginTurn();
+Check(PlayXunziShengMoCards(
+        ref pageBInkLine,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Other,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill) == 0,
+    "Page B Ink Line must not trigger on a non-consecutive Skill-Other-Attack-Skill sequence.");
+Check(PlayXunziShengMoCards(
+        ref pageBInkLine,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill) == 1,
+    "Page B Ink Line must recover from the trailing Skill of a broken sequence and trigger on Attack-Skill.");
+Check(PlayXunziShengMoCards(
+        ref pageBInkLine,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill) == 0,
+    "Page B Ink Line must not reuse the third Skill of a completed group to start an overlapping sequence.");
+
+XunziShengMoState restoredRepeatableInkLine = new();
+restoredRepeatableInkLine.RestoreTriggeredThisTurn(true);
+restoredRepeatableInkLine.ConfigureTriggerMode(allowsMultipleTriggersPerTurn: true);
+Check(!restoredRepeatableInkLine.HasTriggeredThisTurn
+      && restoredRepeatableInkLine.AllowsMultipleTriggersPerTurn,
+    "Restoring repeatable mode must clear any stale per-turn lock regardless of property order.");
+Check(PlayXunziShengMoCards(
+        ref restoredRepeatableInkLine,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Skill,
+        XunziShengMoCardKind.Attack,
+        XunziShengMoCardKind.Skill) == 2,
+    "Restored repeatable Ink Line must still trigger twice in one turn.");
+
+Check(PhilosophersGazeReplacementPolicy.IsXunziReplacementVerified(false, true, true, true)
+      && PhilosophersGazeReplacementPolicy.IsXunziReplacementVerified(false, true, false, false)
+      && !PhilosophersGazeReplacementPolicy.IsXunziReplacementVerified(false, true, true, false)
+      && !PhilosophersGazeReplacementPolicy.IsXunziReplacementVerified(true, true, true, true),
+    "Xunzi replacement verification must confirm both relic swap and trigger mode.");
 
 Console.WriteLine("Ink Line logic checks passed.");
 
@@ -495,75 +627,67 @@ Check(restoredCombat.TryTrigger(2, virtue: 2),
 
 Console.WriteLine("Bear Paw logic checks passed.");
 
-Check(MoziMoSeZhuJianState.BlockAmount == 6,
-    "Ink Bamboo Slips must grant 6 Block to every living combatant each player turn.");
-Check(MoziMoSeZhuJianState.XiangLiCap == 2,
-    "Mutual Benefit must be capped at 2.");
+Check(MoziMoSeZhuJianState.BlockAmount == 6
+      && MoziMoSeZhuJianState.StrengthReward == 1
+      && MoziMoSeZhuJianState.DexterityReward == 1
+      && MoziMoSeZhuJianState.HealReward == 2,
+    "Ink Bamboo Slips must grant 6 Block to all combatants and +1 Str/+1 Dex/heal 2 when nobody loses HP.");
 
 MoziMoSeZhuJianState moziMoSeZhuJianState = new();
-Check(moziMoSeZhuJianState.BeginPlayerTurn(1),
-    "The first player-turn boundary must initialize Ink Bamboo Slips.");
-Check(moziMoSeZhuJianState.XiangLi == 0
-        && moziMoSeZhuJianState.PendingRewardAmount == 0,
-    "The first turn must not gain Mutual Benefit or resources without a prior unharmed turn.");
+Check(moziMoSeZhuJianState.BeginPlayerTurn(1) && moziMoSeZhuJianState.CurrentTurnUnharmed,
+    "The first player-turn boundary must initialize Ink Bamboo Slips as unharmed.");
 Check(!moziMoSeZhuJianState.BeginPlayerTurn(1),
-    "A repeated boundary hook must not resolve the same turn twice.");
+    "A repeated boundary hook must not reset the same turn twice.");
 Check(moziMoSeZhuJianState.TryMarkBlockGranted(1)
         && !moziMoSeZhuJianState.TryMarkBlockGranted(1),
     "All-character Block must be granted at most once per player turn.");
-Check(moziMoSeZhuJianState.TryTakePendingReward(1, out int firstTurnReward)
-        && firstTurnReward == 0
-        && !moziMoSeZhuJianState.TryTakePendingReward(1, out _),
-    "The first turn's zero reward must still be recorded against duplicate payout.");
+// Unharmed turn end -> claims reward once.
+Check(moziMoSeZhuJianState.TryClaimTurnEndReward(1)
+        && !moziMoSeZhuJianState.TryClaimTurnEndReward(1),
+    "An unharmed turn end must grant the reward exactly once.");
 
-Check(moziMoSeZhuJianState.BeginPlayerTurn(2)
-        && moziMoSeZhuJianState.XiangLi == 1
-        && moziMoSeZhuJianState.PendingRewardAmount == 1,
-    "One completed unharmed turn must grant 1 Mutual Benefit for the next turn.");
-Check(moziMoSeZhuJianState.RecordHpChange(-1m)
-        && moziMoSeZhuJianState.XiangLi == 0,
-    "Any actual HP loss must immediately clear Mutual Benefit.");
-Check(moziMoSeZhuJianState.TryTakePendingReward(2, out int lockedReward)
-        && lockedReward == 1,
-    "HP loss after the turn boundary must not revoke the reward already earned last turn.");
-Check(!moziMoSeZhuJianState.BeginPlayerTurn(2),
-    "A restored or replayed boundary must not increase Mutual Benefit twice.");
+// Turn 2: lose HP once then heal back -> still harmed, no turn-end reward!
+Check(moziMoSeZhuJianState.BeginPlayerTurn(2) && moziMoSeZhuJianState.CurrentTurnUnharmed,
+    "Turn 2 must reset to unharmed.");
+Check(moziMoSeZhuJianState.RecordHpChange(-3m) && !moziMoSeZhuJianState.CurrentTurnUnharmed,
+    "Any creature losing HP must mark the turn as harmed.");
+Check(!moziMoSeZhuJianState.RecordHpChange(5m) && !moziMoSeZhuJianState.CurrentTurnUnharmed,
+    "Healing back after losing HP must not restore unharmed status.");
+Check(!moziMoSeZhuJianState.TryClaimTurnEndReward(2),
+    "A turn where HP was lost (even if healed back or only an enemy lost HP) must not grant the reward.");
+
+// Turn 3: 0 delta (fully blocked) & positive delta (heal) stay unharmed -> claims reward.
 Check(moziMoSeZhuJianState.BeginPlayerTurn(3)
-        && moziMoSeZhuJianState.XiangLi == 0,
-    "A harmed turn must not rebuild Mutual Benefit at its next boundary.");
-Check(!moziMoSeZhuJianState.RecordHpChange(0m)
-        && !moziMoSeZhuJianState.RecordHpChange(3m),
-    "Fully blocked damage and healing must not break an unharmed turn.");
-Check(moziMoSeZhuJianState.BeginPlayerTurn(4)
-        && moziMoSeZhuJianState.XiangLi == 1,
-    "A new complete unharmed turn must rebuild Mutual Benefit from 0 to 1.");
-Check(moziMoSeZhuJianState.BeginPlayerTurn(5)
-        && moziMoSeZhuJianState.XiangLi == 2,
-    "A second consecutive unharmed turn must raise Mutual Benefit to 2.");
-Check(moziMoSeZhuJianState.BeginPlayerTurn(6)
-        && moziMoSeZhuJianState.XiangLi == 2
-        && moziMoSeZhuJianState.PendingRewardAmount == 2,
-    "Further unharmed turns must remain at the cap and lock a 2 Energy, 2 card reward.");
+        && !moziMoSeZhuJianState.RecordHpChange(0m)
+        && !moziMoSeZhuJianState.RecordHpChange(2m)
+        && moziMoSeZhuJianState.TryClaimTurnEndReward(3),
+    "Fully blocked damage and healing without prior HP loss must keep the turn unharmed.");
 moziMoSeZhuJianState.Reset();
 Check(moziMoSeZhuJianState == default,
-    "Combat cleanup must reset all Ink Bamboo Slips state and replay locks.");
+    "Combat cleanup must reset all Ink Bamboo Slips state.");
 
 Console.WriteLine("Ink Bamboo Slips logic checks passed.");
 
-Check(MoziShouChengTuState.BlockAmount == 6,
-    "City Defense Diagram must grant exactly 6 Block after a successful defense.");
+Check(MoziShouChengTuState.TurnEndBlockAmount == 10
+      && MoziShouChengTuState.EnergyReward == 1
+      && MoziShouChengTuState.DrawReward == 1,
+    "City Defense Diagram must grant 10 turn-end Block when no Attack was played and +1 Energy/+1 Draw next turn on successful defense.");
 
 MoziShouChengTuState moziShouChengTuState = new();
 Check(moziShouChengTuState.BeginPlayerTurn(1),
     "The first player-turn boundary must initialize City Defense Diagram.");
 Check(!moziShouChengTuState.HasPendingReward,
-    "The first turn must not receive a reward without an earlier defense window.");
+    "The first turn must not receive a next-turn reward without an earlier defense window.");
 Check(!moziShouChengTuState.BeginPlayerTurn(1),
     "A repeated boundary hook must not resolve City Defense Diagram twice.");
+
+// Case 1: Both satisfied (no Attack played -> +10 Block; enemy Attack intent & no enemy damage -> next turn +1 Energy/+1 Draw).
 Check(moziShouChengTuState.SampleEnemyIntents(1, anyLivingEnemyIntendsToAttack: true),
     "A visible enemy Attack intent must open the defense window.");
 Check(!moziShouChengTuState.SampleEnemyIntents(1, anyLivingEnemyIntendsToAttack: false),
     "A repeated intent hook must not replace the turn's locked observation.");
+Check(moziShouChengTuState.TryClaimTurnEndBlock(1) && !moziShouChengTuState.TryClaimTurnEndBlock(1),
+    "Playing no Attack must grant turn-end 10 Block once.");
 Check(!MoziShouChengTuDamagePolicy.IsEnemyHpLossToOwner(
         resultReceiverIsOwner: true,
         hookTargetIsOwner: true,
@@ -590,40 +714,49 @@ Check(MoziShouChengTuDamagePolicy.IsEnemyHpLossToOwner(
     "A lethal or nonlethal enemy hit with actual HP loss must fail City Defense Diagram.");
 Check(moziShouChengTuState.BeginPlayerTurn(2)
         && moziShouChengTuState.HasPendingReward,
-    "An enemy Attack intent followed by no enemy HP damage must earn next-turn Block.");
+    "An enemy Attack intent followed by no enemy HP damage must earn next-turn Energy and draw.");
 Check(moziShouChengTuState.TryTakePendingReward(2, out bool firstDefenseReward)
         && firstDefenseReward,
-    "A successful defense must grant its locked Block reward.");
+    "A successful defense must grant its locked Energy/draw reward.");
 Check(!moziShouChengTuState.TryTakePendingReward(2, out _),
     "A successful defense must not pay twice after replay or restoration.");
 
+// Case 2: Attack played (no 10 Block), enemy Attack intent & enemy damage taken (no next-turn reward).
 Check(moziShouChengTuState.SampleEnemyIntents(2, anyLivingEnemyIntendsToAttack: true),
     "City Defense Diagram must open a fresh window on a later eligible turn.");
+Check(moziShouChengTuState.RecordAttackPlayed(2) && !moziShouChengTuState.TryClaimTurnEndBlock(2),
+    "Playing an Attack card must prevent turn-end 10 Block.");
 Check(moziShouChengTuState.RecordEnemyHpLoss(unblockedDamage: 1),
     "Actual HP damage from an enemy must fail the current defense window.");
 Check(!moziShouChengTuState.RecordEnemyHpLoss(unblockedDamage: 8),
     "Multiple enemy hits must merge into one failed round state.");
 Check(moziShouChengTuState.BeginPlayerTurn(3)
         && !moziShouChengTuState.HasPendingReward,
-    "A failed defense must not earn next-turn Block.");
+    "A failed defense must not earn next-turn Energy/draw.");
 Check(moziShouChengTuState.TryTakePendingReward(3, out bool failedDefenseReward)
         && !failedDefenseReward,
     "A zero reward must still be locked against duplicate payout.");
 
+// Case 3: No Attack played (gets 10 Block), no enemy Attack intent (no next-turn reward).
 Check(moziShouChengTuState.SampleEnemyIntents(3, anyLivingEnemyIntendsToAttack: false),
     "A non-Attack turn must be sampled without opening a defense window.");
+Check(moziShouChengTuState.TryClaimTurnEndBlock(3),
+    "Playing no Attack must still grant turn-end 10 Block even when no enemy intends to Attack.");
 Check(!moziShouChengTuState.RecordEnemyHpLoss(unblockedDamage: 4),
     "Enemy damage must not create a failure state when no Attack intent qualified the round.");
 Check(moziShouChengTuState.BeginPlayerTurn(4)
         && !moziShouChengTuState.HasPendingReward,
-    "A turn without an enemy Attack intent must not earn Block.");
+    "A turn without an enemy Attack intent must not earn next-turn Energy/draw.");
 
+// Case 4: Attack played (no 10 Block), enemy Attack intent & no enemy damage (still gets next-turn Energy/draw!).
 Check(moziShouChengTuState.SampleEnemyIntents(4, anyLivingEnemyIntendsToAttack: true),
     "City Defense Diagram must remain reusable throughout combat.");
+Check(moziShouChengTuState.RecordAttackPlayed(4) && !moziShouChengTuState.TryClaimTurnEndBlock(4),
+    "Playing an Attack prevents turn-end Block without blocking the enemy-defense reward.");
 Check(moziShouChengTuState.BeginPlayerTurn(5)
         && moziShouChengTuState.TryTakePendingReward(5, out bool repeatedDefenseReward)
         && repeatedDefenseReward,
-    "A later successful defense must independently grant Block once, even if the original attacker was killed or stunned.");
+    "Playing an Attack must not prevent next-turn Energy/draw when no enemy damage was taken.");
 
 MoziShouChengTuState restoredShouChengTuState = new();
 Check(restoredShouChengTuState.BeginPlayerTurn(1)
@@ -744,37 +877,58 @@ Check(!shuiYuState.DamageReductionActive && shuiYuState.LastEvaluatedTurn == 0,
 Console.WriteLine("Laozi relic logic checks passed.");
 
 QinGuliShouChengXieState shouChengXieState = new();
-Check(shouChengXieState.BeginPlayerTurn(1, out bool firstWeakReward)
-      && !firstWeakReward,
+Check(QinGuliShouChengXieState.BlockPerAttacker == 8
+      && QinGuliShouChengXieState.EnergyReward == 1
+      && QinGuliShouChengXieState.DrawReward == 1
+      && QinGuliShouChengXieState.WeakStacks == 1
+      && QinGuliShouChengXieState.VulnerableStacks == 1,
+    "City Defense Machinery must grant 8 Block per attacker (uncapped) and +1 Energy, +1 Draw, 1 Weak, 1 Vulnerable on defense.");
+Check(shouChengXieState.BeginPlayerTurn(1, out bool firstDefenseRewardQin)
+      && !firstDefenseRewardQin,
     "City Defense Machinery must begin combat without a prior defense reward.");
 Check(shouChengXieState.SampleEnemyIntents(1, attackingEnemyCount: 4, out int preparedBlock)
-      && preparedBlock == QinGuliShouChengXieState.MaximumBlock,
-    "City Defense Machinery must gain 4 Block per attacker and respect its 12 Block cap.");
+      && preparedBlock == 32,
+    "4 attacking enemies must grant 32 Block (no 12 Block cap).");
 Check(!shouChengXieState.SampleEnemyIntents(1, attackingEnemyCount: 1, out _),
     "City Defense Machinery must sample enemy intents only once per turn.");
 Check(shouChengXieState.BeginPlayerTurn(2, out bool successfulDefense)
       && successfulDefense,
-    "A prepared defense with no enemy HP loss must schedule Weak on the next turn.");
-Check(shouChengXieState.SampleEnemyIntents(2, attackingEnemyCount: 1, out preparedBlock)
-      && preparedBlock == QinGuliShouChengXieState.BlockPerAttacker,
-    "A single attacker must prepare exactly 4 Block.");
-Check(shouChengXieState.RecordOwnerHpLoss(unblockedDamage: 1)
-      && !shouChengXieState.RecordOwnerHpLoss(unblockedDamage: 2),
-    "Any owner HP loss must fail the active defense window only once.");
+    "A prepared defense with no enemy HP loss must schedule next-turn Energy, Draw, Weak, and Vulnerable.");
+Check(shouChengXieState.SampleEnemyIntents(2, attackingEnemyCount: 2, out preparedBlock)
+      && preparedBlock == 16,
+    "2 attacking enemies must prepare 16 Block.");
+Check(shouChengXieState.RecordEnemyHpLoss(unblockedDamage: 1)
+      && !shouChengXieState.RecordEnemyHpLoss(unblockedDamage: 2),
+    "Enemy HP loss must fail the active defense window only once.");
 Check(shouChengXieState.BeginPlayerTurn(3, out bool failedDefense)
       && !failedDefense,
-    "A defense window with owner HP loss must not apply Weak.");
-Check(QinGuliShouChengXieDamagePolicy.IsOwnerHpLoss(true, true, 1)
-      && QinGuliShouChengXieDamagePolicy.IsOwnerHpLoss(true, true, 4)
-      && !QinGuliShouChengXieDamagePolicy.IsOwnerHpLoss(false, true, 1)
-      && !QinGuliShouChengXieDamagePolicy.IsOwnerHpLoss(true, false, 1)
-      && !QinGuliShouChengXieDamagePolicy.IsOwnerHpLoss(true, true, 0),
-    "The canvas's unqualified no-damage rule counts any positive HP loss to its owner.");
+    "A defense window with enemy HP loss must not grant next-turn rewards.");
+Check(shouChengXieState.SampleEnemyIntents(3, attackingEnemyCount: 0, out preparedBlock)
+      && preparedBlock == 0,
+    "0 attacking enemies must prepare 0 Block and no defense window.");
+Check(shouChengXieState.BeginPlayerTurn(4, out bool noAttackDefense)
+      && !noAttackDefense,
+    "A turn with 0 attacking enemies must not grant next-turn rewards.");
+Check(shouChengXieState.SampleEnemyIntents(4, attackingEnemyCount: 1, out preparedBlock)
+      && preparedBlock == 8,
+    "1 attacking enemy must prepare 8 Block.");
+Check(QinGuliShouChengXieDamagePolicy.IsEnemyHpLossToOwner(true, true, true, 1)
+      && !QinGuliShouChengXieDamagePolicy.IsEnemyHpLossToOwner(true, true, false, 4)
+      && !QinGuliShouChengXieDamagePolicy.IsEnemyHpLossToOwner(false, true, true, 1)
+      && !QinGuliShouChengXieDamagePolicy.IsEnemyHpLossToOwner(true, false, true, 1)
+      && !QinGuliShouChengXieDamagePolicy.IsEnemyHpLossToOwner(true, true, true, 0),
+    "City Defense Machinery only breaks its defense window on enemy-sourced unblocked HP loss.");
 shouChengXieState.Reset();
 Check(shouChengXieState == default,
     "Combat cleanup must clear City Defense Machinery state.");
 
 Console.WriteLine("City Defense Machinery logic checks passed.");
+
+Check(HuishiLiWuChouState.SharedBlock == 8
+      && HuishiLiWuChouState.RewardEnergy == 1
+      && HuishiLiWuChouState.RewardDraw == 2
+      && HuishiLiWuChouState.RewardDamage == 12,
+    "Enumeration Counters must grant 8 shared Block and reward 1 Energy, 2 draw, and 12 AoE damage on first enemy Block break.");
 
 HuishiLiWuChouState liWuChouState = new();
 Check(liWuChouState.BeginPlayerTurn(1)
@@ -809,38 +963,59 @@ Console.WriteLine("Enumeration Counters logic checks passed.");
 
 ZhuangziDaHuState daHuState = new();
 daHuState.BeginCombat();
-Check(daHuState.BeginPlayerTurn(1, discountedPlayCount: 2)
-      && !daHuState.CanDiscountNextPlay,
-    "The Great Gourd must begin combat without discounted plays.");
+Check(daHuState.BeginPlayerTurn(1)
+      && !daHuState.CanDiscountFirstCard
+      && !daHuState.CanTriggerFirstCardReplay
+      && !daHuState.TryTakePendingTurnStartReward(1),
+    "The Great Gourd must begin combat without next-turn bonuses.");
 Check(daHuState.TryQualifyTurn(1, maximumCardsPlayed: 2)
       && daHuState.PendingRewardTurn == 2,
-    "Playing no cards must retain the Great Gourd hand and schedule two discounted plays.");
-Check(daHuState.BeginPlayerTurn(2, discountedPlayCount: 2)
-      && daHuState.DiscountedPlaysRemaining == 2,
-    "A qualifying turn must activate two Great Gourd plays next turn.");
+    "Playing 0 cards must qualify the Great Gourd for turn 2.");
+Check(daHuState.BeginPlayerTurn(2)
+      && daHuState.TryTakePendingTurnStartReward(2)
+      && !daHuState.TryTakePendingTurnStartReward(2)
+      && daHuState.CanDiscountFirstCard
+      && daHuState.CanTriggerFirstCardReplay,
+    "A qualifying turn must grant turn-start reward once and arm the first-card 0-cost/replay bonus.");
+Check(daHuState.TryConsumeFirstCardReplay()
+      && !daHuState.TryConsumeFirstCardReplay()
+      && !daHuState.CanDiscountFirstCard
+      && !daHuState.CanTriggerFirstCardReplay,
+    "The first-card replay must consume immediately and never recurse.");
 object firstDaHuCard = new();
-Check(daHuState.RecordCardPlayed(firstDaHuCard)
-      && !daHuState.RecordCardPlayed(firstDaHuCard)
-      && daHuState.DiscountedPlaysRemaining == 1,
-    "A repeated callback must neither recount nor repay the first Great Gourd play.");
+object firstDaHuReplay = new();
+Check(daHuState.RecordCardPlayed(firstDaHuCard, isFirstInSeries: true)
+      && !daHuState.RecordCardPlayed(firstDaHuCard, isFirstInSeries: true)
+      && !daHuState.RecordCardPlayed(firstDaHuReplay, isFirstInSeries: false)
+      && daHuState.CardsPlayedThisTurn == 1,
+    "Repeated callbacks and the extra play of the first card must not recount toward cards played.");
 object secondDaHuCard = new();
-Check(daHuState.RecordCardPlayed(secondDaHuCard)
-      && !daHuState.RecordCardPlayed(secondDaHuCard)
-      && daHuState.DiscountedPlaysRemaining == 0,
-    "Only the first two card plays may receive the Great Gourd reward.");
-Check(daHuState.TryQualifyTurn(2, maximumCardsPlayed: 2),
-    "Exactly two played cards must qualify the Great Gourd again.");
-daHuState.BeginPlayerTurn(3, discountedPlayCount: 2);
-daHuState.RecordCardPlayed(new object());
-daHuState.RecordCardPlayed(new object());
-daHuState.RecordCardPlayed(new object());
-Check(!daHuState.TryQualifyTurn(3, maximumCardsPlayed: 2)
+Check(daHuState.RecordCardPlayed(secondDaHuCard, isFirstInSeries: true)
+      && daHuState.CardsPlayedThisTurn == 2
+      && daHuState.TryQualifyTurn(2, maximumCardsPlayed: 2)
+      && daHuState.PendingRewardTurn == 3,
+    "Playing exactly 2 cards must qualify consecutively for turn 3.");
+Check(daHuState.BeginPlayerTurn(3)
+      && daHuState.CanDiscountFirstCard
+      && daHuState.TryQualifyTurn(3, maximumCardsPlayed: 2)
+      && !daHuState.CanDiscountFirstCard
+      && daHuState.PendingRewardTurn == 4,
+    "Ending a rewarded turn with 0 cards played must clear unused first-card bonus and still qualify turn 4.");
+daHuState.BeginPlayerTurn(4);
+daHuState.RecordCardPlayed(new object(), isFirstInSeries: true);
+daHuState.RecordCardPlayed(new object(), isFirstInSeries: true);
+daHuState.RecordCardPlayed(new object(), isFirstInSeries: true);
+Check(!daHuState.TryQualifyTurn(4, maximumCardsPlayed: 2)
       && daHuState.PendingRewardTurn == 0,
     "A third played card must cancel the next Great Gourd reward.");
+daHuState.RestoreDiscountedPlaysRemaining(2);
+Check(daHuState.DiscountedPlaysRemaining == 1,
+    "Legacy Great Gourd saves with 2 discounted plays must clamp to 1.");
 daHuState.EndCombat();
 Check(daHuState.CardsPlayedThisTurn == 0
       && daHuState.DiscountedPlaysRemaining == 0
-      && daHuState.PendingRewardTurn == 0,
+      && daHuState.PendingRewardTurn == 0
+      && daHuState.PendingTurnStartRewardTurn == 0,
     "Combat cleanup must clear Great Gourd state.");
 
 Console.WriteLine("Great Gourd logic checks passed.");
@@ -864,8 +1039,22 @@ Check(quanShengBiState.TryTakePreservedEnergy(2, out int returnedEnergy)
       && !quanShengBiState.DamageReductionActive
       && !quanShengBiState.TryTakePreservedEnergy(2, out _),
     "Whole Life Bi must return preserved Energy exactly once and end protection.");
-Check(!quanShengBiState.EvaluateTurnEnd(2, remainingEnergy: 0, maximumPreservedEnergy: 2),
-    "Whole Life Bi must remain inactive when no Energy is left.");
+Check(!quanShengBiState.EvaluateTurnEnd(2, remainingEnergy: 0, maximumPreservedEnergy: 2)
+      && quanShengBiState.PreservedEnergy == 0
+      && !quanShengBiState.DamageReductionActive,
+    "Whole Life Bi must remain inactive when 0 Energy is left.");
+Check(quanShengBiState.EvaluateTurnEnd(3, remainingEnergy: 1, maximumPreservedEnergy: 2)
+      && quanShengBiState.PreservedEnergy == 1
+      && quanShengBiState.DamageReductionActive
+      && quanShengBiState.TryTakePreservedEnergy(4, out int oneReturned)
+      && oneReturned == 1
+      && !quanShengBiState.DamageReductionActive,
+    "Whole Life Bi must preserve 1 Energy when 1 is left and return it once.");
+Check(quanShengBiState.EvaluateTurnEnd(4, remainingEnergy: 2, maximumPreservedEnergy: 2)
+      && quanShengBiState.PreservedEnergy == 2
+      && quanShengBiState.TryTakePreservedEnergy(5, out int twoReturned)
+      && twoReturned == 2,
+    "Whole Life Bi must preserve 2 Energy when 2 are left and return them once.");
 quanShengBiState.EndCombat();
 Check(quanShengBiState.PreservedEnergy == 0
       && quanShengBiState.LastEvaluatedTurn == 0,
@@ -1367,16 +1556,24 @@ PhilosophersGazeTransition initialLaozi = Transition(
 PhilosophersGazeTransition initialDecline = Transition(
     PhilosophersGazePage.Initial,
     PhilosophersGazeOption.Decline);
+PhilosophersGazeTransition legacyDeclineConfirm = Transition(
+    PhilosophersGazePage.ActOneDeclineConfirm,
+    PhilosophersGazeOption.Confirm);
 Check(initialKongzi.Destination == PhilosophersGazePage.KONGZI
       && initialMozi.Destination == PhilosophersGazePage.MOZI
       && initialLaozi.Destination == PhilosophersGazePage.LAOZI
-      && initialDecline.Destination == PhilosophersGazePage.ActOneDeclineConfirm,
-    "The act one flow must support Kongzi, Mozi, Laozi, and the refusal confirmation route before candidate filtering.");
-Check(new[] { initialKongzi, initialMozi, initialLaozi, initialDecline }.All(transition =>
+      && initialDecline.Destination == PhilosophersGazePage.Decline
+      && !initialDecline.IsNavigation
+      && initialDecline.UsesNativeProceed
+      && initialDecline.Effect == PhilosophersGazeEffect.None
+      && legacyDeclineConfirm.Destination == PhilosophersGazePage.Decline
+      && legacyDeclineConfirm.UsesNativeProceed,
+    "The act one flow must support Kongzi, Mozi, Laozi, direct leave from the invitation, and legacy confirmation recovery.");
+Check(new[] { initialKongzi, initialMozi, initialLaozi }.All(transition =>
         transition.IsNavigation
         && transition.Effect == PhilosophersGazeEffect.None
         && !transition.UsesNativeProceed),
-    "Every act one home-page option must be navigation-only with zero relic side effects.");
+    "Every act one thinker invitation option must be navigation-only with zero relic side effects.");
 
 PhilosophersGazePage[] eastPages =
 [
@@ -1423,7 +1620,7 @@ foreach (PhilosophersGazePage page in eastPages)
 }
 
 Check(eastPages.Length == 31, "The final East flow must contain exactly 31 pages.");
-Check(eastOptionCount == 59, "The final East flow must contain exactly 59 page options.");
+Check(eastOptionCount == 54, "The final East flow must contain exactly 54 page options.");
 
 PhilosophersGazeTransition[] rootRelicTransitions =
 [
@@ -1460,11 +1657,21 @@ Check(Transition(PhilosophersGazePage.XUNZI_INTRO, PhilosophersGazeOption.XunziE
     "Xunzi and Mengzi introductions must lead to their two result pages.");
 
 Check(Transition(PhilosophersGazePage.XUNZI_RESULT_EDGE, PhilosophersGazeOption.Accept).Effect
+          == PhilosophersGazeEffect.ReplaceWithXunziShengMoRepeatable
+      && Transition(PhilosophersGazePage.XUNZI_RESULT_LINE, PhilosophersGazeOption.Accept).Effect
           == PhilosophersGazeEffect.ReplaceWithXunziShengMo
-      && Transition(PhilosophersGazePage.MENGZI_RESULT_FISH, PhilosophersGazeOption.Accept).Effect
+      && Transition(PhilosophersGazePage.MENGZI_RESULT_WHO, PhilosophersGazeOption.Accept).Effect
           == PhilosophersGazeEffect.ReplaceWithMengziXiongZhang
-      && Transition(PhilosophersGazePage.QIN_RESULT_MAP, PhilosophersGazeOption.Accept).Effect
+      && !PhilosophersGazeFlowPolicy.TryGetTransition(
+          PhilosophersGazePage.MENGZI_RESULT_FISH, PhilosophersGazeOption.Accept, out _)
+      && Transition(PhilosophersGazePage.MENGZI_RESULT_FISH, PhilosophersGazeOption.Leave).Effect
+          == PhilosophersGazeEffect.RecordContinuationDecline
+      && Transition(PhilosophersGazePage.QIN_RESULT_PUSH, PhilosophersGazeOption.Accept).Effect
           == PhilosophersGazeEffect.ReplaceWithQinGuliShouChengXie
+      && !PhilosophersGazeFlowPolicy.TryGetTransition(
+          PhilosophersGazePage.QIN_RESULT_MAP, PhilosophersGazeOption.Accept, out _)
+      && Transition(PhilosophersGazePage.QIN_RESULT_MAP, PhilosophersGazeOption.Leave).Effect
+          == PhilosophersGazeEffect.RecordContinuationDecline
       && Transition(PhilosophersGazePage.HUISHI_RESULT_FIST, PhilosophersGazeOption.Accept).Effect
           == PhilosophersGazeEffect.ReplaceWithHuishiLiWuChou
       && Transition(PhilosophersGazePage.ZHUANGZI_RESULT_BORROW, PhilosophersGazeOption.Accept).Effect
@@ -1477,13 +1684,25 @@ Check(Transition(PhilosophersGazePage.HUISHI_RESULT_BAMBOO, PhilosophersGazeOpti
           == PhilosophersGazePage.HUISHI_RESULT_FIST
       && Transition(PhilosophersGazePage.HUISHI_RESULT_BAMBOO, PhilosophersGazeOption.Stop).Destination
           == PhilosophersGazePage.HUISHI_RESULT_HAND
-      && Transition(PhilosophersGazePage.ZHUANGZI_RESULT_LIFT, PhilosophersGazeOption.ZhuangziBorrow).Destination
-          == PhilosophersGazePage.ZHUANGZI_RESULT_BORROW
+      && !PhilosophersGazeFlowPolicy.TryGetTransition(
+          PhilosophersGazePage.HUISHI_RESULT_EAR, PhilosophersGazeOption.Again, out _)
+      && Transition(PhilosophersGazePage.HUISHI_RESULT_EAR, PhilosophersGazeOption.Stop).Destination
+          == PhilosophersGazePage.HUISHI_RESULT_HAND
+      && !PhilosophersGazeFlowPolicy.TryGetTransition(
+          PhilosophersGazePage.ZHUANGZI_RESULT_LIFT, PhilosophersGazeOption.ZhuangziBorrow, out _)
       && Transition(PhilosophersGazePage.ZHUANGZI_RESULT_LIFT, PhilosophersGazeOption.ZhuangziWalk).Destination
+          == PhilosophersGazePage.ZHUANGZI_RESULT_WALK
+      && Transition(PhilosophersGazePage.ZHUANGZI_RESULT_ROPE, PhilosophersGazeOption.ZhuangziBorrow).Destination
+          == PhilosophersGazePage.ZHUANGZI_RESULT_BORROW
+      && Transition(PhilosophersGazePage.ZHUANGZI_RESULT_ROPE, PhilosophersGazeOption.ZhuangziWalk).Destination
           == PhilosophersGazePage.ZHUANGZI_RESULT_WALK
       && Transition(PhilosophersGazePage.YANGZHU_RESULT_OUTSIDE, PhilosophersGazeOption.YangzhuTake).Destination
           == PhilosophersGazePage.YANGZHU_RESULT_TAKE
       && Transition(PhilosophersGazePage.YANGZHU_RESULT_OUTSIDE, PhilosophersGazeOption.YangzhuCoil).Destination
+          == PhilosophersGazePage.YANGZHU_RESULT_COIL
+      && !PhilosophersGazeFlowPolicy.TryGetTransition(
+          PhilosophersGazePage.YANGZHU_RESULT_INSIDE, PhilosophersGazeOption.YangzhuTake, out _)
+      && Transition(PhilosophersGazePage.YANGZHU_RESULT_INSIDE, PhilosophersGazeOption.YangzhuCoil).Destination
           == PhilosophersGazePage.YANGZHU_RESULT_COIL,
     "The second-step Huishi, Zhuangzi, and Yangzhu pages must preserve their final accept/decline split.");
 
@@ -1591,6 +1810,24 @@ foreach (string localePath in localePaths)
     foreach (PhilosophersGazePage page in Enum.GetValues<PhilosophersGazePage>())
     {
         string key = $"PHILOSOPHERS_GAZE.pages.{page.ToLocalizationKey()}.description";
+        if ((page == PhilosophersGazePage.HuishiLiWuChou || page == PhilosophersGazePage.HuishiDecline)
+            && root.TryGetProperty(key, out JsonElement huishiEnd))
+        {
+            string huishiEndText = huishiEnd.GetString() ?? string.Empty;
+            Check(!huishiEndText.Contains("墨色竹简", StringComparison.Ordinal)
+                  && !huishiEndText.Contains("相利", StringComparison.Ordinal)
+                  && !huishiEndText.Contains("Mutual Benefit", StringComparison.OrdinalIgnoreCase),
+                $"Huishi terminal page {key} must not reference legacy name or Mutual Benefit in {localePath}.");
+        }
+        if (page == PhilosophersGazePage.MoziMoSeZhuJian
+            && root.TryGetProperty(key, out JsonElement moziEnd))
+        {
+            string moziEndText = moziEnd.GetString() ?? string.Empty;
+            Check(!moziEndText.Contains("墨色竹简", StringComparison.Ordinal)
+                  && !moziEndText.Contains("相利", StringComparison.Ordinal)
+                  && !moziEndText.Contains("Mutual Benefit", StringComparison.OrdinalIgnoreCase),
+                $"Mozi terminal grant page {key} must not reference legacy name or Mutual Benefit in {localePath}.");
+        }
         Check(root.TryGetProperty(key, out _), $"Missing event localization key {key} in {localePath}.");
     }
 

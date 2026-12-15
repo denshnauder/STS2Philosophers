@@ -8,7 +8,22 @@ internal static class HanFeiPublicStandardPatch
 {
     internal static Task InsertAtBoundaryAsync() => Task.CompletedTask;
 
-    internal static EventModel? TrySelectNative(RunState run)
+    internal static EventModel? TrySelectFixedNative(RunState run)
+    {
+        if (!FixedEntryScope.Active || run.CurrentActIndex != LaterActRelicEligibilityCatalog.ActThreeIndex)
+        {
+            return null;
+        }
+
+        return TrySelectCore(run, existingOnly: false);
+    }
+
+    internal static EventModel? TrySelectExistingNative(RunState run)
+    {
+        return TrySelectCore(run, existingOnly: true);
+    }
+
+    private static EventModel? TrySelectCore(RunState run, bool existingOnly)
     {
         RunManager manager = RunManager.Instance;
 
@@ -16,8 +31,20 @@ internal static class HanFeiPublicStandardPatch
 
         if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? philosophy) || philosophy is null) return null;
         HanFeiPublicStandard? canonical = TryGetCanonicalEvent();
-        if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (canonical is null) return null;
         HanFeiPublicStandardState? saved = philosophy.HanFeiPublicStandard;
+        if (existingOnly)
+        {
+            if (saved is null || saved.Closed || !saved.IsUsable())
+            {
+                return null;
+            }
+        }
+        else if (run.VisitedEventIds.Contains(canonical.Id))
+        {
+            return null;
+        }
+
         ActBehaviorState? behavior =
             philosophy.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         var player = run.Players.Count == 1 ? run.Players[0] : null;
@@ -26,7 +53,7 @@ internal static class HanFeiPublicStandardPatch
             NativeQuestionNodeEvents.IsEntry(run),
             run.Players.Count == 1,
             run.CurrentActIndex,
-            behavior?.CompletedCombatCount ?? 0,
+            NativeQuestionNodeEvents.CombatCount(behavior),
             LaterActRelicEligibilityRuntime.IsEligible(
                 player,
                 LaterActCandidateIds.HanFei,
