@@ -95,7 +95,8 @@ internal static class ZenoCivicChallengeChecks
                 $"content/STS2Philosophers/localization/{language}/events.json"));
             JsonElement entries = document.RootElement;
             Check(entries.TryGetProperty("ZENO_CIVIC_CHALLENGE.title", out _), "Civic title is localized.");
-            foreach (ZenoCivicStage stage in Enum.GetValues<ZenoCivicStage>())
+            foreach (ZenoCivicStage stage in Enum.GetValues<ZenoCivicStage>()
+                .Where(s => s <= ZenoCivicStage.ResultWithdrawnConditional))
             {
                 string page = $"ZENO_CIVIC_CHALLENGE.pages.{ZenoCivicChallengeFlow.StageKey(stage)}";
                 Check(entries.TryGetProperty($"{page}.description", out _), $"Missing {language} {page}.");
@@ -107,7 +108,72 @@ internal static class ZenoCivicChallengeChecks
                         $"Missing {language} {option}.");
                 }
             }
+            // ENC-219 redesigned 4-page localization + ZenoBoltSubKey relic localization
+            foreach (string key in new[]
+            {
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_A.description",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_A.options.OPEN_PUBLIC_RULE.title",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_A.options.OPEN_CONDITIONAL_EXCEPTION.title",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_A.options.KEEP_ORIGINAL_LOCK.title",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_B.description",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_B_RESULT.description",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_B.options.CONFIRM_PUBLIC_RULE.title",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_B.options.CONFIRM_PUBLIC_RULE.description",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_C.description",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_C_RESULT.description",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_C.options.CONFIRM_CONDITIONAL_EXCEPTION.title",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_D.description",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_D_RESULT.description",
+                "ZENO_CIVIC_CHALLENGE.pages.REDESIGN_D.options.FAREWELL_ZENO.title",
+            })
+            {
+                Check(entries.TryGetProperty(key, out _), $"Missing {language} {key}.");
+            }
+            using JsonDocument relicDoc = JsonDocument.Parse(File.ReadAllText(
+                $"content/STS2Philosophers/localization/{language}/relics.json"));
+            Check(relicDoc.RootElement.TryGetProperty("ZENO_BOLT_SUB_KEY.title", out _)
+                && relicDoc.RootElement.TryGetProperty("ZENO_BOLT_SUB_KEY.description", out _)
+                && relicDoc.RootElement.TryGetProperty("ZENO_BOLT_SUB_KEY.flavor", out _),
+                $"Missing {language} ZENO_BOLT_SUB_KEY relic localization.");
         }
-        Console.WriteLine("Zeno civic challenge checks passed: five saved paths, first-act question reservation, 019/020 eligibility and bilingual options.");
+
+        // ENC-219 redesigned flow checks: B (Bolt Sub-Key -> Marcus), C (keep seal -> Augustine), D (farewell -> keep Montesquieu eligible)
+        foreach (var branch in new[]
+        {
+            (First: ZenoCivicAction.OpenPublicRule, Second: ZenoCivicAction.ConfirmPublicRule, Stage: ZenoCivicStage.PublicRule, ExpectReserved: true, ExpectSubKey: true),
+            (First: ZenoCivicAction.OpenConditionalException, Second: ZenoCivicAction.ConfirmConditionalException, Stage: ZenoCivicStage.ConditionalException, ExpectReserved: true, ExpectSubKey: false),
+            (First: ZenoCivicAction.KeepOriginalLock, Second: ZenoCivicAction.FarewellZeno, Stage: ZenoCivicStage.OriginalLock, ExpectReserved: false, ExpectSubKey: false),
+        })
+        {
+            WesternJourneyState rJourney = graph.Start(ZenoCivicChallengeState.SourceNodeId);
+            rJourney.RouteId = "CHECKS_AND_JUSTICE";
+            rJourney.RouteRules = true;
+            var zState = ZenoCivicChallengeState.CreateRedesigned($"ZENO_REDESIGN:{branch.Stage}");
+            Check(zState.IsRedesigned && zState.IsUsable() && !zState.QuestionReserved
+                && ZenoCivicChallengeFlow.Options(zState).SequenceEqual(
+                    [ZenoCivicAction.OpenPublicRule, ZenoCivicAction.OpenConditionalException, ZenoCivicAction.KeepOriginalLock]),
+                "Redesigned Zeno Page A must expose exact 3 options without pre-reserving Act 1 question.");
+            Check(ZenoCivicChallengeFlow.TryPrepare(zState, branch.First)
+                && ZenoCivicChallengeFlow.TryCommitPending(zState, rJourney, graph)
+                && zState.Stage == branch.Stage && !zState.Closed,
+                $"Redesigned Zeno must advance to {branch.Stage}.");
+            // Round-trip save mid-event
+            var reloaded = PhilosophyRunStateCodec.Decode(PhilosophyRunStateCodec.Encode(new PhilosophyRunState
+            {
+                WesternJourney = rJourney,
+                ZenoCivicChallenge = zState,
+            }));
+            Check(reloaded.ZenoCivicChallenge is { IsRedesigned: true } && reloaded.ZenoCivicChallenge.Stage == branch.Stage && !reloaded.ZenoCivicChallenge.Closed,
+                $"Redesigned Zeno {branch.Stage} must survive mid-event save/load.");
+            ZenoCivicChallengeState rState = reloaded.ZenoCivicChallenge!;
+            Check(ZenoCivicChallengeFlow.TryPrepare(rState, branch.Second)
+                && ZenoCivicChallengeFlow.TryCommitPending(rState, reloaded.WesternJourney!, graph)
+                && rState.Closed
+                && rState.GrantsBoltSubKey == branch.ExpectSubKey
+                && reloaded.WesternJourney!.ResolvedQuestionActs.Contains(1) == branch.ExpectReserved
+                && reloaded.WesternJourney.CompletedEdgeIds.Contains(ZenoCivicChallengeState.EdgeId) == branch.ExpectReserved,
+                $"Redesigned Zeno {branch.Stage} close must match reservation/edge/relic-grant rules.");
+        }
+        Console.WriteLine("Zeno civic challenge checks passed: five saved paths, first-act question reservation, 019/020 eligibility, ENC-219 redesigned A/B/C/D flow and bilingual options.");
     }
 }

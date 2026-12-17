@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -71,11 +72,19 @@ public sealed class ZenoCivicChallenge : EventModel
                 return;
             }
             if (state.PendingAction != ZenoCivicAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await PersistCivicAsync(run, shared, state)))
             {
                 Block("The saved ZenoCivicChallenge choice remains blocked for recovery.");
                 return;
+            }
+            if (state.IsRedesigned && state.Closed && state.GrantsBoltSubKey)
+            {
+                if (!await EnsureBoltSubKeyGrantedAsync())
+                {
+                    Block("ZenoCivicChallenge could not verify Bolt Sub-Key replacement.");
+                    return;
+                }
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -116,7 +125,7 @@ public sealed class ZenoCivicChallenge : EventModel
                 Block($"ZenoCivicChallenge prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"ZenoCivicChallenge choice could not commit: {action}.");
                 return;
@@ -138,6 +147,20 @@ public sealed class ZenoCivicChallenge : EventModel
         }
     }
 
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, ZenoCivicChallengeState state)
+    {
+        if (!ReferenceEquals(shared.ZenoCivicChallenge, state) || shared.WesternJourney is not { } journey
+            || !ZenoCivicChallengeFlow.IsRouteConsistent(state, journey)) return false;
+        if (state.IsRedesigned)
+        {
+            bool grantsSubKey = state.PendingAction == ZenoCivicAction.ConfirmPublicRule;
+            if (!ZenoCivicChallengeFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+                return false;
+            return !grantsSubKey || await EnsureBoltSubKeyGrantedAsync();
+        }
+        return CommitPending(shared, state);
+    }
+
     private bool CommitPending(PhilosophyRunState shared, ZenoCivicChallengeState state)
     {
         if (!ReferenceEquals(shared.ZenoCivicChallenge, state) || shared.WesternJourney is not { } journey
@@ -148,6 +171,17 @@ public sealed class ZenoCivicChallenge : EventModel
         if (grants && (seal is null || !seal.CanGrantZenoCivicUpgrade(state.InstanceId, state.SealUpgradeBranch))) return false;
         if (!ZenoCivicChallengeFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded())) return false;
         return !grants || seal!.TryGrantZenoCivicUpgrade(state.InstanceId, state.SealUpgradeBranch);
+    }
+
+    private async Task<bool> EnsureBoltSubKeyGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<ZenoBoltSubKey>().Any()) return true;
+        PlatoCivicSeal? seal = Owner.Relics.OfType<PlatoCivicSeal>().FirstOrDefault();
+        if (seal is not null)
+            await RelicCmd.Remove(seal);
+        await RelicCmd.Obtain<ZenoBoltSubKey>(Owner);
+        return Owner.Relics.OfType<ZenoBoltSubKey>().Any();
     }
 
     private async Task<bool> PersistCivicAsync(RunState run, PhilosophyRunState shared, ZenoCivicChallengeState state)
@@ -195,10 +229,11 @@ public sealed class ZenoCivicChallenge : EventModel
         string instanceId = state.InstanceId;
         ZenoCivicStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return ZenoCivicChallengeFlow.Options(stage)
+        string stageKey = ZenoCivicChallengeFlow.StageKey(state);
+        return ZenoCivicChallengeFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
-                $"{LocalizationRoot}.pages.{ZenoCivicChallengeFlow.StageKey(stage)}.options.{ZenoCivicChallengeFlow.ActionKey(action)}",
+                $"{LocalizationRoot}.pages.{stageKey}.options.{ZenoCivicChallengeFlow.ActionKey(action)}",
                 Array.Empty<IHoverTip>()))
             .ToArray();
     }

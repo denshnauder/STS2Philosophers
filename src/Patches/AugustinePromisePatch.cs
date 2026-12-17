@@ -20,9 +20,15 @@ internal static class AugustinePromisePatch
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         var player = run.Players.Count == 1 ? run.Players[0] : null;
-        bool edgeEligible = journey is not null && WesternRouteGraph.LoadEmbedded()
-            .GetEligibleEdges(journey, "Fixed")
-            .Any(edge => edge.EdgeId == AugustinePromiseState.CompletionEdgeId);
+        bool fromZenoConditional = FixedEntryScope.Active
+            && run.CurrentActIndex == 1
+            && shared.ZenoCivicChallenge is { IsRedesigned: true, Closed: true, Stage: ZenoCivicStage.ConditionalException }
+            && player?.GetRelicById(ModelDb.GetId<PlatoCivicSeal>()) is PlatoCivicSeal divSeal
+            && divSeal.ResolveVariant() == PlatoCivicSealVariant.Division;
+        bool edgeEligible = fromZenoConditional
+            || (journey is not null && WesternRouteGraph.LoadEmbedded()
+                .GetEligibleEdges(journey, "Fixed")
+                .Any(edge => edge.EdgeId == AugustinePromiseState.CompletionEdgeId));
         AugustinePromiseTriggerContext context = new(
             manager.IsInProgress,
             NativeQuestionNodeEvents.IsEntry(run),

@@ -36,6 +36,7 @@ internal static class WesternQuestionNodePolicy
                     when shared.GorgiasSpeechInquiry is null => WesternQuestionKind.Gorgias,
                 (ZenoCivicChallengeState.SourceNodeId, "PLATO_CIVIC_SEAL")
                     when shared.ZenoCivicChallenge is null
+                        && shared.MontesquieuBalance is not { Closed: true }
                         && !string.Equals(journey.RouteId, "SYMPATHY_AND_PUBLIC_ACTION", StringComparison.Ordinal)
                         && Eligible(ZenoCivicChallengeState.EdgeId) => WesternQuestionKind.Zeno,
                 _ => WesternQuestionKind.None,
@@ -121,8 +122,16 @@ internal static class WesternQuestionNodePolicy
                 if (!Reserve()) return false;
                 shared.GorgiasSpeechInquiry = GorgiasSpeechInquiryState.Create(Id("GORGIAS_SPEECH_INQUIRY")); break;
             case WesternQuestionKind.Zeno:
-                if (!Reserve()) return false;
-                shared.ZenoCivicChallenge = ZenoCivicChallengeState.Create(Id("ZENO_CIVIC_CHALLENGE")); break;
+                if (journey.RouteRules && string.Equals(journey.RouteId, "CHECKS_AND_JUSTICE", StringComparison.Ordinal))
+                {
+                    shared.ZenoCivicChallenge = ZenoCivicChallengeState.CreateRedesigned(Id("ZENO_CIVIC_CHALLENGE"));
+                }
+                else
+                {
+                    if (!Reserve()) return false;
+                    shared.ZenoCivicChallenge = ZenoCivicChallengeState.Create(Id("ZENO_CIVIC_CHALLENGE"));
+                }
+                break;
             case WesternQuestionKind.Anaximander:
                 if (!graph.TrySkipEmptyFixedSlot(journey) || !Reserve()) return false;
                 shared.AnaximanderOriginInquiry = AnaximanderOriginInquiryState.Create(Id("ANAXIMANDER_ORIGIN_INQUIRY")); break;
@@ -253,6 +262,8 @@ internal static class WesternQuestionNodePolicy
     private static WesternJourneyState CopyJourney(WesternJourneyState source) => new()
     {
         CurrentNodeId = source.CurrentNodeId, LastFixedAct = source.LastFixedAct, RetainedEnding = source.RetainedEnding,
+        RouteId = source.RouteId, EntryNodeId = source.EntryNodeId, RouteRules = source.RouteRules,
+        TurnedAct = source.TurnedAct, Act = source.Act,
         SeenThinkerIds = new(source.SeenThinkerIds, StringComparer.Ordinal),
         CompletedEdgeIds = new(source.CompletedEdgeIds, StringComparer.Ordinal),
         ResolvedQuestionActs = new(source.ResolvedQuestionActs), DeclinedFixedActs = new(source.DeclinedFixedActs),

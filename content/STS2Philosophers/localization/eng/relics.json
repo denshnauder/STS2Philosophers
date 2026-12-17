@@ -143,5 +143,8 @@
   "DESCARTES_THINKING_LENS.leibniz.coordinated.title": "Meditation Lens: Coordinated Clocks",
   "DESCARTES_THINKING_LENS.leibniz.coordinated.description": "Replaces Spinoza's extra practice, not stacked; keeps the original enemy-intent targeting and cost discount. Only if the first turn of the combat includes at least 1 manual Attack and at least 1 manual Skill, gain 1 Energy once at the start of the second turn; if the first turn misses this, nothing is granted later in that combat. Automatic cards do not count. No Gold or HP cost, no immediate supplies, no new relic.",
   "DESCARTES_THINKING_LENS.hegel.title": "Meditation Lens: Substance as Subject",
-  "DESCARTES_THINKING_LENS.hegel.description": "Spinoza's extra practice no longer stacks; the lens keeps its original enemy-intent targeting and cost discount. In each combat, when four consecutive manual cards are Attack, Skill, Attack, Skill, draw 1 and gain 4 Block once per combat; a break in the sequence restarts the count, and automatic cards do not count. No Gold or HP cost, no immediate supplies, no new relic."
+  "DESCARTES_THINKING_LENS.hegel.description": "Spinoza's extra practice no longer stacks; the lens keeps its original enemy-intent targeting and cost discount. In each combat, when four consecutive manual cards are Attack, Skill, Attack, Skill, draw 1 and gain 4 Block once per combat; a break in the sequence restarts the count, and automatic cards do not count. No Gold or HP cost, no immediate supplies, no new relic.",
+  "ZENO_BOLT_SUB_KEY.title": "Bolt Sub-Key",
+  "ZENO_BOLT_SUB_KEY.description": "Each turn, the first time you play a card of the same type as the 1st card played this turn, return it from your discard pile to your hand, set its cost to 0 this turn, and gain 6 Block.",
+  "ZENO_BOLT_SUB_KEY.flavor": "When the review of exceptions is woven into common procedure, law is neither partial nor rigid."
 }

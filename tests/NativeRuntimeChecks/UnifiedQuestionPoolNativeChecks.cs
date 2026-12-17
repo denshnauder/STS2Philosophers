@@ -75,11 +75,11 @@ internal static class UnifiedQuestionPoolNativeChecks
     }
 
     private static (NativeRuntimeFixture Fixture, RunState Run, PoolMap Map, RoomSet Pool, List<EventModel> Vanilla)
-        BuildRun(Type relicType, int actIndex, int vanillaCount, string seed = "205205205")
+        BuildRun(Type relicType, int actIndex, int vanillaCount, string seed = "205205205", bool inCombat = false)
     {
         Set(RunManager.Instance, "State", null);
         NativeRuntimeFixture fixture = new(relicType);
-        Set(CombatManager.Instance, "_turnState", null);
+        if (!inCombat) Set(CombatManager.Instance, "_turnState", null);
         RunState run = (RunState)RuntimeHelpers.GetUninitializedObject(typeof(RunState));
         Set(run, "_players", new List<MegaCrit.Sts2.Core.Entities.Players.Player> { fixture.Player });
         Set(run, "_currentActIndex", actIndex);
@@ -141,7 +141,7 @@ internal static class UnifiedQuestionPoolNativeChecks
         return shared;
     }
 
-    public static Task Run()
+    public static async Task Run()
     {
         ModelDb.Inject(typeof(MontesquieuBalance));
         ModelDb.Inject(typeof(ZenoCivicChallenge));
@@ -165,6 +165,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             CheckFixedEventsExcludedFromQuestionPool();
             CheckOpenEventResumesWithoutReroll();
             CheckSeedDeterminismAndNonEventRooms();
+            await CheckZenoRedesignedBranchesAndBoltSubKeyAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -177,7 +178,6 @@ internal static class UnifiedQuestionPoolNativeChecks
             Set(CombatManager.Instance, "_turnState", priorTurn);
             TestMode.IsOn = priorTest;
         }
-        return Task.CompletedTask;
     }
 
     private static void CheckZeroPhilosophyCandidates()
@@ -369,5 +369,231 @@ internal static class UnifiedQuestionPoolNativeChecks
         SetPoolSelector(null);
         Check(ReferenceEquals(shopCheck, v3[0]),
             "Non-Unknown map points (e.g. Shop) must remain completely untouched by philosophy pooling.");
+    }
+
+    private static async Task CheckZenoRedesignedBranchesAndBoltSubKeyAsync()
+    {
+        ModelDb.Inject(typeof(ZenoBoltSubKey));
+        ModelDb.Inject(typeof(MarcusAureliusCampPractice));
+        ModelDb.Inject(typeof(AugustinePromise));
+        ModelDb.Inject(typeof(KantUniversalization));
+        object graph = Call("WesternRouteGraph", "LoadEmbedded")!;
+
+        // 1. Zeno Page D farewell keeps Montesquieu eligible in subsequent Act 1 '?' AND Act 2 fixed if missed,
+        //    and does NOT re-offer Zeno, including across save/load.
+        {
+            var (fixture, run, _, _, vanilla) = BuildRun(typeof(PlatoCivicSeal), 0, 3);
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object journey = Get(shared, "WesternJourney");
+            // Draw Zeno from the unified pool (V=3, candidates=[MontesquieuBalance, ZenoCivicChallenge] -> index 4 = Zeno)
+            SetPoolSelector(_ => 4);
+            EventModel firstDraw = run.Act.PullNextEvent(run);
+            SetPoolSelector(null);
+            Check(firstDraw is ZenoCivicChallenge, "Slot 4 of 5 must draw ZenoCivicChallenge.");
+            object zeno = Get(shared, "ZenoCivicChallenge");
+            Check((bool)Get(zeno, "IsRedesigned"), "Division Act 1 Zeno must be created in redesigned Version 2 mode.");
+            // Commit Page A -> D -> FarewellZeno
+            object keepLock = Enum.Parse(T("ZenoCivicAction"), "KeepOriginalLock");
+            object farewell = Enum.Parse(T("ZenoCivicAction"), "FarewellZeno");
+            Check((bool)Call("ZenoCivicChallengeFlow", "TryPrepare", zeno, keepLock)!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryCommitPending", zeno, journey, graph)!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryPrepare", zeno, farewell)!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryCommitPending", zeno, journey, graph)!,
+                "Zeno Page D farewell must commit cleanly.");
+            // Save/load round-trip after Zeno D
+            object reloaded = Call("PhilosophyRunStateCodec", "Decode", Encode(shared))!;
+            Call("PhilosophyRunStateService", "Restore", run, reloaded);
+            shared = reloaded;
+            journey = Get(shared, "WesternJourney");
+
+            // Next Act 1 '?': ONLY Montesquieu is eligible alongside V=3 vanilla (total=4, Zeno excluded!)
+            int observedTotal = -1;
+            SetPoolSelector(total => { observedTotal = total; return total - 1; });
+            EventModel afterD = run.Act.PullNextEvent(run);
+            SetPoolSelector(null);
+            Check(observedTotal == 4 && afterD is MontesquieuBalance,
+                $"After Zeno D farewell + reload, next Act 1 '?' must have pool size 4 (3 vanilla + Montesquieu only), got total={observedTotal}, chosen={afterD.GetType().Name}.");
+
+            // If Montesquieu is then accepted in Act 1, Act 2 fixed hands over to Kant (Montesquieu does NOT repeat in Act 2).
+            object mState = Get(shared, "MontesquieuBalance");
+            object mAccept = Enum.Parse(T("MontesquieuBalanceAction"), "BalanceFactions");
+            object mLeave = Enum.Parse(T("MontesquieuBalanceAction"), "Leave");
+            Check((bool)Call("MontesquieuBalanceFlow", "TryPrepare", mState, mAccept)!
+                && (bool)Call("MontesquieuBalanceFlow", "TryCommitPending", mState, journey, graph)!
+                && (bool)Call("MontesquieuBalanceFlow", "TryPrepare", mState, mLeave)!
+                && (bool)Call("MontesquieuBalanceFlow", "TryCommitPending", mState, journey, graph)!,
+                "Montesquieu Act 1 accept after Zeno D must commit cleanly.");
+            Set(run, "_currentActIndex", 1);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepKant = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepKant)!
+                && prepKant[1] is EventRoom { CanonicalEvent: KantUniversalization },
+                "After Zeno D -> Montesquieu Act 1 accept, Act 2 fixed must open Kant (no repeat Montesquieu).");
+        }
+
+        // 2. Zeno Page D -> Montesquieu NOT drawn in Act 1 -> Act 2 fixed opens Montesquieu by default.
+        {
+            var (fixture, run, _, _, _) = BuildRun(typeof(PlatoCivicSeal), 0, 3);
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object journey = Get(shared, "WesternJourney");
+            SetPoolSelector(_ => 4);
+            Check(run.Act.PullNextEvent(run) is ZenoCivicChallenge, "Draw Zeno.");
+            SetPoolSelector(null);
+            journey = Get(shared, "WesternJourney");
+            object zeno = Get(shared, "ZenoCivicChallenge");
+            Check((bool)Call("ZenoCivicChallengeFlow", "TryPrepare", zeno, Enum.Parse(T("ZenoCivicAction"), "KeepOriginalLock"))!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryCommitPending", zeno, journey, graph)!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryPrepare", zeno, Enum.Parse(T("ZenoCivicAction"), "FarewellZeno"))!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryCommitPending", zeno, journey, graph)!,
+                "Commit Zeno D.");
+            Set(run, "_currentActIndex", 1);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepMont = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepMont)!
+                && prepMont[1] is EventRoom { CanonicalEvent: MontesquieuBalance },
+                "After Zeno D with Montesquieu not drawn in Act 1, Act 2 fixed must open MontesquieuBalance.");
+        }
+
+        // 3. Zeno Page B (PublicRule + ZenoBoltSubKey) -> excludes Montesquieu in Act 1 '?' AND Act 2 fixed opens MarcusAureliusCampPractice.
+        {
+            var (fixture, run, _, _, vanilla) = BuildRun(typeof(PlatoCivicSeal), 0, 3);
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object journey = Get(shared, "WesternJourney");
+            SetPoolSelector(_ => 4);
+            Check(run.Act.PullNextEvent(run) is ZenoCivicChallenge, "Draw Zeno for Page B.");
+            SetPoolSelector(null);
+            journey = Get(shared, "WesternJourney");
+            object zeno = Get(shared, "ZenoCivicChallenge");
+            Check((bool)Call("ZenoCivicChallengeFlow", "TryPrepare", zeno, Enum.Parse(T("ZenoCivicAction"), "OpenPublicRule"))!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryCommitPending", zeno, journey, graph)!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryPrepare", zeno, Enum.Parse(T("ZenoCivicAction"), "ConfirmPublicRule"))!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryCommitPending", zeno, journey, graph)!,
+                "Commit Zeno Page B.");
+            // Simulate Page B relic swap: remove PlatoCivicSeal, add ZenoBoltSubKey
+            var subKey = (ZenoBoltSubKey)ModelDb.Relic<ZenoBoltSubKey>().ToMutable();
+            subKey.Owner = fixture.Player;
+            var relics = (List<RelicModel>)fixture.Player.Relics;
+            relics.Clear();
+            relics.Add(subKey);
+            bool called = false;
+            SetPoolSelector(t => { called = true; return t - 1; });
+            EventModel nextQ = run.Act.PullNextEvent(run);
+            SetPoolSelector(null);
+            Check(!called && vanilla.Any(v => Equals(v.Id, nextQ.Id)),
+                "After Zeno Page B, Montesquieu must be excluded from Act 1 '?'.");
+            Set(run, "_currentActIndex", 1);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepMarcus = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepMarcus)!
+                && prepMarcus[1] is EventRoom { CanonicalEvent: MarcusAureliusCampPractice },
+                "After Zeno Page B with ZenoBoltSubKey, Act 2 fixed must open MarcusAureliusCampPractice, got "
+                + (prepMarcus[1] is EventRoom er ? er.CanonicalEvent.GetType().Name : "none") + ".");
+        }
+
+        // 4. Zeno Page C (ConditionalException, keeps Division PlatoCivicSeal) -> excludes Montesquieu in Act 1 '?' AND Act 2 fixed opens AugustinePromise.
+        {
+            var (fixture, run, _, _, vanilla) = BuildRun(typeof(PlatoCivicSeal), 0, 3);
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object journey = Get(shared, "WesternJourney");
+            SetPoolSelector(_ => 4);
+            Check(run.Act.PullNextEvent(run) is ZenoCivicChallenge, "Draw Zeno for Page C.");
+            SetPoolSelector(null);
+            journey = Get(shared, "WesternJourney");
+            object zeno = Get(shared, "ZenoCivicChallenge");
+            Check((bool)Call("ZenoCivicChallengeFlow", "TryPrepare", zeno, Enum.Parse(T("ZenoCivicAction"), "OpenConditionalException"))!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryCommitPending", zeno, journey, graph)!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryPrepare", zeno, Enum.Parse(T("ZenoCivicAction"), "ConfirmConditionalException"))!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryCommitPending", zeno, journey, graph)!,
+                "Commit Zeno Page C.");
+            bool called = false;
+            SetPoolSelector(t => { called = true; return t - 1; });
+            EventModel nextQ = run.Act.PullNextEvent(run);
+            SetPoolSelector(null);
+            Check(!called && vanilla.Any(v => Equals(v.Id, nextQ.Id)),
+                "After Zeno Page C (still holding Division seal), Montesquieu must be excluded from Act 1 '?'.");
+            Set(run, "_currentActIndex", 1);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepAug = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepAug)!
+                && prepAug[1] is EventRoom { CanonicalEvent: AugustinePromise },
+                "After Zeno Page C (keeping Division seal), Act 2 fixed must open AugustinePromise, got "
+                + (prepAug[1] is EventRoom er ? er.CanonicalEvent.GetType().Name : "none") + ".");
+        }
+
+        // 5. ZenoBoltSubKey native combat verification:
+        //    1st card sets type (no trigger), different type (no trigger), 1st same-type returns exact card to hand,
+        //    sets 0-cost ONLY on exact card (not same-name copy), grants 6 Block, once per turn, survives reload.
+        {
+            var (combatFixture, _, _, _, _) = BuildRun(typeof(PlatoCivicSeal), 0, 1, inCombat: true);
+            var subKey = (ZenoBoltSubKey)ModelDb.Relic<ZenoBoltSubKey>().ToMutable();
+            subKey.Owner = combatFixture.Player;
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(subKey);
+            await subKey.BeforeCombatStart();
+
+            CardModel MakeCard(Type cardType, PileType pile)
+            {
+                ModelDb.Inject(cardType);
+                CardModel c = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(cardType)), combatFixture.Player);
+                if (pile == PileType.Hand) combatFixture.PlayerState.Hand.AddInternal(c, silent: true);
+                else combatFixture.PlayerState.DiscardPile.AddInternal(c, silent: true);
+                return c;
+            }
+            Task TriggerPlay(CardModel c)
+            {
+                if (c.Pile?.Type == PileType.Hand)
+                {
+                    combatFixture.PlayerState.Hand.RemoveInternal(c, silent: true);
+                    combatFixture.PlayerState.DiscardPile.AddInternal(c, silent: true);
+                }
+                return subKey.AfterCardPlayed(new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext(),
+                    new CardPlay { Player = combatFixture.Player, Card = c, IsAutoPlay = false,
+                        Target = null, ResultPile = PileType.Discard, PlayIndex = 0, PlayCount = 1,
+                        Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo
+                        {
+                            EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0,
+                        } });
+            }
+
+            CardModel atk1 = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad), PileType.Hand);
+            CardModel skl1 = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad), PileType.Hand);
+            CardModel atk2 = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad), PileType.Hand);
+            CardModel atk2Copy = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad), PileType.Hand);
+            CardModel atk3 = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad), PileType.Hand);
+
+            int block0 = combatFixture.Player.Creature.Block;
+            // 1st card (Attack) establishes type -> no trigger
+            await TriggerPlay(atk1);
+            Check(combatFixture.Player.Creature.Block == block0 && atk1.Pile?.Type == PileType.Discard,
+                "1st card of turn must only establish type without triggering Bolt Sub-Key.");
+            // Different type (Skill) -> no trigger
+            await TriggerPlay(skl1);
+            Check(combatFixture.Player.Creature.Block == block0 && skl1.Pile?.Type == PileType.Discard,
+                "Different card type must not trigger Bolt Sub-Key.");
+            // 1st subsequent same-type card (atk2) -> returns exact atk2 to hand, 0-cost ONLY on atk2, +6 Block
+            await TriggerPlay(atk2);
+            Check(combatFixture.Player.Creature.Block == block0 + 6,
+                $"Bolt Sub-Key must grant 6 Block on first same-type match, got {combatFixture.Player.Creature.Block - block0}.");
+            Check(combatFixture.PlayerState.Hand.Cards.Any(h => ReferenceEquals(h, atk2)),
+                "Bolt Sub-Key must return exact matching card from DiscardPile to Hand.");
+            Check(subKey.TryModifyEnergyCostInCombat(atk2, 1m, out decimal cost2) && cost2 == 0m,
+                "Returned card must have 0 energy cost this turn.");
+            Check(!subKey.TryModifyEnergyCostInCombat(atk2Copy, 1m, out _),
+                "Same-name copy in hand must NOT receive Bolt Sub-Key 0-cost discount.");
+            // 3rd Attack same turn -> once per turn, no second trigger
+            await TriggerPlay(atk3);
+            Check(combatFixture.Player.Creature.Block == block0 + 6 && atk3.Pile?.Type == PileType.Discard,
+                "Bolt Sub-Key must trigger at most once per turn.");
+            // Mid-turn save/restore preserves 0-cost for exact atk2 only
+            string savedPayload = subKey.BoltSubKeyTurnPayload;
+            var restoredKey = (ZenoBoltSubKey)ModelDb.Relic<ZenoBoltSubKey>().ToMutable();
+            restoredKey.Owner = combatFixture.Player;
+            Put(restoredKey, "BoltSubKeyTurnPayload", savedPayload);
+            Check(restoredKey.TryModifyEnergyCostInCombat(atk2, 1m, out decimal restoredCost) && restoredCost == 0m,
+                "Restored Bolt Sub-Key must keep 0-cost on exact returned card.");
+            Check(!restoredKey.TryModifyEnergyCostInCombat(atk2Copy, 1m, out _),
+                "Restored Bolt Sub-Key must NOT discount same-name copy.");
+        }
     }
 }

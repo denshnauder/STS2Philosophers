@@ -29,6 +29,11 @@ internal static class MontesquieuBalancePatch
         MontesquieuBalance? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         if (saved is { Closed: true }) return null;
+        // If redesigned Zeno (ENC-219) branched to Marcus Aurelius (Page B) or Augustine (Page C),
+        // Montesquieu must NOT appear in Act 1 '?' or Act 2 fixed.
+        // Page D (OriginalLock) leaves Montesquieu eligible in Act 1 '?' and Act 2 fixed.
+        if (shared.ZenoCivicChallenge is { IsRedesigned: true, Closed: true, Stage: ZenoCivicStage.PublicRule or ZenoCivicStage.ConditionalException })
+            return null;
 
         PlatoCivicSeal? seal = run.Players[0].Relics.OfType<PlatoCivicSeal>().SingleOrDefault();
         bool hasDivisionSeal = seal is not null && seal.ResolveVariant() == PlatoCivicSealVariant.Division;

@@ -140,7 +140,7 @@ internal static class NativeQuestionNodeEvents
             || !normalOnly && room.RoomType == MegaCrit.Sts2.Core.Rooms.RoomType.Elite);
 
     private static bool IsDoctrineCarrier(RelicModel carrier) => carrier is WesternPracticeRelic
-        or MontesquieuThreeCabinetCharter or SmithSpectatorLedger
+        or MontesquieuThreeCabinetCharter or SmithSpectatorLedger or ZenoBoltSubKey
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;

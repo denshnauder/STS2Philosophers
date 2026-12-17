@@ -42,6 +42,19 @@ internal sealed class MarcusAureliusCampPracticeState : IJsonOnDeserialized
         Closed = false,
     };
 
+    public static MarcusAureliusCampPracticeState CreateFromZenoBoltSubKey(string instanceId, string zenoInstanceId) => new()
+    {
+        Version = 1,
+        InstanceId = instanceId,
+        RunId = zenoInstanceId,
+        ZenoOutcome = default,
+        EpictetusInstanceId = zenoInstanceId,
+        Stage = MarcusAureliusCampPracticeStage.Invitation,
+        PendingAction = MarcusAureliusCampPracticeAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
+
     public void NormalizeAfterLoad()
     {
         InstanceId ??= string.Empty;

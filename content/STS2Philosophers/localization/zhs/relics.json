@@ -143,5 +143,8 @@
   "DESCARTES_THINKING_LENS.leibniz.coordinated.title": "沉思镜：协调时钟",
   "DESCARTES_THINKING_LENS.leibniz.coordinated.description": "替换斯宾诺莎额外实践且不叠加，保留原有的锁定敌人意图与费用折扣。仅当本场第一回合至少手动打出 1 张攻击且至少 1 张技能，第二回合开始时得 1 点能量一次；首回合未达成则本战不补发，自动牌不计。无金币或生命成本，无即时补给，无新遗物。",
   "DESCARTES_THINKING_LENS.hegel.title": "沉思镜：实体即主体",
-  "DESCARTES_THINKING_LENS.hegel.description": "斯宾诺莎的额外实践不再叠加，保留沉思镜原有的锁定敌人意图与费用折扣。每场战斗中，连续四张手动牌依次为攻击、技能、攻击、技能时，抽 1 张并获得 4 点格挡，每场仅一次；序列中断则重新计数，自动牌不计。无金币或生命成本，无即时补给，无新遗物。"
+  "DESCARTES_THINKING_LENS.hegel.description": "斯宾诺莎的额外实践不再叠加，保留沉思镜原有的锁定敌人意图与费用折扣。每场战斗中，连续四张手动牌依次为攻击、技能、攻击、技能时，抽 1 张并获得 4 点格挡，每场仅一次；序列中断则重新计数，自动牌不计。无金币或生命成本，无即时补给，无新遗物。",
+  "ZENO_BOLT_SUB_KEY.title": "门闩副匙",
+  "ZENO_BOLT_SUB_KEY.description": "每回合你首次打出一张与本回合第1张牌同类型的牌时，将它从弃牌堆拿回手中，本回合耗能变为0，并获得6点格挡。",
+  "ZENO_BOLT_SUB_KEY.flavor": "把例外的核验也织进共同的规程里，法度才既不偏私，也不僵死。"
 }
