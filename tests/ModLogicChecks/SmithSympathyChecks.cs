@@ -97,6 +97,8 @@ internal static class SmithSympathyChecks
               && earlyAccept.Closed
               && SmithSympathyFlow.DescriptionKey(earlyAccept) == "ACT1_B_RESULT",
             "Act 1 early accept must close on ACT1_B_RESULT.");
+        Check(earlyAcceptJourney.TurnedAct == 1,
+            "Act 1 early Smith accept must record TurnedAct = 1 for Act 2 Mill handover.");
         earlyAcceptJourney.LastFixedAct = 2;
         Check(earlyGraph.GetEligibleEdges(earlyAcceptJourney, "Fixed").Any(e => e.EdgeId == "WESTERN_EDGE_175"),
             "After Act 1 early Smith accept, Act 2 fixed must hand over to Mill via WESTERN_EDGE_175.");

@@ -36,12 +36,14 @@ internal static class MillHarmPatch
             // The early first-act turn already stands on Smith or Bentham. It
             // reaches Mill in act two on 055/066, not through a second Smith or
             // Bentham room; Mill then hands to Rawls/Arendt in act three.
-            bool earlyTurn = run.CurrentActIndex == 1 && journey.TurnedAct == 1
+            bool earlyTurn = run.CurrentActIndex == 1
                 && journey.LastFixedAct == 2
                 && journey.CurrentNodeId is MillHarmState.SmithSourceNodeId or MillHarmState.BenthamSourceNodeId
                 && ((journey.RouteId == "SYMPATHY_AND_PUBLIC_ACTION"
-                        && journey.CompletedEdgeIds.Contains("WESTERN_EDGE_174"))
-                    || (journey.RouteId == "CONSEQUENCE_AND_FREEDOM"
+                        && journey.CompletedEdgeIds.Contains("WESTERN_EDGE_174")
+                        && (journey.TurnedAct == 1 || journey.TurnedAct == 0))
+                    || (journey.TurnedAct == 1
+                        && journey.RouteId == "CONSEQUENCE_AND_FREEDOM"
                         && journey.CompletedEdgeIds.Contains("WESTERN_EDGE_168")));
             if (earlyTurn)
             {

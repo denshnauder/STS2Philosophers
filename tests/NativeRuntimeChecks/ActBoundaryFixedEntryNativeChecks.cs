@@ -43,8 +43,9 @@ internal static class ActBoundaryFixedEntryNativeChecks
             [typeof(MontesquieuBalance)], doctrine: false, position: 2, route: "CHECKS_AND_JUSTICE", checkRoom: true);
         CheckMontesquieuDeclineAristotleKant();
         ModelDb.Inject(typeof(SmithSympathy));
-        CheckBoundary(typeof(SocratesBalanceWeight), "PLATO__FREEDOM_AND_INSTITUTIONS__CORE",
+        CheckBoundary(typeof(PlatoCivicSeal), "PLATO__FREEDOM_AND_INSTITUTIONS__CORE",
             [typeof(SmithSympathy)], doctrine: false, position: 2, route: "SYMPATHY_AND_PUBLIC_ACTION", checkRoom: true);
+        CheckSmithEarlyAcceptAndCounterexample();
         ModelDb.Inject(typeof(HusserlEpoche));
         CheckBoundary(typeof(DescartesThinkingLens), "DESCARTES__SELF_AND_OTHER__CORE",
             [typeof(HusserlEpoche)], doctrine: true, position: 2, route: "APPEARANCE_AND_INTERPRETATION", checkRoom: true);
@@ -1334,6 +1335,115 @@ internal static class ActBoundaryFixedEntryNativeChecks
             Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepare)!
                 && prepare[1] is EventRoom { CanonicalEvent: KantUniversalization },
                 "After declining Montesquieu (act " + declinedAct + ") and Aristotle, Act 3 fixed boundary must open KantUniversalization, got "
+                + (prepare[1] is EventRoom er ? er.CanonicalEvent.GetType().Name : "none") + ".");
+        }
+    }
+
+    private static void CheckSmithEarlyAcceptAndCounterexample()
+    {
+        ModelDb.Inject(typeof(SmithSympathy));
+        ModelDb.Inject(typeof(MillHarm));
+        object graph = Call("WesternRouteGraph", "LoadEmbedded")!;
+
+        // 1. Counterexample: wrong relic (SocratesBalanceWeight) must NOT open SmithSympathy at Act 2 fixed boundary.
+        {
+            var wrongTuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(SocratesBalanceWeight), 1])!;
+            var wrongRun = (RunState)wrongTuple[1]!;
+            Set(wrongRun, "_currentActIndex", 1);
+            Set(wrongRun, "_currentRooms", new List<AbstractRoom>());
+            object?[] wrongQuery = [wrongRun, null];
+            Call("PhilosophyRunStateService", "TryGet", wrongQuery);
+            object wrongJourney = graph.GetType().GetMethod("Start", Methods)!.Invoke(graph, ["PLATO__FREEDOM_AND_INSTITUTIONS__CORE"])!;
+            Put(wrongJourney, "RouteId", "SYMPATHY_AND_PUBLIC_ACTION");
+            Put(wrongJourney, "RouteRules", true);
+            Put(wrongJourney, "LastFixedAct", 2);
+            Put(wrongQuery[1]!, "WesternJourney", wrongJourney);
+            object?[] wrongPrepare = [wrongRun, null];
+            bool opened = (bool)Call("ActFixedEntryHost", "TryPrepare", wrongPrepare)!;
+            Check(!opened || wrongPrepare[1] is not EventRoom { CanonicalEvent: SmithSympathy },
+                "Wrong relic (SocratesBalanceWeight) must NOT open SmithSympathy at Act 2 fixed boundary.");
+        }
+
+        // 2. Counterexample: Division variant of PlatoCivicSeal must NOT open SmithSympathy at Act 2 fixed boundary.
+        {
+            var divTuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(PlatoCivicSeal), 1])!;
+            var divRun = (RunState)divTuple[1]!;
+            var divSeal = (PlatoCivicSeal)divRun.Players[0].GetRelicById(ModelDb.GetId<PlatoCivicSeal>())!;
+            Put(divSeal, "SealVariantPayload", "division");
+            Set(divRun, "_currentActIndex", 1);
+            Set(divRun, "_currentRooms", new List<AbstractRoom>());
+            object?[] divQuery = [divRun, null];
+            Call("PhilosophyRunStateService", "TryGet", divQuery);
+            object divJourney = graph.GetType().GetMethod("Start", Methods)!.Invoke(graph, ["PLATO__FREEDOM_AND_INSTITUTIONS__CORE"])!;
+            Put(divJourney, "RouteId", "SYMPATHY_AND_PUBLIC_ACTION");
+            Put(divJourney, "RouteRules", true);
+            Put(divJourney, "LastFixedAct", 2);
+            Put(divQuery[1]!, "WesternJourney", divJourney);
+            object?[] divPrepare = [divRun, null];
+            bool opened = (bool)Call("ActFixedEntryHost", "TryPrepare", divPrepare)!;
+            Check(!opened || divPrepare[1] is not EventRoom { CanonicalEvent: SmithSympathy },
+                "Division PlatoCivicSeal must NOT open SmithSympathy at Act 2 fixed boundary.");
+        }
+
+        // 3. End-to-end: Plato C Exchange seal -> Act 1 Smith early accept (WESTERN_EDGE_174, TurnedAct=1)
+        // -> Act 2 fixed boundary hands over to MillHarm via ActFixedEntryHost.TryPrepare.
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(PlatoCivicSeal), 0])!;
+            var run = (RunState)tuple[1]!;
+            var exchangeSeal = (PlatoCivicSeal)run.Players[0].GetRelicById(ModelDb.GetId<PlatoCivicSeal>())!;
+            Put(exchangeSeal, "SealVariantPayload", "exchange");
+            Set(run, "_currentActIndex", 0);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            var history = new List<List<MapPointHistoryEntry>>
+            {
+                new()
+                {
+                    new() { MapPointType = MapPointType.Monster, Rooms = [new() { RoomType = RoomType.Monster }] },
+                    new() { MapPointType = MapPointType.Unknown, Rooms = [new() { RoomType = RoomType.Event }] },
+                },
+            };
+            Set(run, "_mapPointHistory", history);
+            object?[] query = [run, null];
+            Call("PhilosophyRunStateService", "TryGet", query);
+            object shared = query[1]!;
+            var behaviors = (System.Collections.IDictionary)Get(shared, "ActBehaviorStates")!;
+            object behavior = Activator.CreateInstance(T("ActBehaviorState"))!;
+            Put(behavior, "ActIndex", 0);
+            Put(behavior, "CompletedCombatCount", 1);
+            behaviors[0] = behavior;
+            object journey = graph.GetType().GetMethod("Start", Methods)!.Invoke(graph, ["PLATO__FREEDOM_AND_INSTITUTIONS__CORE"])!;
+            Put(journey, "RouteId", "SYMPATHY_AND_PUBLIC_ACTION");
+            Put(journey, "RouteRules", true);
+            Put(journey, "LastFixedAct", 1);
+            Put(shared, "WesternJourney", journey);
+
+            object? selected = Call("SmithSympathyPatch", "TrySelectNative", run);
+            Check(selected is SmithSympathy,
+                "Act 1 unknown node with Exchange PlatoCivicSeal must select SmithSympathy.");
+            object smith = Get(shared, "SmithSympathy");
+            Check((bool)Get(smith, "IsEarlyQuestion"),
+                "Act 1 SmithSympathy must be created in early-question mode.");
+            object sympathyAction = Enum.Parse(T("SmithSympathyAction"), "SympathyOrder");
+            object leaveAction = Enum.Parse(T("SmithSympathyAction"), "Leave");
+            Check((bool)Call("SmithSympathyFlow", "TryPrepare", smith, sympathyAction)!
+                && (bool)Call("SmithSympathyFlow", "TryCommitPending", smith, journey, graph)!
+                && (bool)Call("SmithSympathyFlow", "TryPrepare", smith, leaveAction)!
+                && (bool)Call("SmithSympathyFlow", "TryCommitPending", smith, journey, graph)!,
+                "Act 1 Smith early accept and leave must commit cleanly.");
+            Check((int)Get(journey, "TurnedAct") == 1
+                && ((HashSet<string>)Get(journey, "CompletedEdgeIds")).Contains("WESTERN_EDGE_174"),
+                "Act 1 Smith early accept must set TurnedAct = 1 and commit WESTERN_EDGE_174.");
+
+            // Act 2 fixed boundary must select MillHarm.
+            Set(run, "_currentActIndex", 1);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepare = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepare)!
+                && prepare[1] is EventRoom { CanonicalEvent: MillHarm },
+                "After Act 1 Smith early accept, Act 2 fixed boundary must select MillHarm, got "
                 + (prepare[1] is EventRoom er ? er.CanonicalEvent.GetType().Name : "none") + ".");
         }
     }

@@ -151,6 +151,8 @@ internal static class SmithSympathyFlow
         bool declines = action == SmithSympathyAction.PreserveArrangement;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
             && !graph.TryApply(journey, state.EdgeId)) return false;
+        if (adopts && state.IsEarlyQuestion && journey.TurnedAct == 0)
+            journey.TurnedAct = 1;
         if (declines)
         {
             if (state.IsEarlyQuestion)
