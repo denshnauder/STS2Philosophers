@@ -1,9 +1,11 @@
 using System.Globalization;
+using System.Reflection;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
+using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Runs.History;
 
@@ -11,6 +13,24 @@ namespace STS2Philosophers;
 
 internal static class NativeQuestionNodeEvents
 {
+    private static readonly FieldInfo? ActRoomsField =
+        typeof(ActModel).GetField("_rooms", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+    private static readonly FieldInfo? RoomSetEventsField =
+        typeof(RoomSet).GetField("events", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+    private static readonly FieldInfo? RoomSetEventsVisitedField =
+        typeof(RoomSet).GetField("eventsVisited", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
+    /// <summary>
+    /// Optional controlled index selector for deterministic tests. When null (production),
+    /// UnifiedQuestionEventPool performs a seed-deterministic uniform draw over [0, V + P).
+    /// </summary>
+    internal static Func<int, int>? PoolIndexSelectorForTests { get; set; }
+
+    /// <summary>
+    /// Optional preferred philosophy event ID for legacy single-event initialization tests
+    /// when multiple philosophy events are simultaneously eligible in the pool. Always null in production.
+    /// </summary>
+    internal static ModelId? PoolPreferredEventIdForTests { get; set; }
     internal static bool IsEntry(RunState run)
     {
         RunManager manager = RunManager.Instance;
@@ -155,20 +175,226 @@ internal static class NativeQuestionNodeEvents
         // open question on a legal node without a factory, reroll, or new budget.
         EventModel? existing = TryResumeExisting(run);
         if (existing is not null) return existing;
+        if (shared.DiogenesStaySwitchEntry is { Closed: false })
+        {
+            EventModel? openDiogenes = DiogenesStaySwitchEntrySession.TrySelectNative(run);
+            if (openDiogenes is not null) return openDiogenes;
+        }
         if (WesternQuestionNodePolicy.HasOpenQuestion(shared)) return nextEvent;
 
-        // These slots keep their business identity, but share the native node.
-        // Gaze has the same ModelId as the opening and uses continuation facts.
-        EventModel? special = ActTwoPhilosophersGazePatch.TrySelectNative(run)
-            ?? DiogenesStaySwitchEntrySession.TrySelectNative(run)
-            ?? ZenoRouteNativeTriggerRegistry.TrySelectNative(run);
-        if (special is not null) return special;
-        EventModel? james = JamesForcedBridgePatch.TrySelectNative(run);
-        if (james is not null) return james;
+        // ENC-205: Unified equal-probability question pool.
+        // Collect all distinct currently eligible philosophy question candidates without
+        // mutating shared state, count V currently eligible vanilla events, and draw
+        // uniformly across V + P so every distinct event has exact probability 1 / (V + P).
+        List<(ModelId Id, Func<RunState, PhilosophyRunState, EventModel?> Commit)> candidates =
+            CollectEligibleQuestionCandidates(run, shared, carrier);
+        if (candidates.Count == 0) return nextEvent;
 
-        return TrySelectRoutedRoom(run, shared, carrier, nextEvent);
+        int vanillaCount = CountEligibleVanillaEvents(run, nextEvent);
+        MapCoord? coord = run.CurrentMapCoord;
+        int chosenPhilosophyIndex;
+        if (PoolPreferredEventIdForTests is { } preferredId)
+        {
+            chosenPhilosophyIndex = candidates.FindIndex(c => Equals(c.Id, preferredId));
+            if (chosenPhilosophyIndex < 0) chosenPhilosophyIndex = candidates.Count - 1;
+        }
+        else
+        {
+            chosenPhilosophyIndex = UnifiedQuestionEventPool.PickSlot(
+                vanillaCount,
+                candidates.Count,
+                run.Rng.Seed,
+                run.CurrentActIndex,
+                coord?.row ?? -1,
+                coord?.col ?? -1,
+                run.ActFloor,
+                run.VisitedEventIds.Count,
+                PoolIndexSelectorForTests);
+        }
+        if (chosenPhilosophyIndex < 0) return nextEvent;
+
+        EventModel? committed = candidates[chosenPhilosophyIndex].Commit(run, shared);
+        return committed ?? nextEvent;
         // ActModel.PullNextEvent registers the returned model as visited. We do
         // not advance its event queue, append history, or consume another RNG roll.
+    }
+
+    internal static int CountEligibleVanillaEvents(RunState run, EventModel nextEvent)
+    {
+        HashSet<ModelId> ids = [];
+        if (nextEvent is not null && !RouteEventMapBoundary.IsRegisteredEvent(nextEvent))
+            ids.Add(nextEvent.Id);
+        try
+        {
+            ActModel? act = run.Act;
+            if (act is not null && ActRoomsField?.GetValue(act) is RoomSet rooms
+                && RoomSetEventsField?.GetValue(rooms) is IList<EventModel> events)
+            {
+                int visited = RoomSetEventsVisitedField?.GetValue(rooms) is int idx ? Math.Max(0, idx) : 0;
+                for (int i = visited; i < events.Count; i++)
+                {
+                    EventModel? ev = events[i];
+                    if (ev is null || RouteEventMapBoundary.IsRegisteredEvent(ev)) continue;
+                    if (run.VisitedEventIds.Contains(ev.Id)) continue;
+                    if (IsVanillaEventAllowed(ev, run)) ids.Add(ev.Id);
+                }
+            }
+        }
+        catch (Exception exception)
+        {
+            Log.Error($"[STS2Philosophers] Failed to count eligible vanilla events: {exception}");
+        }
+        return Math.Max(1, ids.Count);
+    }
+
+    private static bool IsVanillaEventAllowed(EventModel ev, RunState run)
+    {
+        try { return ev.IsAllowed(run); }
+        catch { return false; }
+    }
+
+    private static List<(ModelId Id, Func<RunState, PhilosophyRunState, EventModel?> Commit)>
+        CollectEligibleQuestionCandidates(RunState run, PhilosophyRunState shared, RelicModel carrier)
+    {
+        bool fork = run.CurrentMapPoint is not null
+            && MapTravel.GetTravelablePointsFrom(run, run.CurrentMapPoint).Take(2).Count() == 2;
+        string snapshot = PhilosophyRunStateCodec.Encode(shared);
+        HashSet<ModelId> seen = [];
+        List<(ModelId Id, Func<RunState, PhilosophyRunState, EventModel?> Commit)> results = [];
+
+        void Probe(Func<RunState, PhilosophyRunState, EventModel?> selector, bool readOnlyDirect = false)
+        {
+            EventModel? candidate;
+            if (readOnlyDirect)
+            {
+                candidate = selector(run, shared);
+            }
+            else
+            {
+                PhilosophyRunState probeState = PhilosophyRunStateCodec.Decode(snapshot);
+                candidate = PhilosophyRunStateService.WithTemporaryState(
+                    run, probeState, () => selector(run, probeState));
+            }
+            if (candidate is not null && seen.Add(candidate.Id))
+                results.Add((candidate.Id, selector));
+        }
+
+        EventModel? TryQuestion(RunState r, PhilosophyRunState s, WesternQuestionKind expected)
+        {
+            if (carrier is not WesternPracticeRelic) return null;
+            if (WesternQuestionNodePolicy.Select(s, r.CurrentActIndex, carrier.Id.Entry, fork) != expected)
+                return null;
+            EventModel replacement;
+            try { replacement = Canonical(expected); }
+            catch (Exception exception)
+            {
+                Log.Error($"[STS2Philosophers] Native question model {expected} is unavailable; preserving the native event: {exception}");
+                return null;
+            }
+            return !r.VisitedEventIds.Contains(replacement.Id)
+                && WesternQuestionNodePolicy.TryStart(s, r.CurrentActIndex, carrier.Id.Entry,
+                    fork, r.Rng.Seed.ToString(CultureInfo.InvariantCulture), expected)
+                ? replacement : null;
+        }
+
+        // Special question-node consumers
+        Probe((r, _) => ActTwoPhilosophersGazePatch.TrySelectNative(r));
+        Probe((r, _) => DiogenesStaySwitchEntrySession.TrySelectNative(r));
+        Probe((r, _) => ZenoRouteNativeTriggerRegistry.TrySelectNative(r), readOnlyDirect: true);
+        Probe((r, _) => JamesForcedBridgePatch.TrySelectNative(r));
+
+        // Route turn fork and WesternQuestionNodePolicy questions
+        Probe((r, _) => RouteTurnQuestionPatch.TrySelectNative(r));
+        foreach (WesternQuestionKind kind in Enum.GetValues<WesternQuestionKind>())
+        {
+            if (kind == WesternQuestionKind.None) continue;
+            WesternQuestionKind captured = kind;
+            Probe((r, s) => TryQuestion(r, s, captured));
+        }
+
+        // All routed question-node patches (fixed-only patches self-reject when !FixedEntryScope.Active)
+        Probe((r, _) => PlatoWholeArrangementPatch.TrySelectNative(r));
+        Probe((r, _) => EpicurusSharedMarginPatch.TrySelectNative(r));
+        Probe((r, _) => PlotinusCommonGroundPatch.TrySelectNative(r));
+        Probe((r, _) => DescartesMethodicReconstructionPatch.TrySelectNative(r));
+        Probe((r, _) => LockeCargoIdentityPatch.TrySelectNative(r));
+        Probe((r, _) => BerkeleyPerceivedMarkPatch.TrySelectNative(r));
+        Probe((r, _) => HumeInductionPatch.TrySelectNative(r));
+        Probe((r, _) => KantKnowledgeSynthesisPatch.TrySelectNative(r));
+        Probe((r, _) => KantApperceptionPatch.TrySelectNative(r));
+        Probe((r, _) => SchopenhauerWillDenialPatch.TrySelectNative(r));
+        Probe((r, _) => CamusRevoltLimitPatch.TrySelectNative(r));
+        Probe((r, _) => CarnapFrameworkChoicePatch.TrySelectNative(r));
+        Probe((r, _) => AustinSpeechActPatch.TrySelectNative(r));
+        Probe((r, _) => PopperFalsificationPatch.TrySelectNative(r));
+        Probe((r, _) => VoltairePublicCritiquePatch.TrySelectNative(r));
+        Probe((r, _) => DiderotPublicPracticePatch.TrySelectNative(r));
+        Probe((r, _) => KantUniversalizationPatch.TrySelectNative(r));
+        Probe((r, _) => MillHarmPatch.TrySelectNative(r));
+        Probe((r, _) => MontesquieuBalancePatch.TrySelectNative(r));
+        Probe((r, _) => SmithSympathyPatch.TrySelectNative(r));
+        Probe((r, _) => BenthamUtilityPatch.TrySelectNative(r));
+        Probe((r, _) => SchellingNaturePatch.TrySelectNative(r));
+        Probe((r, _) => KierkegaardFaithPatch.TrySelectNative(r));
+        Probe((r, _) => MarxAlienationPatch.TrySelectNative(r));
+        Probe((r, _) => NietzscheRevaluationPatch.TrySelectNative(r));
+        Probe((r, _) => BaconSampleLedgerPatch.TrySelectNative(r));
+        Probe((r, _) => ComtePositivismPatch.TrySelectNative(r));
+        Probe((r, _) => PeirceInquiryPatch.TrySelectNative(r));
+        Probe((r, _) => JamesPragmatismPatch.TrySelectNative(r));
+        Probe((r, _) => DeweyPublicExperimentPatch.TrySelectNative(r));
+        Probe((r, _) => HusserlEpochePatch.TrySelectNative(r));
+        Probe((r, _) => HeideggerDaseinPatch.TrySelectNative(r));
+        Probe((r, _) => SartreExistencePatch.TrySelectNative(r));
+        Probe((r, _) => MerleauPontyBodyPatch.TrySelectNative(r));
+        Probe((r, _) => FichteSelfPositingPatch.TrySelectNative(r));
+        Probe((r, _) => BeauvoirOtherPatch.TrySelectNative(r));
+        Probe((r, _) => ButlerAddressPatch.TrySelectNative(r));
+        Probe((r, _) => RawlsPositionPatch.TrySelectNative(r));
+        Probe((r, _) => ArendtBeginningPatch.TrySelectNative(r));
+        Probe((r, _) => AnaximenesBreathInvitationPatch.TrySelectNative(r));
+        Probe((r, _) => AugustinePromisePatch.TrySelectNative(r));
+        Probe((r, _) => AristotleCivicInquiryPatch.TrySelectNative(r));
+        Probe((r, _) => MachiavelliRealistChallengePatch.TrySelectNative(r));
+        Probe((r, _) => MachiavelliFortuneAfterPatch.TrySelectNative(r));
+        Probe((r, _) => AquinasBridgeNoticePatch.TrySelectNative(r));
+        Probe((r, _) => DemocritusArrangementPatch.TrySelectNative(r));
+        Probe((r, _) => SenecaDailyReviewPatch.TrySelectNative(r));
+        Probe((r, _) => EpictetusGuidePracticePatch.TrySelectNative(r));
+        Probe((r, _) => MarcusAureliusCampPracticePatch.TrySelectNative(r));
+        Probe((r, _) => WollstonecraftAdmissionPatch.TrySelectNative(r));
+        Probe((r, _) => MachiavelliFloodPreparationPatch.TrySelectNative(r));
+        Probe((r, _) => RousseauConsentPatch.TrySelectNative(r));
+        Probe((r, _) => CopernicusShiftedCenterPatch.TrySelectNative(r));
+        Probe((r, _) => GalileoMeasuredPracticePatch.TrySelectNative(r));
+        Probe((r, _) => NewtonTwoSitesPatch.TrySelectNative(r));
+        Probe((r, _) => SpinozaCauseNetworkPatch.TrySelectNative(r));
+        Probe((r, _) => LeibnizMonadComparisonPatch.TrySelectNative(r));
+        Probe((r, _) => HegelRecognitionPatch.TrySelectNative(r));
+        Probe((r, _) => HegelSubstanceSubjectPatch.TrySelectNative(r));
+        Probe((r, _) => LeibnizIndependentClocksPatch.TrySelectNative(r));
+        Probe((r, _) => HobbesAuthorizedSovereigntyPatch.TrySelectNative(r));
+        Probe((r, _) => FoucaultPowerPatch.TrySelectNative(r));
+        Probe((r, _) => BenjaminHistoryPatch.TrySelectNative(r));
+        Probe((r, _) => DeleuzeDifferencePatch.TrySelectNative(r));
+        Probe((r, _) => GadamerFusionPatch.TrySelectNative(r));
+        Probe((r, _) => RussellAnalysisPatch.TrySelectNative(r));
+        Probe((r, _) => WittgensteinGamePatch.TrySelectNative(r));
+        Probe((r, _) => SaussureSignPatch.TrySelectNative(r));
+        Probe((r, _) => LeviStraussMythPatch.TrySelectNative(r));
+        Probe((r, _) => DerridaDeconstructionPatch.TrySelectNative(r));
+        Probe((r, _) => HorkheimerReasonPatch.TrySelectNative(r));
+        Probe((r, _) => AdornoNegativePatch.TrySelectNative(r));
+        Probe((r, _) => HabermasCommunicationPatch.TrySelectNative(r));
+        Probe((r, _) => FreudUnconsciousPatch.TrySelectNative(r));
+        Probe((r, _) => LacanSignifierPatch.TrySelectNative(r));
+        Probe((r, _) => KuhnParadigmPatch.TrySelectNative(r));
+        Probe((r, _) => FregeSensePatch.TrySelectNative(r));
+
+        // Sort deterministically by ModelId entry so candidate slot positions never depend
+        // on patch inspection order.
+        results.Sort((a, b) => string.Compare(a.Id.Entry, b.Id.Entry, StringComparison.Ordinal));
+        return results;
     }
 
     // A legacy business checkpoint may predate its room. Resume the exact open

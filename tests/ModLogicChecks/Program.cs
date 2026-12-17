@@ -118,6 +118,7 @@ try { BaconSampleLedgerChecks.Run(); } catch (Exception e) { failures.Add("Bacon
 try { MachiavelliFloodPreparationChecks.Run(); } catch (Exception e) { failures.Add("MachiavelliFloodPreparationChecks: " + e.Message); }
 try { MachiavelliRealistChallengeChecks.Run(); } catch (Exception e) { failures.Add("MachiavelliRealistChallengeChecks: " + e.Message); }
 try { LutherSignedCareChecks.Run(); } catch (Exception e) { failures.Add("LutherSignedCareChecks: " + e.Message); }
+try { UnifiedQuestionEventPoolChecks.Run(); } catch (Exception e) { failures.Add("UnifiedQuestionEventPoolChecks: " + e.Message); }
 try { PlotinusCombatPracticeChecks.Run(); } catch (Exception e) { failures.Add("PlotinusCombatPracticeChecks: " + e.Message); }
 try { EpicurusSharedMarginChecks.Run(); } catch (Exception e) { failures.Add("EpicurusSharedMarginChecks: " + e.Message); }
 try { SextusOpposedAppearancesChecks.Run(); } catch (Exception e) { failures.Add("SextusOpposedAppearancesChecks: " + e.Message); }

@@ -111,7 +111,12 @@ internal static class AllRouteQuestionNodeChecks
 
                 string rng = JsonSerializer.Serialize(run.Rng.ToSerializable());
                 int queue = (int)pool.GetType().GetField("eventsVisited")!.GetValue(pool)!;
-                EventModel chosen = run.Act.PullNextEvent(run);
+                var preferredProp = T("NativeQuestionNodeEvents").GetProperty("PoolPreferredEventIdForTests", Methods)!;
+                object? prevPreferred = preferredProp.GetValue(null);
+                preferredProp.SetValue(null, ModelDb.GetId(T(item.Person)));
+                EventModel chosen;
+                try { chosen = run.Act.PullNextEvent(run); }
+                finally { preferredProp.SetValue(null, prevPreferred); }
                 Check(chosen.GetType() == T(item.Person), $"Real native PullNextEvent selects {item.Person}, got {chosen.GetType().Name}.");
                 Check(run.VisitedEventIds.SetEquals([chosen.Id]) && !run.VisitedEventIds.Contains(original.Id)
                     && JsonSerializer.Serialize(run.Rng.ToSerializable()) == rng
@@ -463,34 +468,42 @@ internal static class AllRouteQuestionNodeChecks
         ModelDb.Inject(typeof(WollstonecraftAdmission));
         ModelDb.Inject(typeof(MachiavelliFloodPreparation));
         var seen = new HashSet<Type>();
-        foreach (string seed in new[] { "123456789", "123456788", "11", "12", "21", "22" })
+        var poolProp = T("NativeQuestionNodeEvents").GetProperty("PoolIndexSelectorForTests", Methods)!;
+        object? prevSelector = poolProp.GetValue(null);
+        try
         {
-            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
-                .Invoke(null, [typeof(RousseauUncarvedStone), 1])!;
-            var fixture = (NativeRuntimeFixture)tuple[0]!; var run = (RunState)tuple[1]!;
-            Set(run, "Rng", new RunRngSet(seed));
-            object shared = BuildShared("MachiavelliFloodPreparation", "ROUSSEAU__HISTORY_AND_POWER__CORE",
-                fixture.Relic.Id.Entry, run);
-            Call("PhilosophyRunStateService", "Restore", run, shared); shared = CurrentShared(run);
-            object rng = Get(run, "Rng")!;
-            string seedText = Convert.ToString(rng.GetType().GetProperty("Seed")!.GetValue(rng),
-                System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
-            Type expected = seedText.Length > 0 && (seedText[^1] - '0') % 2 == 0
-                ? typeof(WollstonecraftAdmission) : typeof(MachiavelliFloodPreparation);
-            Type other = expected == typeof(WollstonecraftAdmission)
-                ? typeof(MachiavelliFloodPreparation) : typeof(WollstonecraftAdmission);
-            EventModel? chosen = run.Act.PullNextEvent(run);
-            Check(chosen?.GetType() == expected,
-                $"Seed {seed} ({seedText}) must let PullNextEvent reach {expected.Name}, got {chosen?.GetType().Name ?? "null"}.");
-            Check(Get(CurrentShared(run), other.Name) is null,
-                $"Seed {seed} must not initialize both competing second-act rooms.");
-            object state = Get(CurrentShared(run), expected.Name);
-            Check((bool)state.GetType().GetMethod("IsUsable")!.Invoke(state, null)!,
-                $"Seed {seed} must leave the selected room's record usable.");
-            seen.Add(expected);
+            poolProp.SetValue(null, null);
+            for (int i = 0; i < 64 && seen.Count < 2; i++)
+            {
+                string seed = (123456780 + i).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                    .Invoke(null, [typeof(RousseauUncarvedStone), 1])!;
+                var fixture = (NativeRuntimeFixture)tuple[0]!; var run = (RunState)tuple[1]!;
+                Set(run, "Rng", new RunRngSet(seed));
+                object shared = BuildShared("MachiavelliFloodPreparation", "ROUSSEAU__HISTORY_AND_POWER__CORE",
+                    fixture.Relic.Id.Entry, run);
+                Call("PhilosophyRunStateService", "Restore", run, shared); shared = CurrentShared(run);
+                EventModel? chosen = run.Act.PullNextEvent(run);
+                if (chosen is WollstonecraftAdmission or MachiavelliFloodPreparation)
+                {
+                    Type expected = chosen.GetType();
+                    Type other = expected == typeof(WollstonecraftAdmission)
+                        ? typeof(MachiavelliFloodPreparation) : typeof(WollstonecraftAdmission);
+                    Check(Get(CurrentShared(run), other.Name) is null,
+                        $"Seed {seed} must not initialize both competing second-act rooms.");
+                    object state = Get(CurrentShared(run), expected.Name);
+                    Check((bool)state.GetType().GetMethod("IsUsable")!.Invoke(state, null)!,
+                        $"Seed {seed} must leave the selected room's record usable.");
+                    seen.Add(expected);
+                }
+            }
+        }
+        finally
+        {
+            poolProp.SetValue(null, prevSelector);
         }
         Check(seen.Count == 2,
-            "Across seeds the production dispatch must reach both competing second-act rooms.");
+            "Across seeds the unified equal-probability pool must reach both competing second-act rooms.");
     }
 
     private static void CheckWollstonecraftDirect()

@@ -50,6 +50,27 @@ internal static class PhilosophyRunStateService
         MarkResolved(runState);
     }
 
+    /// <summary>
+    /// Temporarily binds a cloned state to the run for side-effect-free eligibility
+    /// probing without touching Ritsu persistence or resolution markers, then restores
+    /// the exact original state reference.
+    /// </summary>
+    internal static T WithTemporaryState<T>(RunState runState, PhilosophyRunState probeState, Func<T> action)
+    {
+        States.TryGetValue(runState, out PhilosophyRunState? previous);
+        States.Remove(runState);
+        States.Add(runState, probeState);
+        try
+        {
+            return action();
+        }
+        finally
+        {
+            States.Remove(runState);
+            if (previous is not null) States.Add(runState, previous);
+        }
+    }
+
     internal static void RestoreFromLegacyMarker(RunState runState, PhilosophyRunState state)
     {
         ReplaceState(runState, state);

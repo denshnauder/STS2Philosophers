@@ -80,7 +80,12 @@ internal static class RouteTurnQuestionNativeChecks
             Set(run, "_currentRooms", new List<AbstractRoom>());
             run.CurrentMapPoint!.PointType = MapPointType.Unknown;
 
-            EventModel chosen = run.Act.PullNextEvent(run);
+            var preferredProp = T("NativeQuestionNodeEvents").GetProperty("PoolPreferredEventIdForTests", Methods)!;
+            object? prevPreferred = preferredProp.GetValue(null);
+            preferredProp.SetValue(null, ModelDb.GetId<RouteTurnQuestion>());
+            EventModel chosen;
+            try { chosen = run.Act.PullNextEvent(run); }
+            finally { preferredProp.SetValue(null, prevPreferred); }
             Check(chosen.GetType() == T("RouteTurnQuestion"),
                 $"{item.Node}: the entry's question must open as RouteTurnQuestion, got {chosen.GetType().Name}.");
             Check(run.VisitedEventIds.Contains(chosen.Id),

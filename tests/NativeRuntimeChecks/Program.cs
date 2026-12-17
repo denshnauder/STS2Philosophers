@@ -93,6 +93,18 @@ if (args.Contains("--zeno-civic-only"))
     await ZenoCivicSealUpgradeNativeChecks.Run();
     return;
 }
+if (args.Contains("--enc205-only"))
+{
+    await UnifiedQuestionPoolNativeChecks.Run();
+    return;
+}
+await UnifiedQuestionPoolNativeChecks.Run();
+var poolSelectorProp = typeof(STS2Philosophers.PlatoCivicSeal).Assembly
+    .GetType("STS2Philosophers.NativeQuestionNodeEvents")!
+    .GetProperty("PoolIndexSelectorForTests", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)!;
+poolSelectorProp.SetValue(null, (Func<int, int>)(total => total - 1));
+try
+{
 if (!args.Contains("--convention-only")) await DescartesThinkingLensRuntimeChecks.Run();
 await RousseauUncarvedStoneRuntimeChecks.Run();
 await DemocritusArrangementRuntimeChecks.Run();
@@ -127,3 +139,8 @@ await EasternQuestionEntryNativeChecks.Run();
 await StoicQuestionEntryNativeChecks.Run();
 await LegacyStoicQuestionExitNativeChecks.Run();
 await EventGoldCostRecoveryNativeChecks.Run();
+}
+finally
+{
+    poolSelectorProp.SetValue(null, null);
+}
