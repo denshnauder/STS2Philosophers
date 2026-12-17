@@ -274,12 +274,20 @@ public sealed class PlatoCivicSeal : WesternPracticeRelic
         _platoCallbacks ??= new(ReferenceEqualityComparer.Instance);
         if (!_platoCallbacks.Add(play)) return;
         _platoTurn ??= new();
-        bool pairReady = _platoTurn.Observe(combat.TurnNumber, play.Card, out _);
+        bool pairReady = _platoTurn.Observe(combat.TurnNumber, play.Card, out string returnCardId);
         InvokeDisplayAmountChanged();
         if (!pairReady) return;
         // Return only the exact originally played CardModel instance if it is still in
-        // the discard pile; never fall back to a same-name substitute after a reload.
+        // the discard pile; after a mid-turn payload restore, match strictly by its
+        // per-instance key so a same-name copy can never be returned as a substitute.
         CardModel? target = _platoTurn.FirstCard;
+        if (target is null && _platoTurn.FirstCardInstanceKey.Length > 0)
+        {
+            string expectedKey = _platoTurn.FirstCardInstanceKey;
+            target = combat.DiscardPile.Cards.FirstOrDefault(card =>
+                card.Id.ToString() == returnCardId
+                && string.Equals(PlatoCivicSealTurnState.GetInstanceKey(card), expectedKey, StringComparison.Ordinal));
+        }
         if (target?.Pile?.Type != PileType.Discard) return;
         await CardPileCmd.Add(target, PileType.Hand, CardPilePosition.Bottom, this);
         _platoTurn.MarkReturned(target);

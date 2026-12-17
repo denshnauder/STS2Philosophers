@@ -394,6 +394,29 @@ internal static class PlatoCivicSealNativeChecks
             "A first card that left the discard pile for Exhaust must not be returned.");
     }
 
+    private static async Task MidTurnReloadBeforePairStillReturnsExactCard()
+    {
+        var fixture = await Setup();
+        var seal = (PlatoCivicSeal)fixture.Relic;
+        CardModel firstAttack = Add(fixture, attack: true);
+        CardModel otherAttack = Add(fixture, attack: true);
+        CardModel skill = Add(fixture, attack: false);
+        fixture.PlayerState.Hand.RemoveInternal(otherAttack, silent: true);
+        fixture.PlayerState.DiscardPile.AddInternal(otherAttack, silent: true);
+        await Play(fixture, firstAttack);
+        MoveToDiscard(fixture, firstAttack);
+        string midTurnPayload = seal.PlatoCivicTurnPayload;
+        Check(midTurnPayload.Length > 0, "Recording the first Attack must produce a saved turn payload.");
+        typeof(PlatoCivicSeal).GetProperty(nameof(PlatoCivicSeal.PlatoCivicTurnPayload))!
+            .SetValue(seal, midTurnPayload);
+        await Play(fixture, skill);
+        Check(InHand(fixture, firstAttack) && !InHand(fixture, otherAttack),
+            "Reloading the payload before pairing must still return the exact original Attack and not the same-name copy.");
+        Check(seal.TryModifyEnergyCostInCombat(firstAttack, 2m, out decimal discounted) && discounted == 1m
+              && !seal.TryModifyEnergyCostInCombat(otherAttack, 2m, out _),
+            "Only the exact returned Attack must cost 1 less this turn after a pre-pair reload.");
+    }
+
     private static async Task NoSameNameSubstituteAfterReload()
     {
         var fixture = await Setup();
@@ -484,6 +507,8 @@ internal static class PlatoCivicSealNativeChecks
         string payload = seal.PlatoCivicTurnPayload;
         Check(payload.Length > 0, "A resolved pair must leave a saved turn payload.");
         typeof(PlatoCivicSeal).GetProperty(nameof(PlatoCivicSeal.PlatoCivicTurnPayload))!.SetValue(seal, payload);
+        Check(seal.TryModifyEnergyCostInCombat(attack, 2m, out decimal restoredCost) && restoredCost == 1m,
+            "Restoring the post-return payload must preserve the 1-cost reduction for the exact returned card this turn.");
         int handCount = fixture.PlayerState.Hand.Cards.Count;
         await fixture.Relic.AfterCardPlayed(new ThrowingPlayerChoiceContext(),
             new CardPlay { Player = fixture.Player, Card = skill, IsAutoPlay = false,
@@ -521,6 +546,7 @@ internal static class PlatoCivicSealNativeChecks
             await Scenario("one type and new turn", OneTypeAndNewTurn);
             await Scenario("automatic play ignored", AutoPlayIgnored);
             await Scenario("exhausted first card", ExhaustedFirstCard);
+            await Scenario("mid-turn reload before pair returns exact card", MidTurnReloadBeforePairStillReturnsExactCard);
             await Scenario("no same-name substitute after reload", NoSameNameSubstituteAfterReload);
             await Scenario("exchange variant both orders and turn reset", ExchangeVariantBothOrdersAndTurnReset);
             await Scenario("save round trip no duplicate", SaveRoundTripNoDuplicate);
