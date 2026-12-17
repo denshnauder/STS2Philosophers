@@ -169,5 +169,31 @@ internal static class MontesquieuBalanceChecks
             true, false, false, false, false, true, RouteAct: 1, IsEarlyQuestion: true, HasDivisionSeal: false);
         Check(!MontesquieuBalanceTriggerPolicy.ShouldInsert(wrongSealContext),
             "Montesquieu must not trigger without the Division variant of Civic Seal.");
+
+        // ENC-217: Declining Montesquieu -> Act 2 Aristotle civic inquiry -> declining Aristotle -> Act 3 Kant
+        WesternJourneyState arisJourney = graph.Start(MontesquieuBalanceState.SourceNodeId);
+        arisJourney.RouteId = "CHECKS_AND_JUSTICE";
+        arisJourney.RouteRules = true;
+        arisJourney.LastFixedAct = 2;
+        arisJourney.DeclinedFixedActs.Add(2);
+        var arisDecline = AristotleCivicInquiryState.Create("ARISTOTLE_CIVIC_INQUIRY:CHECKS:1");
+        Check(AristotleCivicInquiryFlow.TryPrepare(arisDecline, AristotleCivicInquiryAction.DeclineInvitation)
+              && AristotleCivicInquiryFlow.TryCommitPending(arisDecline, arisJourney, graph)
+              && AristotleCivicInquiryFlow.TryPrepare(arisDecline, AristotleCivicInquiryAction.Leave)
+              && AristotleCivicInquiryFlow.TryCommitPending(arisDecline, arisJourney, graph)
+              && arisDecline.Closed
+              && arisJourney.CurrentNodeId == AristotleCivicInquiryState.RequiredNodeId,
+            "Declining Aristotle after declining Montesquieu must keep Plato node and close Aristotle cleanly.");
+        var kantReturn = KantUniversalizationState.CreateAt("KANT_UNIVERSALIZATION:CHECKS:3", 3, "WESTERN_EDGE_115");
+        kantReturn.RoutePlaced = true;
+        kantReturn.RouteSourceNodeId = AristotleCivicInquiryState.RequiredNodeId;
+        Check(KantUniversalizationFlow.IsRouteConsistent(kantReturn, arisJourney)
+              && KantUniversalizationFlow.TryPrepare(kantReturn, KantUniversalizationAction.StateMaxim)
+              && KantUniversalizationFlow.TryCommitPending(kantReturn, arisJourney, graph)
+              && KantUniversalizationFlow.TryPrepare(kantReturn, KantUniversalizationAction.UniversalRule)
+              && KantUniversalizationFlow.TryCommitPending(kantReturn, arisJourney, graph)
+              && arisJourney.CurrentNodeId == KantUniversalizationState.AdoptedNodeId
+              && arisJourney.CompletedEdgeIds.Contains("WESTERN_EDGE_115"),
+            "After declining Montesquieu and Aristotle, Act 3 Kant must accept the retained Division seal path.");
     }
 }

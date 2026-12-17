@@ -37,6 +37,34 @@ internal static class KantUniversalizationPatch
         // The handover only places the room when it fills the slot this boundary
         // is opening; an earlier or later act's edge is just visible, not this
         // room's.
+        // Checks and Justice (分职) return-to-Kant branch:
+        // If the player declined Montesquieu (Act 1 or Act 2), then declined/left Aristotle
+        // civic inquiry in Act 2 while retaining the Division Civic Seal, Act 3 fixed hands
+        // back to Kant without altering any other Kant entry.
+        bool returnToKantAfterAristotleDecline = FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && journey is { RouteRules: true, RouteId: "CHECKS_AND_JUSTICE", CurrentNodeId: AristotleCivicInquiryState.RequiredNodeId }
+            && shared.MontesquieuBalance is { Closed: true, FixedDeclined: true } declinedMontesquieu
+            && declinedMontesquieu.IsUsable()
+            && !declinedMontesquieu.EdgeCommitted
+            && shared.AristotleCivicInquiry is { Closed: true } declinedAristotle
+            && declinedAristotle.IsUsable()
+            && !declinedAristotle.ConfirmedActions.Contains(AristotleCivicInquiryAction.AdoptInquiry)
+            && run.Players[0].GetRelicById(ModelDb.GetId<PlatoCivicSeal>()) is PlatoCivicSeal divisionSeal
+            && divisionSeal.ResolveVariant() == PlatoCivicSealVariant.Division;
+        if (returnToKantAfterAristotleDecline)
+        {
+            var returnCandidate = saved ?? KantUniversalizationState.CreateAt(
+                $"KANT_UNIVERSALIZATION:{run.Rng.Seed}:3", 3, "WESTERN_EDGE_115");
+            returnCandidate.RoutePlaced = true;
+            if (returnCandidate.RouteSourceNodeId.Length == 0)
+                returnCandidate.RouteSourceNodeId = AristotleCivicInquiryState.RequiredNodeId;
+            if (journey is null || !KantUniversalizationFlow.IsRouteConsistent(returnCandidate, journey)) return null;
+            shared.KantUniversalization = returnCandidate;
+            Log.Info("[STS2Philosophers] Presenting Kant's universalization after declining Montesquieu and Aristotle.");
+            return canonical;
+        }
+
         WesternGraphEdge? handover = journey is null ? null : graph.GetEligibleEdges(journey, "Fixed")
             .FirstOrDefault(edge => edge.ToNodeId == KantUniversalizationState.AdoptedNodeId
                 && edge.Act is 2 or 3 && edge.Act == journey.LastFixedAct);

@@ -18,14 +18,21 @@ internal static class AristotleCivicInquiryPatch
         WesternJourneyState? journey = philosophy.WesternJourney;
         AristotleCivicInquiry? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
-        // No route of the route table meets Aristotle at the second act, so this
-        // room is content from before the route rules. A run started under them
-        // must not open it: it would displace the figure the route names. Older
-        // saves keep it exactly as it was.
-        if (journey is { RouteRules: true }) return null;
+        // Under RouteRules, Aristotle civic inquiry is ONLY unlocked on the Checks and Justice
+        // (分职) line after the player explicitly declined Montesquieu (Act 1 or Act 2) while
+        // still holding the Division variant of PlatoCivicSeal. Legacy saves keep prior behavior.
+        bool declinedMontesquieuOnChecks = journey is { RouteRules: true, RouteId: "CHECKS_AND_JUSTICE" }
+            && philosophy.MontesquieuBalance is { Closed: true, FixedDeclined: true } montesquieu
+            && montesquieu.IsUsable()
+            && !montesquieu.EdgeCommitted;
+        if (journey is { RouteRules: true } && !declinedMontesquieuOnChecks) return null;
         AristotleCivicInquiryState? saved = philosophy.AristotleCivicInquiry;
         ActBehaviorState? behavior = philosophy.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         var player = run.Players.Count == 1 ? run.Players[0] : null;
+        bool hasRequiredSeal = declinedMontesquieuOnChecks
+            ? player?.GetRelicById(ModelDb.GetId<PlatoCivicSeal>()) is PlatoCivicSeal divisionSeal
+                && divisionSeal.ResolveVariant() == PlatoCivicSealVariant.Division
+            : player?.GetRelicById(ModelDb.GetId<PlatoCivicSeal>()) is not null;
         AristotleCivicInquiryTriggerContext context = new(
             manager.IsInProgress,
             NativeQuestionNodeEvents.IsEntry(run),
@@ -34,7 +41,7 @@ internal static class AristotleCivicInquiryPatch
             NativeQuestionNodeEvents.CombatCount(behavior),
             journey?.CurrentNodeId,
             journey?.LastFixedAct ?? 0,
-            player?.GetRelicById(ModelDb.GetId<PlatoCivicSeal>()) is not null,
+            hasRequiredSeal,
             saved is not null,
             saved?.IsUsable() == true,
             saved?.Closed == true,

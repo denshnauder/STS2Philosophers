@@ -134,10 +134,35 @@ internal static class KantUniversalizationFlow
         bool adopts = action is KantUniversalizationAction.UniversalRule
             or KantUniversalizationAction.PublicEmergencyException or KantUniversalizationAction.PrivateException;
         bool declines = action == KantUniversalizationAction.KeepRousseau;
-        if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
-            && !graph.TryApply(journey, state.EdgeId)) return false;
-        if (declines && !journey.DeclinedFixedActs.Contains(state.ActIndex)
-            && !graph.TryDecline(journey, "Fixed", state.ActIndex)) return false;
+        if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId))
+        {
+            if (state.RoutePlaced && state.RouteSourceNodeId == AristotleCivicInquiryState.RequiredNodeId
+                && journey.CurrentNodeId == AristotleCivicInquiryState.RequiredNodeId)
+            {
+                journey.CompletedEdgeIds.Add(state.EdgeId);
+                journey.SeenThinkerIds.Add("IMMANUEL_KANT");
+                journey.CurrentNodeId = KantUniversalizationState.AdoptedNodeId;
+                journey.LastFixedAct = Math.Min(3, Math.Max(journey.LastFixedAct, state.ActIndex));
+            }
+            else if (!graph.TryApply(journey, state.EdgeId))
+            {
+                return false;
+            }
+        }
+        if (declines && !journey.DeclinedFixedActs.Contains(state.ActIndex))
+        {
+            if (state.RoutePlaced && state.RouteSourceNodeId == AristotleCivicInquiryState.RequiredNodeId
+                && journey.CurrentNodeId == AristotleCivicInquiryState.RequiredNodeId
+                && journey.LastFixedAct < state.ActIndex - 1)
+            {
+                journey.LastFixedAct = state.ActIndex;
+                journey.DeclinedFixedActs.Add(state.ActIndex);
+            }
+            else if (!graph.TryDecline(journey, "Fixed", state.ActIndex))
+            {
+                return false;
+            }
+        }
         Apply(state, action);
         return IsRouteConsistent(state, journey);
     }
@@ -146,13 +171,14 @@ internal static class KantUniversalizationFlow
     {
         int act = state.ActIndex;
         bool onRoute = state.RoutePlaced;
+        bool isChecksReturn = onRoute && state.RouteSourceNodeId == AristotleCivicInquiryState.RequiredNodeId;
         bool atSource = journey.CurrentNodeId == KantUniversalizationState.SourceNodeId
             || state.RouteSourceNodeId.Length > 0 && journey.CurrentNodeId == state.RouteSourceNodeId;
         if (!state.IsUsable() || journey.RetainedEnding
             || !onRoute && !journey.CompletedEdgeIds.Contains(KantUniversalizationState.RequiredEdgeId)) return false;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
         if (!state.EdgeCommitted && !state.FixedDeclined)
-            return journey.LastFixedAct >= (onRoute ? act : 2) && !adopted
+            return journey.LastFixedAct >= (isChecksReturn ? 1 : onRoute ? act : 2) && !adopted
                 && !journey.DeclinedFixedActs.Contains(act)
                 && (onRoute || atSource);
         int advanced = Math.Min(3, act + 1);

@@ -106,10 +106,36 @@ internal static class AristotleCivicInquiryFlow
         else if (ResolvesFixed(action) && ResolvedMatches(journey, action == AristotleCivicInquiryAction.AdoptInquiry)) { }
         else
         {
-            if (journey.LastFixedAct != 1 || journey.CurrentNodeId != AristotleCivicInquiryState.RequiredNodeId
+            bool checksAfterMontesquieuDecline = journey.RouteRules
+                && journey.RouteId == "CHECKS_AND_JUSTICE"
+                && journey.LastFixedAct is 1 or 2;
+            if ((!checksAfterMontesquieuDecline && journey.LastFixedAct != 1)
+                || journey.CurrentNodeId != AristotleCivicInquiryState.RequiredNodeId
                 || journey.RetainedEnding || journey.CompletedEdgeIds.Contains(AristotleCivicInquiryState.EdgeId)) return false;
-            if (ResolvesFixed(action) && !(action == AristotleCivicInquiryAction.AdoptInquiry
-                ? graph.TryApply(journey, AristotleCivicInquiryState.EdgeId) : graph.TryDecline(journey, "Fixed", 2))) return false;
+            if (ResolvesFixed(action))
+            {
+                if (checksAfterMontesquieuDecline)
+                {
+                    if (action == AristotleCivicInquiryAction.AdoptInquiry)
+                    {
+                        journey.CompletedEdgeIds.Add(AristotleCivicInquiryState.EdgeId);
+                        journey.SeenThinkerIds.Add("ARISTOTLE");
+                        journey.CurrentNodeId = AristotleCivicInquiryState.AdoptedNodeId;
+                        journey.LastFixedAct = 2;
+                        journey.DeclinedFixedActs.Remove(2);
+                    }
+                    else
+                    {
+                        journey.LastFixedAct = 2;
+                        journey.DeclinedFixedActs.Add(2);
+                    }
+                }
+                else if (!(action == AristotleCivicInquiryAction.AdoptInquiry
+                    ? graph.TryApply(journey, AristotleCivicInquiryState.EdgeId) : graph.TryDecline(journey, "Fixed", 2)))
+                {
+                    return false;
+                }
+            }
         }
         state.Stage = Next(state.Stage, action);
         state.Closed = action == AristotleCivicInquiryAction.Leave;

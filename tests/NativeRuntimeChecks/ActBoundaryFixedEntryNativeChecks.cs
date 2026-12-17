@@ -39,8 +39,9 @@ internal static class ActBoundaryFixedEntryNativeChecks
         CheckBoundary(typeof(SocratesBalanceWeight), "PLATO__VIRTUE_AND_HAPPINESS__CORE", [typeof(EpicurusSharedMargin)], doctrine: false, position: 3, actIndex: 2, required: ["WESTERN_EDGE_009"]);
         CheckBoundary(typeof(SocratesBalanceWeight), "PLATO__VIRTUE_AND_HAPPINESS__CORE", [typeof(EpicurusSharedMargin)], doctrine: false, position: 2, actIndex: 2, required: ["WESTERN_EDGE_009"]);
         ModelDb.Inject(typeof(MontesquieuBalance));
-        CheckBoundary(typeof(SocratesBalanceWeight), "PLATO__FREEDOM_AND_INSTITUTIONS__CORE",
+        CheckBoundary(typeof(PlatoCivicSeal), "PLATO__FREEDOM_AND_INSTITUTIONS__CORE",
             [typeof(MontesquieuBalance)], doctrine: false, position: 2, route: "CHECKS_AND_JUSTICE", checkRoom: true);
+        CheckMontesquieuDeclineAristotleKant();
         ModelDb.Inject(typeof(SmithSympathy));
         CheckBoundary(typeof(SocratesBalanceWeight), "PLATO__FREEDOM_AND_INSTITUTIONS__CORE",
             [typeof(SmithSympathy)], doctrine: false, position: 2, route: "SYMPATHY_AND_PUBLIC_ACTION", checkRoom: true);
@@ -1219,6 +1220,122 @@ internal static class ActBoundaryFixedEntryNativeChecks
         Check(reopened is null,
             "A closed Rawls record must not reopen on a second arrival; got "
             + (reopened is EventModel model ? model.GetType().Name : "none") + ".");
+    }
+
+    private static void CheckMontesquieuDeclineAristotleKant()
+    {
+        ModelDb.Inject(typeof(AristotleCivicInquiry));
+        ModelDb.Inject(typeof(KantUniversalization));
+        ModelDb.Inject(typeof(MontesquieuBalance));
+        object graph = Call("WesternRouteGraph", "LoadEmbedded")!;
+
+        RunState BuildRun(string routeId, int actIndex, bool declinedMontesquieu, int declinedAct, out object shared, out object journey)
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(PlatoCivicSeal), actIndex])!;
+            var run = (RunState)tuple[1]!;
+            // Real unknown node entry (CurrentRoomCount == 0, CurrentMapPoint is Unknown)
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            Set(run, "_currentActIndex", actIndex);
+            var history = new List<List<MapPointHistoryEntry>>();
+            for (int a = 0; a <= actIndex; a++)
+            {
+                var pts = new List<MapPointHistoryEntry>
+                {
+                    new() { MapPointType = MapPointType.Monster, Rooms = [new() { RoomType = RoomType.Monster }] },
+                };
+                if (a == actIndex)
+                    pts.Add(new() { MapPointType = MapPointType.Unknown, Rooms = [new() { RoomType = RoomType.Event }] });
+                history.Add(pts);
+            }
+            Set(run, "_mapPointHistory", history);
+            object?[] query = [run, null];
+            Call("PhilosophyRunStateService", "TryGet", query);
+            shared = query[1]!;
+            var behaviors = (System.Collections.IDictionary)Get(shared, "ActBehaviorStates")!;
+            object behavior = Activator.CreateInstance(T("ActBehaviorState"))!;
+            Put(behavior, "ActIndex", actIndex);
+            Put(behavior, "CompletedCombatCount", 1);
+            behaviors[actIndex] = behavior;
+            journey = graph.GetType().GetMethod("Start", Methods)!.Invoke(graph, ["PLATO__FREEDOM_AND_INSTITUTIONS__CORE"])!;
+            Put(journey, "RouteId", routeId);
+            Put(journey, "RouteRules", true);
+            Put(journey, "LastFixedAct", declinedAct);
+            if (declinedMontesquieu)
+            {
+                object mState = declinedAct == 1
+                    ? Call("MontesquieuBalanceState", "CreateActOneQuestion", "MONTESQUIEU_BALANCE:NATIVE:DECLINE1")!
+                    : Call("MontesquieuBalanceState", "CreateAt", "MONTESQUIEU_BALANCE:NATIVE:DECLINE2", 2, "WESTERN_EDGE_114")!;
+                object declineAction = Enum.Parse(T("MontesquieuBalanceAction"), "PreservePrivilege");
+                object leaveAction = Enum.Parse(T("MontesquieuBalanceAction"), "Leave");
+                object g = Call("WesternRouteGraph", "LoadEmbedded")!;
+                Check((bool)Call("MontesquieuBalanceFlow", "TryPrepare", mState, declineAction)!
+                    && (bool)Call("MontesquieuBalanceFlow", "TryCommitPending", mState, journey, g)!
+                    && (bool)Call("MontesquieuBalanceFlow", "TryPrepare", mState, leaveAction)!
+                    && (bool)Call("MontesquieuBalanceFlow", "TryCommitPending", mState, journey, g)!,
+                    "Montesquieu decline setup must commit cleanly for act " + declinedAct + ".");
+                Put(shared, "MontesquieuBalance", mState);
+            }
+            Put(shared, "WesternJourney", journey);
+            return run;
+        }
+
+        // 0. Counterexample: wrong relic (SocratesBalanceWeight) must NOT open MontesquieuBalance at Act 2 fixed boundary.
+        {
+            var wrongTuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(SocratesBalanceWeight), 1])!;
+            var wrongRun = (RunState)wrongTuple[1]!;
+            Set(wrongRun, "_currentActIndex", 1);
+            Set(wrongRun, "_currentRooms", new List<AbstractRoom>());
+            object?[] wrongQuery = [wrongRun, null];
+            Call("PhilosophyRunStateService", "TryGet", wrongQuery);
+            object wrongJourney = graph.GetType().GetMethod("Start", Methods)!.Invoke(graph, ["PLATO__FREEDOM_AND_INSTITUTIONS__CORE"])!;
+            Put(wrongJourney, "RouteId", "CHECKS_AND_JUSTICE");
+            Put(wrongJourney, "RouteRules", true);
+            Put(wrongJourney, "LastFixedAct", 2);
+            Put(wrongQuery[1]!, "WesternJourney", wrongJourney);
+            object?[] wrongPrepare = [wrongRun, null];
+            bool opened = (bool)Call("ActFixedEntryHost", "TryPrepare", wrongPrepare)!;
+            Check(!opened || wrongPrepare[1] is not EventRoom { CanonicalEvent: MontesquieuBalance },
+                "Wrong relic (SocratesBalanceWeight) must NOT open MontesquieuBalance at Act 2 fixed boundary.");
+        }
+
+        // 1. Without declining Montesquieu, AristotleCivicInquiry must stay blocked on CHECKS_AND_JUSTICE.
+        RunState unDeclined = BuildRun("CHECKS_AND_JUSTICE", 1, false, 1, out _, out _);
+        Check(Call("AristotleCivicInquiryPatch", "TrySelectNative", unDeclined) is null,
+            "AristotleCivicInquiry must remain blocked on CHECKS_AND_JUSTICE when Montesquieu was not declined.");
+
+        // 2. On another route (SYMPATHY_AND_PUBLIC_ACTION), AristotleCivicInquiry must stay blocked.
+        RunState otherRoute = BuildRun("SYMPATHY_AND_PUBLIC_ACTION", 1, false, 1, out _, out _);
+        Check(Call("AristotleCivicInquiryPatch", "TrySelectNative", otherRoute) is null,
+            "AristotleCivicInquiry must remain blocked on other routes.");
+
+        // 3. After declining Montesquieu in Act 1 OR Act 2, AristotleCivicInquiry unlocks in Act 2,
+        // and declining Aristotle hands Act 3 fixed boundary back to KantUniversalization.
+        foreach (int declinedAct in new[] { 1, 2 })
+        {
+            RunState run = BuildRun("CHECKS_AND_JUSTICE", 1, true, declinedAct, out object shared, out object journey);
+            object? selected = Call("AristotleCivicInquiryPatch", "TrySelectNative", run);
+            Check(selected is AristotleCivicInquiry,
+                "After declining Montesquieu in act " + declinedAct + ", AristotleCivicInquiry must unlock in act 2.");
+            object aris = Get(shared, "AristotleCivicInquiry");
+            object arisDecline = Enum.Parse(T("AristotleCivicInquiryAction"), "DeclineInvitation");
+            object arisLeave = Enum.Parse(T("AristotleCivicInquiryAction"), "Leave");
+            Check((bool)Call("AristotleCivicInquiryFlow", "TryPrepare", aris, arisDecline)!
+                && (bool)Call("AristotleCivicInquiryFlow", "TryCommitPending", aris, journey, graph)!
+                && (bool)Call("AristotleCivicInquiryFlow", "TryPrepare", aris, arisLeave)!
+                && (bool)Call("AristotleCivicInquiryFlow", "TryCommitPending", aris, journey, graph)!,
+                "Declining Aristotle after Montesquieu decline (act " + declinedAct + ") must commit cleanly.");
+
+            // Act 3 fixed boundary hands back to KantUniversalization with Division seal retained.
+            Set(run, "_currentActIndex", 2);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepare = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepare)!
+                && prepare[1] is EventRoom { CanonicalEvent: KantUniversalization },
+                "After declining Montesquieu (act " + declinedAct + ") and Aristotle, Act 3 fixed boundary must open KantUniversalization, got "
+                + (prepare[1] is EventRoom er ? er.CanonicalEvent.GetType().Name : "none") + ".");
+        }
     }
 
     private static void CheckEarlyKierkegaardScene()
