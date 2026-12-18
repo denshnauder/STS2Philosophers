@@ -49,8 +49,9 @@ internal static class AristotleCivicInquiryPatch
             journey?.CompletedEdgeIds.Contains(AugustinePromiseState.RequiredEdgeId) == true);
         if (!AristotleCivicInquiryTriggerPolicy.ShouldInsert(context)) return null;
 
-        var candidate = saved ?? AristotleCivicInquiryState.Create(
-            $"ARISTOTLE_CIVIC_INQUIRY:{run.Rng.Seed}:2");
+        var candidate = saved ?? (declinedMontesquieuOnChecks
+            ? AristotleCivicInquiryState.CreateRedesigned($"ARISTOTLE_CIVIC_INQUIRY:{run.Rng.Seed}:2")
+            : AristotleCivicInquiryState.Create($"ARISTOTLE_CIVIC_INQUIRY:{run.Rng.Seed}:2"));
         if (journey is null || !candidate.IsUsable()) return null;
         philosophy.AristotleCivicInquiry = candidate;
 

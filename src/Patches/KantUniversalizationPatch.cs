@@ -47,7 +47,7 @@ internal static class KantUniversalizationPatch
             && shared.MontesquieuBalance is { Closed: true, FixedDeclined: true } declinedMontesquieu
             && declinedMontesquieu.IsUsable()
             && !declinedMontesquieu.EdgeCommitted
-            && shared.AristotleCivicInquiry is { Closed: true } declinedAristotle
+            && shared.AristotleCivicInquiry is { Closed: true, IsRedesigned: false } declinedAristotle
             && declinedAristotle.IsUsable()
             && !declinedAristotle.ConfirmedActions.Contains(AristotleCivicInquiryAction.AdoptInquiry)
             && run.Players[0].GetRelicById(ModelDb.GetId<PlatoCivicSeal>()) is PlatoCivicSeal divisionSeal

@@ -92,7 +92,8 @@ internal static class AristotleCivicInquiryChecks
         foreach (var language in new[] { "zhs", "eng" })
         {
             using var text = JsonDocument.Parse(File.ReadAllText($"content/STS2Philosophers/localization/{language}/events.json"));
-            foreach (var stage in Enum.GetValues<AristotleCivicInquiryStage>())
+            foreach (var stage in Enum.GetValues<AristotleCivicInquiryStage>()
+                .Where(s => s <= AristotleCivicInquiryStage.ResultDeclined))
             {
                 var page = $"ARISTOTLE_CIVIC_INQUIRY.pages.{AristotleCivicInquiryFlow.StageKey(stage)}";
                 Check(text.RootElement.TryGetProperty(page + ".description", out _), "Every consequence is shown bilingually.");
@@ -100,7 +101,49 @@ internal static class AristotleCivicInquiryChecks
                 foreach (var suffix in new[] { "title", "description" })
                     Check(text.RootElement.TryGetProperty($"{page}.options.{AristotleCivicInquiryFlow.ActionKey(action)}.{suffix}", out _), "Every legal response has text.");
             }
+            foreach (var key in new[]
+            {
+                "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_A.description",
+                "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_A.options.OPEN_SOLE_SEAL.title",
+                "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_A.options.OPEN_ROTATION.title",
+                "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_A.options.KEEP_ORIGINAL_LEDGER.title",
+                "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_B.description",
+                "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_B.options.CONFIRM_SOLE_SEAL.title",
+                "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_B.options.CONFIRM_SOLE_SEAL.description",
+                "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_C.description",
+                "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_C.options.CONFIRM_ROTATION.title",
+                "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_C.options.CONFIRM_ROTATION.description",
+                "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_D.description",
+                "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_D.options.FAREWELL_ARISTOTLE.title",
+            })
+                Check(text.RootElement.TryGetProperty(key, out _), $"Missing {language} {key}.");
         }
-        Console.WriteLine("Aristotle civic inquiry checks passed: 12 complete paths, real concessions, explicit fixed adoption/decline, both save boundaries and entry guards.");
+        // ENC-221 redesigned A/B/C/D flow checks
+        foreach (var branch in new[]
+        {
+            (First: AristotleCivicInquiryAction.OpenSoleSeal, Second: AristotleCivicInquiryAction.ConfirmSoleSeal, Sole: true, Rot: false, Adopt: true),
+            (First: AristotleCivicInquiryAction.OpenRotation, Second: AristotleCivicInquiryAction.ConfirmRotation, Sole: false, Rot: true, Adopt: true),
+            (First: AristotleCivicInquiryAction.KeepOriginalLedger, Second: AristotleCivicInquiryAction.FarewellAristotle, Sole: false, Rot: false, Adopt: false),
+        })
+        {
+            var rj = graph.Start(AristotleCivicInquiryState.RequiredNodeId);
+            rj.RouteId = "CHECKS_AND_JUSTICE";
+            rj.RouteRules = true;
+            rj.LastFixedAct = 2;
+            rj.DeclinedFixedActs.Add(2);
+            var rs = AristotleCivicInquiryState.CreateRedesigned($"ARISTOTLE_REDESIGN:{branch.First}");
+            Check(rs.IsRedesigned && rs.IsUsable()
+                && AristotleCivicInquiryFlow.TryPrepare(rs, branch.First)
+                && AristotleCivicInquiryFlow.TryCommitPending(rs, rj, graph)
+                && !rs.Closed
+                && AristotleCivicInquiryFlow.TryPrepare(rs, branch.Second)
+                && AristotleCivicInquiryFlow.TryCommitPending(rs, rj, graph)
+                && rs.Closed
+                && rs.GrantsSoleSealLedger == branch.Sole
+                && rs.GrantsRotationLedger == branch.Rot
+                && rj.CompletedEdgeIds.Contains(AristotleCivicInquiryState.EdgeId) == branch.Adopt,
+                $"Redesigned Aristotle {branch.Second} must commit cleanly.");
+        }
+        Console.WriteLine("Aristotle civic inquiry checks passed: 12 complete paths, ENC-221 redesigned A/B/C/D flow, real concessions, explicit fixed adoption/decline, both save boundaries and entry guards.");
     }
 }

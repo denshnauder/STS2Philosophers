@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace STS2Philosophers;
 
 internal enum AristotleCivicInquiryStage
@@ -5,41 +7,74 @@ internal enum AristotleCivicInquiryStage
     Invitation, Arrangement, CentralChallenge, RotationChallenge,
     SharedDecision, KeptControl, ExtendedTurn, KeptRoll,
     ResultAdopted, ResultKept, ResultStopped, ResultDeclined,
+    SoleSealBranch, RotationBranch, OriginalLedger,
 }
 
 internal enum AristotleCivicInquiryAction
 {
     None, AcceptInvitation, DeclineInvitation, Centralize, Rotate,
     ShareDecision, KeepControl, GiveTurn, KeepRoll, AdoptInquiry, KeepPlato, StopInquiry, Leave,
+    OpenSoleSeal, OpenRotation, KeepOriginalLedger,
+    ConfirmSoleSeal, ConfirmRotation, FarewellAristotle,
 }
 
 internal sealed class AristotleCivicInquiryState
 {
+    public const int LegacyVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string RequiredNodeId = "PLATO__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string AdoptedNodeId = "ARISTOTLE__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string EdgeId = "WESTERN_EDGE_016";
-    public int Version { get; set; } = 1;
+    public int Version { get; set; } = LegacyVersion;
     public string InstanceId { get; set; } = string.Empty;
     public AristotleCivicInquiryStage Stage { get; set; }
     public AristotleCivicInquiryAction PendingAction { get; set; }
     public List<AristotleCivicInquiryAction> ConfirmedActions { get; set; } = [];
     public bool Closed { get; set; }
+    [JsonIgnore] public bool IsRedesigned => Version == RedesignedVersion;
+    [JsonIgnore] public bool GrantsSoleSealLedger => IsRedesigned && Closed && Stage == AristotleCivicInquiryStage.SoleSealBranch;
+    [JsonIgnore] public bool GrantsRotationLedger => IsRedesigned && Closed && Stage == AristotleCivicInquiryStage.RotationBranch;
 
     public static AristotleCivicInquiryState Create(string instanceId) => new() { InstanceId = instanceId };
+    public static AristotleCivicInquiryState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        Stage = AristotleCivicInquiryStage.Invitation,
+    };
     public void NormalizeAfterLoad() { InstanceId ??= string.Empty; ConfirmedActions ??= []; }
     public bool IsUsable()
     {
-        if (Version != 1 || string.IsNullOrWhiteSpace(InstanceId) || ConfirmedActions is null
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ConfirmedActions is null
+                || ConfirmedActions.Count > 2 || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)) return false;
+            var replay = AristotleCivicInquiryStage.Invitation;
+            bool closed = false;
+            foreach (var action in ConfirmedActions)
+            {
+                if (closed || !AristotleCivicInquiryFlow.RedesignedOptions(replay).Contains(action)) return false;
+                closed = action is AristotleCivicInquiryAction.ConfirmSoleSeal
+                    or AristotleCivicInquiryAction.ConfirmRotation
+                    or AristotleCivicInquiryAction.FarewellAristotle;
+                replay = AristotleCivicInquiryFlow.Next(replay, action);
+            }
+            return replay == Stage && closed == Closed
+                && (PendingAction == AristotleCivicInquiryAction.None
+                    || (!Closed && AristotleCivicInquiryFlow.RedesignedOptions(Stage).Contains(PendingAction)));
+        }
+
+        if (Version != LegacyVersion || string.IsNullOrWhiteSpace(InstanceId) || ConfirmedActions is null
             || ConfirmedActions.Count > 6 || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)) return false;
-        var replay = AristotleCivicInquiryStage.Invitation;
-        bool closed = false;
+        var legacyReplay = AristotleCivicInquiryStage.Invitation;
+        bool legacyClosed = false;
         foreach (var action in ConfirmedActions)
         {
-            if (closed || !AristotleCivicInquiryFlow.Options(replay).Contains(action)) return false;
-            closed = action == AristotleCivicInquiryAction.Leave;
-            replay = AristotleCivicInquiryFlow.Next(replay, action);
+            if (legacyClosed || !AristotleCivicInquiryFlow.Options(legacyReplay).Contains(action)) return false;
+            legacyClosed = action == AristotleCivicInquiryAction.Leave;
+            legacyReplay = AristotleCivicInquiryFlow.Next(legacyReplay, action);
         }
-        return replay == Stage && closed == Closed
+        return legacyReplay == Stage && legacyClosed == Closed
             && (PendingAction == AristotleCivicInquiryAction.None
                 || (!Closed && AristotleCivicInquiryFlow.Options(Stage).Contains(PendingAction)));
     }
@@ -47,6 +82,18 @@ internal sealed class AristotleCivicInquiryState
 
 internal static class AristotleCivicInquiryFlow
 {
+    public static IReadOnlyList<AristotleCivicInquiryAction> Options(AristotleCivicInquiryState state) =>
+        state.IsRedesigned ? RedesignedOptions(state.Stage) : Options(state.Stage);
+
+    internal static IReadOnlyList<AristotleCivicInquiryAction> RedesignedOptions(AristotleCivicInquiryStage stage) => stage switch
+    {
+        AristotleCivicInquiryStage.Invitation => [AristotleCivicInquiryAction.OpenSoleSeal,
+            AristotleCivicInquiryAction.OpenRotation, AristotleCivicInquiryAction.KeepOriginalLedger],
+        AristotleCivicInquiryStage.SoleSealBranch => [AristotleCivicInquiryAction.ConfirmSoleSeal],
+        AristotleCivicInquiryStage.RotationBranch => [AristotleCivicInquiryAction.ConfirmRotation],
+        AristotleCivicInquiryStage.OriginalLedger => [AristotleCivicInquiryAction.FarewellAristotle],
+        _ => [],
+    };
     public static IReadOnlyList<AristotleCivicInquiryAction> Options(AristotleCivicInquiryStage stage) => stage switch
     {
         AristotleCivicInquiryStage.Invitation => [AristotleCivicInquiryAction.AcceptInvitation, AristotleCivicInquiryAction.DeclineInvitation],
@@ -73,18 +120,26 @@ internal static class AristotleCivicInquiryFlow
         AristotleCivicInquiryAction.AdoptInquiry => AristotleCivicInquiryStage.ResultAdopted,
         AristotleCivicInquiryAction.KeepPlato => AristotleCivicInquiryStage.ResultKept,
         AristotleCivicInquiryAction.StopInquiry => AristotleCivicInquiryStage.ResultStopped,
+        AristotleCivicInquiryAction.OpenSoleSeal => AristotleCivicInquiryStage.SoleSealBranch,
+        AristotleCivicInquiryAction.OpenRotation => AristotleCivicInquiryStage.RotationBranch,
+        AristotleCivicInquiryAction.KeepOriginalLedger => AristotleCivicInquiryStage.OriginalLedger,
         _ => stage,
     };
     public static bool TryPrepare(AristotleCivicInquiryState state, AristotleCivicInquiryAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != AristotleCivicInquiryAction.None
-            || !Options(state.Stage).Contains(action)) return false;
+            || !Options(state).Contains(action)) return false;
         state.PendingAction = action;
         return true;
     }
     private static bool ResolvesFixed(AristotleCivicInquiryAction action) => action is
         AristotleCivicInquiryAction.AdoptInquiry or AristotleCivicInquiryAction.KeepPlato
-        or AristotleCivicInquiryAction.StopInquiry or AristotleCivicInquiryAction.DeclineInvitation;
+        or AristotleCivicInquiryAction.StopInquiry or AristotleCivicInquiryAction.DeclineInvitation
+        or AristotleCivicInquiryAction.ConfirmSoleSeal or AristotleCivicInquiryAction.ConfirmRotation
+        or AristotleCivicInquiryAction.FarewellAristotle;
+    private static bool IsAdoptAction(AristotleCivicInquiryAction action) => action is
+        AristotleCivicInquiryAction.AdoptInquiry or AristotleCivicInquiryAction.ConfirmSoleSeal
+        or AristotleCivicInquiryAction.ConfirmRotation;
     private static bool ResolvedMatches(WesternJourneyState journey, bool adopted) =>
         journey.LastFixedAct == 2 && (adopted
             ? journey.CurrentNodeId == AristotleCivicInquiryState.AdoptedNodeId
@@ -98,12 +153,12 @@ internal static class AristotleCivicInquiryFlow
         if (!state.IsUsable() || state.Closed || state.PendingAction == AristotleCivicInquiryAction.None) return false;
         var action = state.PendingAction;
         bool wasResolved = state.ConfirmedActions.Any(ResolvesFixed);
-        bool adopted = state.ConfirmedActions.Contains(AristotleCivicInquiryAction.AdoptInquiry);
+        bool adopted = state.ConfirmedActions.Any(IsAdoptAction);
         if (wasResolved)
         {
             if (!ResolvedMatches(journey, adopted)) return false;
         }
-        else if (ResolvesFixed(action) && ResolvedMatches(journey, action == AristotleCivicInquiryAction.AdoptInquiry)) { }
+        else if (ResolvesFixed(action) && ResolvedMatches(journey, IsAdoptAction(action))) { }
         else
         {
             bool checksAfterMontesquieuDecline = journey.RouteRules
@@ -116,7 +171,7 @@ internal static class AristotleCivicInquiryFlow
             {
                 if (checksAfterMontesquieuDecline)
                 {
-                    if (action == AristotleCivicInquiryAction.AdoptInquiry)
+                    if (IsAdoptAction(action))
                     {
                         journey.CompletedEdgeIds.Add(AristotleCivicInquiryState.EdgeId);
                         journey.SeenThinkerIds.Add("ARISTOTLE");
@@ -130,7 +185,7 @@ internal static class AristotleCivicInquiryFlow
                         journey.DeclinedFixedActs.Add(2);
                     }
                 }
-                else if (!(action == AristotleCivicInquiryAction.AdoptInquiry
+                else if (!(IsAdoptAction(action)
                     ? graph.TryApply(journey, AristotleCivicInquiryState.EdgeId) : graph.TryDecline(journey, "Fixed", 2)))
                 {
                     return false;
@@ -138,11 +193,34 @@ internal static class AristotleCivicInquiryFlow
             }
         }
         state.Stage = Next(state.Stage, action);
-        state.Closed = action == AristotleCivicInquiryAction.Leave;
+        state.Closed = action is AristotleCivicInquiryAction.Leave
+            or AristotleCivicInquiryAction.ConfirmSoleSeal
+            or AristotleCivicInquiryAction.ConfirmRotation
+            or AristotleCivicInquiryAction.FarewellAristotle;
         state.ConfirmedActions.Add(action);
         state.PendingAction = AristotleCivicInquiryAction.None;
         return true;
     }
+    public static string StageKey(AristotleCivicInquiryState state) => state.IsRedesigned
+        ? state.Stage switch
+        {
+            AristotleCivicInquiryStage.Invitation => "REDESIGN_A",
+            AristotleCivicInquiryStage.SoleSealBranch => "REDESIGN_B",
+            AristotleCivicInquiryStage.RotationBranch => "REDESIGN_C",
+            AristotleCivicInquiryStage.OriginalLedger => "REDESIGN_D",
+            _ => "REDESIGN_A",
+        }
+        : StageKey(state.Stage);
+    public static string DescriptionKey(AristotleCivicInquiryState state) => state.IsRedesigned
+        ? state.Stage switch
+        {
+            AristotleCivicInquiryStage.Invitation => "REDESIGN_A",
+            AristotleCivicInquiryStage.SoleSealBranch => state.Closed ? "REDESIGN_B_RESULT" : "REDESIGN_B",
+            AristotleCivicInquiryStage.RotationBranch => state.Closed ? "REDESIGN_C_RESULT" : "REDESIGN_C",
+            AristotleCivicInquiryStage.OriginalLedger => state.Closed ? "REDESIGN_D_RESULT" : "REDESIGN_D",
+            _ => "REDESIGN_A",
+        }
+        : StageKey(state.Stage);
     public static string StageKey(AristotleCivicInquiryStage stage) => ToUpperSnake(stage.ToString());
     public static string ActionKey(AristotleCivicInquiryAction action) => ToUpperSnake(action.ToString());
     private static string ToUpperSnake(string value) => string.Concat(value.SelectMany((character, index) =>

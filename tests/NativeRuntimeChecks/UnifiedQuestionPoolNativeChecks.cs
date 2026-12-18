@@ -167,6 +167,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             CheckSeedDeterminismAndNonEventRooms();
             await CheckZenoRedesignedBranchesAndBoltSubKeyAsync();
             await CheckMillRedesignedAndFurnaceOrderStubAsync();
+            await CheckAristotleRedesignedAndRotationLedgerAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -755,6 +756,160 @@ internal static class UnifiedQuestionPoolNativeChecks
             Check(enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.WeakPower>() == 4
                 && combatFixture.PlayerState.Hand.Cards.Count == hand0 + 4,
                 "Enemy damage in same turn after enemy Status trigger must NOT re-trigger MillFurnaceOrderStub.");
+        }
+    }
+
+    private static async Task CheckAristotleRedesignedAndRotationLedgerAsync()
+    {
+        ModelDb.Inject(typeof(AristotleCivicInquiry));
+        ModelDb.Inject(typeof(AristotleRotationLedger));
+        ModelDb.Inject(typeof(HobbesAuthorizedSovereignty));
+        ModelDb.Inject(typeof(AquinasBridgeNotice));
+        object graph = Call("WesternRouteGraph", "LoadEmbedded")!;
+
+        // 1. Aristotle Page B (SoleSeal) -> Act 3 fixed opens HobbesAuthorizedSovereignty;
+        //    Aristotle Page C (Rotation) -> Act 3 fixed opens AquinasBridgeNotice.
+        foreach (bool soleSeal in new[] { true, false })
+        {
+            var (fixture, run, _, _, _) = BuildRun(typeof(PlatoCivicSeal), 1, 2);
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object journey = Get(shared, "WesternJourney");
+            Put(journey, "LastFixedAct", 2);
+            var behaviors = (System.Collections.IDictionary)Get(shared, "ActBehaviorStates")!;
+            object beh1 = Activator.CreateInstance(T("ActBehaviorState"))!;
+            Put(beh1, "ActIndex", 1);
+            Put(beh1, "CompletedCombatCount", 1);
+            behaviors[1] = beh1;
+
+            object mState = Call("MontesquieuBalanceState", "CreateAt", "MONTESQUIEU_BALANCE:ARIS:2", 2, "WESTERN_EDGE_114")!;
+            Check((bool)Call("MontesquieuBalanceFlow", "TryPrepare", mState, Enum.Parse(T("MontesquieuBalanceAction"), "PreservePrivilege"))!
+                && (bool)Call("MontesquieuBalanceFlow", "TryCommitPending", mState, journey, graph)!
+                && (bool)Call("MontesquieuBalanceFlow", "TryPrepare", mState, Enum.Parse(T("MontesquieuBalanceAction"), "Leave"))!
+                && (bool)Call("MontesquieuBalanceFlow", "TryCommitPending", mState, journey, graph)!,
+                "Decline Montesquieu in Act 2.");
+            Put(shared, "MontesquieuBalance", mState);
+
+            SetPoolSelector(total => total - 1);
+            Check(run.Act.PullNextEvent(run) is AristotleCivicInquiry,
+                "Act 2 '?' after declining Montesquieu must draw AristotleCivicInquiry from unified pool.");
+            SetPoolSelector(null);
+            object aris = Get(shared, "AristotleCivicInquiry");
+            string first = soleSeal ? "OpenSoleSeal" : "OpenRotation";
+            string second = soleSeal ? "ConfirmSoleSeal" : "ConfirmRotation";
+            Check((bool)Call("AristotleCivicInquiryFlow", "TryPrepare", aris, Enum.Parse(T("AristotleCivicInquiryAction"), first))!
+                && (bool)Call("AristotleCivicInquiryFlow", "TryCommitPending", aris, journey, graph)!
+                && (bool)Call("AristotleCivicInquiryFlow", "TryPrepare", aris, Enum.Parse(T("AristotleCivicInquiryAction"), second))!
+                && (bool)Call("AristotleCivicInquiryFlow", "TryCommitPending", aris, journey, graph)!,
+                $"Commit Aristotle {second}.");
+
+            var ledger = (AristotleRotationLedger)ModelDb.Relic<AristotleRotationLedger>().ToMutable();
+            ledger.Owner = fixture.Player;
+            Put(ledger, "LedgerVariantPayload", soleSeal ? "sole_seal" : "rotation");
+            var relics = (List<RelicModel>)fixture.Player.Relics;
+            relics.Clear();
+            relics.Add(ledger);
+
+            Set(run, "_currentActIndex", 2);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepAct3 = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepAct3)!,
+                $"Act 3 fixed after Aristotle {(soleSeal ? "SoleSeal" : "Rotation")} must open a room.");
+            if (soleSeal)
+                Check(prepAct3[1] is EventRoom { CanonicalEvent: HobbesAuthorizedSovereignty },
+                    "Aristotle SoleSeal must hand Act 3 fixed to HobbesAuthorizedSovereignty.");
+            else
+                Check(prepAct3[1] is EventRoom { CanonicalEvent: AquinasBridgeNotice },
+                    "Aristotle Rotation must hand Act 3 fixed to AquinasBridgeNotice.");
+        }
+
+        // 2. AristotleRotationLedger SoleSeal (独印) native combat check:
+        //    0 prior cards -> +0; 2 non-attack cards -> 1st Attack +8; 2nd Attack +0; next turn resets.
+        {
+            var (combatFixture, _, _, _, _) = BuildRun(typeof(PlatoCivicSeal), 0, 1, inCombat: true);
+            var ledger = (AristotleRotationLedger)ModelDb.Relic<AristotleRotationLedger>().ToMutable();
+            ledger.Owner = combatFixture.Player;
+            Put(ledger, "LedgerVariantPayload", "sole_seal");
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(ledger);
+            await ledger.BeforeCombatStart();
+
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad));
+            CardModel skl1 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            CardModel skl2 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            CardModel atk1 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardModel atk2 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+            var enemy = combatFixture.Combat.Enemies[0];
+
+            Check(ledger.ModifyDamageAdditive(enemy, 6m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, combatFixture.Player.Creature, atk1, null) == 0m,
+                "With 0 prior cards, SoleSeal adds 0 damage.");
+            CardPlay MakePlay(CardModel c) => new()
+            {
+                Player = combatFixture.Player, Card = c, IsAutoPlay = false, Target = null,
+                ResultPile = PileType.Discard, PlayIndex = 0, PlayCount = 1,
+                Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+            };
+            await ledger.AfterCardPlayed(ctx, MakePlay(skl1));
+            await ledger.AfterCardPlayed(ctx, MakePlay(skl2));
+            Check(ledger.ModifyDamageAdditive(enemy, 6m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, combatFixture.Player.Creature, atk1, null) == 8m,
+                "After 2 prior cards, 1st Attack must gain +8 additive damage.");
+            await ledger.AfterCardPlayed(ctx, MakePlay(atk1));
+            Check(ledger.ModifyDamageAdditive(enemy, 6m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, combatFixture.Player.Creature, atk2, null) == 0m,
+                "2nd Attack in same turn must gain +0 additive damage.");
+        }
+
+        // 3. AristotleRotationLedger Rotation (轮班) native combat check:
+        //    1st placement (Attack) -> top of DrawPile, no bonus draw/upgrade;
+        //    2nd placement (Skill != Attack) -> top of DrawPile, +1 draw next turn AND permanently upgrades card once per combat;
+        //    3rd placement (Attack != Skill) after reload -> +1 draw next turn, NO second permanent upgrade!
+        {
+            var (combatFixture, _, _, _, _) = BuildRun(typeof(PlatoCivicSeal), 0, 1, inCombat: true);
+            var ledger = (AristotleRotationLedger)ModelDb.Relic<AristotleRotationLedger>().ToMutable();
+            ledger.Owner = combatFixture.Player;
+            Put(ledger, "LedgerVariantPayload", "rotation");
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(ledger);
+            await ledger.BeforeCombatStart();
+
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad));
+            CardModel atk = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardModel skl = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            CardModel atk2 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            combatFixture.PlayerState.Hand.AddInternal(atk, silent: true);
+            combatFixture.PlayerState.Hand.AddInternal(skl, silent: true);
+            combatFixture.PlayerState.Hand.AddInternal(atk2, silent: true);
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+
+            // 1st placement: Attack -> no upgrade, no bonus draw
+            MethodInfo placeMethod = typeof(AristotleRotationLedger).GetMethod("ApplyRotationPlacementAsync", Methods)!;
+            await (Task)placeMethod.Invoke(ledger, [atk])!;
+            Check(ReferenceEquals(combatFixture.PlayerState.DrawPile.Cards[0], atk) && !atk.IsUpgraded,
+                "1st Rotation placement moves card to top of DrawPile without upgrading.");
+
+            // 2nd placement: Skill != Attack -> permanently upgrades Skill AND schedules +1 draw next turn
+            await (Task)placeMethod.Invoke(ledger, [skl])!;
+            Check(ReferenceEquals(combatFixture.PlayerState.DrawPile.Cards[0], skl) && skl.IsUpgraded,
+                "1st type-change Rotation placement must move Skill to top of DrawPile and upgrade it.");
+
+            // Next turn start draws +1 card
+            int handBefore = combatFixture.PlayerState.Hand.Cards.Count;
+            await ledger.AfterPlayerTurnStart(ctx, combatFixture.Player);
+            Check(combatFixture.PlayerState.Hand.Cards.Count == handBefore + 1,
+                "Rotation type-change must draw 1 extra card at start of next turn.");
+
+            // Reload payload and place 3rd card (Attack != Skill): must NOT upgrade a second time!
+            string savedPayload = ledger.LedgerCombatPayload;
+            var restored = (AristotleRotationLedger)ModelDb.Relic<AristotleRotationLedger>().ToMutable();
+            restored.Owner = combatFixture.Player;
+            Put(restored, "LedgerVariantPayload", "rotation");
+            Put(restored, "LedgerCombatPayload", savedPayload);
+            await (Task)placeMethod.Invoke(restored, [atk2])!;
+            Check(!atk2.IsUpgraded,
+                "After reload, Rotation must NOT permanently upgrade a second card in the same combat.");
         }
     }
 }

@@ -149,5 +149,9 @@
   "ZENO_BOLT_SUB_KEY.flavor": "When the review of exceptions is woven into common procedure, law is neither partial nor rigid.",
   "MILL_FURNACE_ORDER_STUB.title": "Furnace Order Stub",
   "MILL_FURNACE_ORDER_STUB.description": "At the start of each turn, gain 1 Energy. The first time each turn you take damage from an enemy or have a Status card added by an enemy, apply 2 Weak to that enemy and draw 2 cards.",
-  "MILL_FURNACE_ORDER_STUB.flavor": "Public authority reaches only as far as sparks threaten another's roof."
+  "MILL_FURNACE_ORDER_STUB.flavor": "Public authority reaches only as far as sparks threaten another's roof.",
+  "ARISTOTLE_ROTATION_LEDGER.title": "Rotation Ledger",
+  "ARISTOTLE_ROTATION_LEDGER.description": "{Rotation:choose(At the end of each turn, you may place up to 1 card from your hand on top of your draw pile; if its type differs from the previous card placed, draw 1 extra card at the start of next turn, and on the first trigger each combat permanently Upgrade that card.|Your 1st Attack played each turn deals extra damage equal to 4 times the number of cards played earlier this turn.)}",
+  "ARISTOTLE_ROTATION_LEDGER.flavor": "Only one who knows how to be governed in turn truly knows how to hold the seal.",
+  "ARISTOTLE_ROTATION_LEDGER.selectionPrompt": "Choose up to 1 card to place on top of your draw pile."
 }

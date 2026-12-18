@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -36,7 +37,7 @@ public sealed class AristotleCivicInquiry : EventModel
             Block("AristotleCivicInquiry cannot restore its saved event state.");
             return;
         }
-        SetEventState(PageDescription(state.Stage), LockedOptions());
+        SetEventState(PageDescription(state), LockedOptions());
     }
 
     public override Task AfterEventStarted() => ResumeAfterEntryAsync();
@@ -63,10 +64,20 @@ public sealed class AristotleCivicInquiry : EventModel
                 return;
             }
             if (state.PendingAction != AristotleCivicInquiryAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved AristotleCivicInquiry choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsSoleSealLedger && !await EnsureRotationLedgerGrantedAsync(AristotleLedgerVariant.SoleSeal))
+            {
+                Block("AristotleCivicInquiry could not verify Sole Seal Ledger replacement.");
+                return;
+            }
+            if (state.GrantsRotationLedger && !await EnsureRotationLedgerGrantedAsync(AristotleLedgerVariant.Rotation))
+            {
+                Block("AristotleCivicInquiry could not verify Rotation Ledger replacement.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -102,13 +113,13 @@ public sealed class AristotleCivicInquiry : EventModel
                 || state.PendingAction != AristotleCivicInquiryAction.None || state.Closed
                 || !AristotleCivicInquiryFlow.TryPrepare(state, action)) return;
             _ready = false;
-            SetEventState(PageDescription(state.Stage), LockedOptions());
+            SetEventState(PageDescription(state), LockedOptions());
             if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
             {
                 Block($"AristotleCivicInquiry prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"AristotleCivicInquiry choice could not commit: {action}.");
                 return;
@@ -130,17 +141,46 @@ public sealed class AristotleCivicInquiry : EventModel
         }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, AristotleCivicInquiryState state) =>
-        ReferenceEquals(shared.AristotleCivicInquiry, state) && shared.WesternJourney is { } journey
-        && AristotleCivicInquiryFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, AristotleCivicInquiryState state)
+    {
+        if (!ReferenceEquals(shared.AristotleCivicInquiry, state) || shared.WesternJourney is not { } journey)
+            return false;
+        AristotleLedgerVariant? variant = state.PendingAction switch
+        {
+            AristotleCivicInquiryAction.ConfirmSoleSeal => AristotleLedgerVariant.SoleSeal,
+            AristotleCivicInquiryAction.ConfirmRotation => AristotleLedgerVariant.Rotation,
+            _ => null,
+        };
+        if (!AristotleCivicInquiryFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        return variant is null || await EnsureRotationLedgerGrantedAsync(variant.Value);
+    }
+
+    private async Task<bool> EnsureRotationLedgerGrantedAsync(AristotleLedgerVariant variant)
+    {
+        if (Owner is null) return false;
+        AristotleRotationLedger? existing = Owner.Relics.OfType<AristotleRotationLedger>().FirstOrDefault();
+        if (existing is not null)
+        {
+            existing.ConfigureVariant(variant);
+            return true;
+        }
+        PlatoCivicSeal? seal = Owner.Relics.OfType<PlatoCivicSeal>().FirstOrDefault();
+        if (seal is not null)
+            await RelicCmd.Remove(seal);
+        await RelicCmd.Obtain<AristotleRotationLedger>(Owner);
+        AristotleRotationLedger? granted = Owner.Relics.OfType<AristotleRotationLedger>().FirstOrDefault();
+        granted?.ConfigureVariant(variant);
+        return granted is not null;
+    }
 
     private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 1);
 
     private void ShowConfirmedState(AristotleCivicInquiryState state)
     {
         _ready = !state.Closed;
-        if (state.Closed) SetEventFinished(PageDescription(state.Stage));
-        else SetEventState(PageDescription(state.Stage), GenerateOptions(state));
+        if (state.Closed) SetEventFinished(PageDescription(state));
+        else SetEventState(PageDescription(state), GenerateOptions(state));
     }
 
     private IReadOnlyList<EventOption> LockedOptions() =>
@@ -151,10 +191,11 @@ public sealed class AristotleCivicInquiry : EventModel
         string instanceId = state.InstanceId;
         AristotleCivicInquiryStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return AristotleCivicInquiryFlow.Options(stage)
+        string stageKey = AristotleCivicInquiryFlow.StageKey(state);
+        return AristotleCivicInquiryFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
-                $"{LocalizationRoot}.pages.{AristotleCivicInquiryFlow.StageKey(stage)}.options.{AristotleCivicInquiryFlow.ActionKey(action)}",
+                $"{LocalizationRoot}.pages.{stageKey}.options.{AristotleCivicInquiryFlow.ActionKey(action)}",
                 Array.Empty<IHoverTip>()))
             .ToArray();
     }
@@ -181,5 +222,8 @@ public sealed class AristotleCivicInquiry : EventModel
 
     private MegaCrit.Sts2.Core.Localization.LocString PageDescription(AristotleCivicInquiryStage stage) =>
         L10NLookup($"{LocalizationRoot}.pages.{AristotleCivicInquiryFlow.StageKey(stage)}.description");
+
+    private MegaCrit.Sts2.Core.Localization.LocString PageDescription(AristotleCivicInquiryState state) =>
+        L10NLookup($"{LocalizationRoot}.pages.{AristotleCivicInquiryFlow.DescriptionKey(state)}.description");
 }
 

@@ -1311,8 +1311,8 @@ internal static class ActBoundaryFixedEntryNativeChecks
         Check(Call("AristotleCivicInquiryPatch", "TrySelectNative", otherRoute) is null,
             "AristotleCivicInquiry must remain blocked on other routes.");
 
-        // 3. After declining Montesquieu in Act 1 OR Act 2, AristotleCivicInquiry unlocks in Act 2,
-        // and declining Aristotle hands Act 3 fixed boundary back to KantUniversalization.
+        // 3. After declining Montesquieu in Act 1 OR Act 2, redesigned AristotleCivicInquiry unlocks in Act 2,
+        // and ENC-221 Page D closes directly without handing back to KantUniversalization.
         foreach (int declinedAct in new[] { 1, 2 })
         {
             RunState run = BuildRun("CHECKS_AND_JUSTICE", 1, true, declinedAct, out object shared, out object journey);
@@ -1320,22 +1320,22 @@ internal static class ActBoundaryFixedEntryNativeChecks
             Check(selected is AristotleCivicInquiry,
                 "After declining Montesquieu in act " + declinedAct + ", AristotleCivicInquiry must unlock in act 2.");
             object aris = Get(shared, "AristotleCivicInquiry");
-            object arisDecline = Enum.Parse(T("AristotleCivicInquiryAction"), "DeclineInvitation");
-            object arisLeave = Enum.Parse(T("AristotleCivicInquiryAction"), "Leave");
-            Check((bool)Call("AristotleCivicInquiryFlow", "TryPrepare", aris, arisDecline)!
+            Check((bool)Get(aris, "IsRedesigned"), "Post-Montesquieu-decline Aristotle must be redesigned Version 2.");
+            object arisD = Enum.Parse(T("AristotleCivicInquiryAction"), "KeepOriginalLedger");
+            object arisFarewell = Enum.Parse(T("AristotleCivicInquiryAction"), "FarewellAristotle");
+            Check((bool)Call("AristotleCivicInquiryFlow", "TryPrepare", aris, arisD)!
                 && (bool)Call("AristotleCivicInquiryFlow", "TryCommitPending", aris, journey, graph)!
-                && (bool)Call("AristotleCivicInquiryFlow", "TryPrepare", aris, arisLeave)!
+                && (bool)Call("AristotleCivicInquiryFlow", "TryPrepare", aris, arisFarewell)!
                 && (bool)Call("AristotleCivicInquiryFlow", "TryCommitPending", aris, journey, graph)!,
-                "Declining Aristotle after Montesquieu decline (act " + declinedAct + ") must commit cleanly.");
+                "Declining redesigned Aristotle Page D (act " + declinedAct + ") must commit cleanly.");
 
-            // Act 3 fixed boundary hands back to KantUniversalization with Division seal retained.
+            // ENC-221: Page D ends the line directly (no Act 3 Kant return).
             Set(run, "_currentActIndex", 2);
             Set(run, "_currentRooms", new List<AbstractRoom>());
             object?[] prepare = [run, null];
-            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepare)!
-                && prepare[1] is EventRoom { CanonicalEvent: KantUniversalization },
-                "After declining Montesquieu (act " + declinedAct + ") and Aristotle, Act 3 fixed boundary must open KantUniversalization, got "
-                + (prepare[1] is EventRoom er ? er.CanonicalEvent.GetType().Name : "none") + ".");
+            bool opened = (bool)Call("ActFixedEntryHost", "TryPrepare", prepare)!;
+            Check(!opened || prepare[1] is not EventRoom { CanonicalEvent: KantUniversalization },
+                "ENC-221 redesigned Aristotle Page D must NOT hand back to KantUniversalization.");
         }
     }
 

@@ -173,7 +173,8 @@ internal static class HobbesAuthorizedSovereigntyFlow
     {
         if (!state.IsUsable() || journey.RetainedEnding
             || !journey.CompletedEdgeIds.Contains("WESTERN_EDGE_016")
-            || !journey.CompletedEdgeIds.Contains(HobbesAuthorizedSovereigntyState.RequiredEdgeId)) return false;
+            || (!journey.CompletedEdgeIds.Contains(HobbesAuthorizedSovereigntyState.RequiredEdgeId)
+                && !(journey.RouteRules && journey.RouteId == "CHECKS_AND_JUSTICE"))) return false;
 
         bool adopted = journey.CompletedEdgeIds.Contains(HobbesAuthorizedSovereigntyState.CompletionEdgeId);
         if (!state.FixedSlotResolved)

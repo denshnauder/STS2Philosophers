@@ -149,5 +149,9 @@
   "ZENO_BOLT_SUB_KEY.flavor": "把例外的核验也织进共同的规程里，法度才既不偏私，也不僵死。",
   "MILL_FURNACE_ORDER_STUB.title": "封炉令存根",
   "MILL_FURNACE_ORDER_STUB.description": "每回合开始时获得1点能量；每回合你首次受到来自敌方的伤害或被敌人塞入状态牌时，使该敌人获得2层虚弱并让你抽2张牌。",
-  "MILL_FURNACE_ORDER_STUB.flavor": "公权的手只消伸到火星会烧着别人屋檐的地方为止。"
+  "MILL_FURNACE_ORDER_STUB.flavor": "公权的手只消伸到火星会烧着别人屋檐的地方为止。",
+  "ARISTOTLE_ROTATION_LEDGER.title": "轮值簿",
+  "ARISTOTLE_ROTATION_LEDGER.description": "{Rotation:choose(每回合结束时，可将至多1张手牌置于抽牌堆顶；若它与上次放回的牌类型不同，下回合开始时额外抽1张牌，且每场战斗首次触发时在本局游戏中永久升级该牌。|每回合你打出的第1张攻击牌造成额外伤害，数值等于你本回合此前已打出牌数×4。)}",
+  "ARISTOTLE_ROTATION_LEDGER.flavor": "懂得轮流受人管束的人，才真懂得怎么掌印。",
+  "ARISTOTLE_ROTATION_LEDGER.selectionPrompt": "选择至多1张手牌置于抽牌堆顶。"
 }

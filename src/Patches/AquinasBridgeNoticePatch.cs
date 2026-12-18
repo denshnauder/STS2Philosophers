@@ -20,9 +20,15 @@ internal static class AquinasBridgeNoticePatch
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         var player = run.Players.Count == 1 ? run.Players[0] : null;
-        bool eligible = journey is not null && WesternRouteGraph.LoadEmbedded()
-            .GetEligibleEdges(journey, "Fixed")
-            .Any(edge => edge.EdgeId == AquinasBridgeNoticeState.CompletionEdgeId);
+        bool fromAristotleRotation = FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && shared.AristotleCivicInquiry is { IsRedesigned: true, Closed: true, Stage: AristotleCivicInquiryStage.RotationBranch }
+            && player?.GetRelicById(ModelDb.GetId<AristotleRotationLedger>()) is AristotleRotationLedger rotLedger
+            && rotLedger.ResolveVariant() == AristotleLedgerVariant.Rotation;
+        bool eligible = fromAristotleRotation
+            || (journey is not null && WesternRouteGraph.LoadEmbedded()
+                .GetEligibleEdges(journey, "Fixed")
+                .Any(edge => edge.EdgeId == AquinasBridgeNoticeState.CompletionEdgeId));
         AquinasBridgeNoticeTriggerContext context = new(
             manager.IsInProgress, NativeQuestionNodeEvents.IsEntry(run), run.Players.Count == 1,
             run.CurrentActIndex,
@@ -32,10 +38,11 @@ internal static class AquinasBridgeNoticePatch
             journey?.CompletedEdgeIds.Contains(AquinasBridgeNoticeState.RequiredEdgeId) == true,
             journey?.CompletedEdgeIds.Contains("WESTERN_EDGE_017") == true,
             eligible,
-            LaterActRelicEligibilityRuntime.IsEligible(player, LaterActCandidateIds.Aquinas,
+            fromAristotleRotation || LaterActRelicEligibilityRuntime.IsEligible(player, LaterActCandidateIds.Aquinas,
                 run.CurrentActIndex),
-            shared.AristotleCivicInquiry is { Closed: true } predecessor
-                && predecessor.IsUsable() && predecessor.Stage == AristotleCivicInquiryStage.ResultAdopted,
+            fromAristotleRotation
+                || (shared.AristotleCivicInquiry is { Closed: true } predecessor
+                    && predecessor.IsUsable() && predecessor.Stage == AristotleCivicInquiryStage.ResultAdopted),
             saved is not null, saved?.IsUsable() == true, saved?.Closed == true,
             saved is not null && journey is not null
                 && AquinasBridgeNoticeFlow.IsRouteConsistent(saved, journey),

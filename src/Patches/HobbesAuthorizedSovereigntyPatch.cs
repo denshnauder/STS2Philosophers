@@ -17,20 +17,26 @@ internal static class HobbesAuthorizedSovereigntyPatch
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
 
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
-        bool edgeEligible = journey is not null && WesternRouteGraph.LoadEmbedded()
-            .GetEligibleEdges(journey, "Fixed")
-            .Any(edge => edge.EdgeId == HobbesAuthorizedSovereigntyState.CompletionEdgeId);
+        bool fromAristotleSoleSeal = FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && shared.AristotleCivicInquiry is { IsRedesigned: true, Closed: true, Stage: AristotleCivicInquiryStage.SoleSealBranch }
+            && run.Players[0].GetRelicById(ModelDb.GetId<AristotleRotationLedger>()) is AristotleRotationLedger soleLedger
+            && soleLedger.ResolveVariant() == AristotleLedgerVariant.SoleSeal;
+        bool edgeEligible = fromAristotleSoleSeal
+            || (journey is not null && WesternRouteGraph.LoadEmbedded()
+                .GetEligibleEdges(journey, "Fixed")
+                .Any(edge => edge.EdgeId == HobbesAuthorizedSovereigntyState.CompletionEdgeId));
         HobbesAuthorizedSovereigntyTriggerContext context = new(
             RunManager.Instance.IsInProgress,
             NativeQuestionNodeEvents.IsEntry(run),
             run.Players.Count == 1,
             run.CurrentActIndex,
-            NativeQuestionNodeEvents.HasCompletedCombatAfter(run,
+            fromAristotleSoleSeal || NativeQuestionNodeEvents.HasCompletedCombatAfter(run,
                 ModelDb.GetId<AristotleCivicInquiry>(), "ARISTOTLE_CIVIC_INQUIRY"),
             NativeQuestionNodeEvents.CombatCount(behavior),
             journey?.CurrentNodeId,
             journey?.LastFixedAct ?? 0,
-            journey?.CompletedEdgeIds.Contains(HobbesAuthorizedSovereigntyState.RequiredEdgeId) == true,
+            fromAristotleSoleSeal || journey?.CompletedEdgeIds.Contains(HobbesAuthorizedSovereigntyState.RequiredEdgeId) == true,
             edgeEligible,
             shared.AristotleCivicInquiry?.Closed == true,
             saved is not null,
