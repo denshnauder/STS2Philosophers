@@ -146,5 +146,8 @@
   "DESCARTES_THINKING_LENS.hegel.description": "Spinoza's extra practice no longer stacks; the lens keeps its original enemy-intent targeting and cost discount. In each combat, when four consecutive manual cards are Attack, Skill, Attack, Skill, draw 1 and gain 4 Block once per combat; a break in the sequence restarts the count, and automatic cards do not count. No Gold or HP cost, no immediate supplies, no new relic.",
   "ZENO_BOLT_SUB_KEY.title": "Bolt Sub-Key",
   "ZENO_BOLT_SUB_KEY.description": "Each turn, the first time you play a card of the same type as the 1st card played this turn, return it from your discard pile to your hand, set its cost to 0 this turn, and gain 6 Block.",
-  "ZENO_BOLT_SUB_KEY.flavor": "When the review of exceptions is woven into common procedure, law is neither partial nor rigid."
+  "ZENO_BOLT_SUB_KEY.flavor": "When the review of exceptions is woven into common procedure, law is neither partial nor rigid.",
+  "MILL_FURNACE_ORDER_STUB.title": "Furnace Order Stub",
+  "MILL_FURNACE_ORDER_STUB.description": "At the start of each turn, gain 1 Energy. The first time each turn you take damage from an enemy or have a Status card added by an enemy, apply 2 Weak to that enemy and draw 2 cards.",
+  "MILL_FURNACE_ORDER_STUB.flavor": "Public authority reaches only as far as sparks threaten another's roof."
 }

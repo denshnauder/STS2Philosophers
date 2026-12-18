@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -57,9 +58,13 @@ public sealed class MillHarm : EventModel
                 Block("MillHarm entry persistence is unknown."); return;
             }
             if (state.PendingAction != MillHarmAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved MillHarm choice remains blocked for recovery."); return;
+            }
+            if (state.GrantsFurnaceOrderStub && !await EnsureFurnaceOrderStubGrantedAsync())
+            {
+                Block("MillHarm could not verify Furnace Order Stub replacement."); return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -91,7 +96,7 @@ public sealed class MillHarm : EventModel
             {
                 Block($"MillHarm prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"MillHarm choice could not commit: {action}."); return;
             }
@@ -105,9 +110,29 @@ public sealed class MillHarm : EventModel
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, MillHarmState state) =>
-        ReferenceEquals(shared.MillHarm, state) && shared.WesternJourney is { } journey
-        && MillHarmFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, MillHarmState state)
+    {
+        if (!ReferenceEquals(shared.MillHarm, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsStub = state.IsRedesigned
+            && state.PendingAction is MillHarmAction.ConfirmPublicAction or MillHarmAction.ConfirmHarmTest;
+        if (!MillHarmFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        return !grantsStub || await EnsureFurnaceOrderStubGrantedAsync();
+    }
+
+    private async Task<bool> EnsureFurnaceOrderStubGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<MillFurnaceOrderStub>().Any()) return true;
+        // Remove the current route relic (SmithSpectatorLedger or WesternPracticeRelic such as SocratesBalanceWeight).
+        RelicModel? routeRelic = Owner.Relics.FirstOrDefault(relic =>
+            relic is SmithSpectatorLedger or WesternPracticeRelic);
+        if (routeRelic is not null)
+            await RelicCmd.Remove(routeRelic);
+        await RelicCmd.Obtain<MillFurnaceOrderStub>(Owner);
+        return Owner.Relics.OfType<MillFurnaceOrderStub>().Any();
+    }
 
     private bool IsActiveRoom(RunState run)
     {
@@ -131,10 +156,11 @@ public sealed class MillHarm : EventModel
         string instanceId = state.InstanceId;
         MillHarmStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return MillHarmFlow.Options(stage)
+        string stageKey = state.IsRedesigned ? RedesignedStageKey(state) : MillHarmFlow.StageKey(stage);
+        return MillHarmFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
-                $"{LocalizationRoot}.pages.{MillHarmFlow.StageKey(stage)}.options.{OptionKey(state, action)}",
+                $"{LocalizationRoot}.pages.{stageKey}.options.{OptionKey(state, action)}",
                 Array.Empty<IHoverTip>()))
             .ToArray();
     }
@@ -185,8 +211,48 @@ public sealed class MillHarm : EventModel
             ? KeepKey(state)
             : MillHarmFlow.ActionKey(action);
 
+    private static string RedesignedStageKey(MillHarmState state) => state.ActIndex == 2
+        ? state.Stage switch
+        {
+            MillHarmStage.Invitation => "ACT2_A",
+            MillHarmStage.PublicAction => "ACT2_B",
+            MillHarmStage.OffenseHarmBoundary => "ACT2_C",
+            MillHarmStage.FurnaceBan => "ACT2_D",
+            _ => "ACT2_A",
+        }
+        : state.Stage switch
+        {
+            MillHarmStage.Invitation => "ACT3_A",
+            MillHarmStage.PublicAction => "ACT3_B",
+            MillHarmStage.OffenseHarmBoundary => "ACT3_C",
+            MillHarmStage.FurnaceBan => "ACT3_D",
+            _ => "ACT3_A",
+        };
+
     private static string PageKey(MillHarmState state)
     {
+        if (state.IsRedesigned)
+        {
+            if (state.ActIndex == 2)
+            {
+                return state.Stage switch
+                {
+                    MillHarmStage.Invitation => "ACT2_A",
+                    MillHarmStage.PublicAction => state.Closed ? "ACT2_B_RESULT" : "ACT2_B",
+                    MillHarmStage.OffenseHarmBoundary => state.Closed ? "ACT2_C_RESULT" : "ACT2_C",
+                    MillHarmStage.FurnaceBan => state.Closed ? "ACT2_D_RESULT" : "ACT2_D",
+                    _ => "ACT2_A",
+                };
+            }
+            return state.Stage switch
+            {
+                MillHarmStage.Invitation => IsBenthamFixed(state) ? "ACT3_A_BENTHAM" : "ACT3_A_SMITH",
+                MillHarmStage.PublicAction => state.Closed ? "ACT3_B_RESULT" : "ACT3_B",
+                MillHarmStage.OffenseHarmBoundary => state.Closed ? "ACT3_C_RESULT" : "ACT3_C",
+                MillHarmStage.FurnaceBan => state.Closed ? "ACT3_D_RESULT" : "ACT3_D",
+                _ => "ACT3_A_SMITH",
+            };
+        }
         if (!state.FixedMode) return MillHarmFlow.DescriptionKey(state);
         if (state.ActIndex == 2) return state.Stage switch
         {

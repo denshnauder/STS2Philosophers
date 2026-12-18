@@ -2,13 +2,24 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum MillHarmStage { Invitation, Test, ResultConduct, ResultOffense, ResultKept }
-internal enum MillHarmAction { None, ApplyHarmTest, ProtectConduct, CountOffense, KeepWollstonecraft, Leave }
+internal enum MillHarmStage
+{
+    Invitation, Test, ResultConduct, ResultOffense, ResultKept,
+    PublicAction, OffenseHarmBoundary, FurnaceBan,
+}
+internal enum MillHarmAction
+{
+    None, ApplyHarmTest, ProtectConduct, CountOffense, KeepWollstonecraft, Leave,
+    OpenPublicAction, OpenOffenseBoundary, OpenFurnaceBan,
+    ConfirmPublicAction, ConfirmHarmTest, FarewellFromHarmTest,
+    ConfirmOffenseBoundary, ConfirmFurnaceBan,
+}
 internal enum MillHarmStandard { None, Conduct, Offense }
 
 internal sealed class MillHarmState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "MARY_WOLLSTONECRAFT__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string BenthamSourceNodeId = "BENTHAM__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string SmithSourceNodeId = "ADAM_SMITH__FREEDOM_AND_INSTITUTIONS__CORE";
@@ -32,6 +43,9 @@ internal sealed class MillHarmState : IJsonOnDeserialized
     public bool QuestionDeclined { get; set; }
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
+    [JsonIgnore] public bool IsRedesigned => Version == RedesignedVersion;
+    [JsonIgnore] public bool GrantsFurnaceOrderStub => IsRedesigned && Closed && EdgeCommitted
+        && Stage == MillHarmStage.PublicAction;
 
     public static MillHarmState Create(string instanceId) => CreateAt(instanceId, 2, CompletionEdgeId, fixedMode: false);
 
@@ -42,6 +56,18 @@ internal sealed class MillHarmState : IJsonOnDeserialized
         ActIndex = actIndex,
         EdgeId = edgeId,
         FixedMode = fixedMode,
+        TargetNodeId = targetNodeId ?? "JOHN_STUART_MILL__FREEDOM_AND_INSTITUTIONS__CORE",
+        RoomSourceNodeId = roomSourceNodeId ?? string.Empty,
+    };
+
+    public static MillHarmState CreateRedesignedAt(string instanceId, int actIndex, string edgeId,
+        string? targetNodeId = null, string? roomSourceNodeId = null) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = actIndex,
+        EdgeId = edgeId,
+        FixedMode = true,
         TargetNodeId = targetNodeId ?? "JOHN_STUART_MILL__FREEDOM_AND_INSTITUTIONS__CORE",
         RoomSourceNodeId = roomSourceNodeId ?? string.Empty,
     };
@@ -61,6 +87,26 @@ internal sealed class MillHarmState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || !FixedMode || ActIndex is < 2 or > 3
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != MillHarmAction.None
+                || PendingAction != MillHarmAction.None
+                    && !MillHarmFlow.Options(this).Contains(PendingAction)) return false;
+            var replay = CreateRedesignedAt(InstanceId, ActIndex, EdgeId, TargetNodeId, RoomSourceNodeId);
+            foreach (MillHarmAction action in ConfirmedActions)
+            {
+                if (replay.Closed || !MillHarmFlow.Options(replay).Contains(action)) return false;
+                MillHarmFlow.Apply(replay, action);
+            }
+            return Stage == replay.Stage && Standard == replay.Standard && EdgeCommitted == replay.EdgeCommitted
+                && QuestionDeclined == replay.QuestionDeclined && FixedDeclined == replay.FixedDeclined
+                && Closed == replay.Closed;
+        }
+
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
             || ConfirmedActions is null || ConfirmedActions.Count > 4
@@ -68,20 +114,34 @@ internal sealed class MillHarmState : IJsonOnDeserialized
             || Closed && PendingAction != MillHarmAction.None
             || PendingAction != MillHarmAction.None
                 && !MillHarmFlow.Options(Stage).Contains(PendingAction)) return false;
-        var replay = CreateAt(InstanceId, ActIndex, EdgeId, FixedMode, TargetNodeId, RoomSourceNodeId);
+        var legacyReplay = CreateAt(InstanceId, ActIndex, EdgeId, FixedMode, TargetNodeId, RoomSourceNodeId);
         foreach (MillHarmAction action in ConfirmedActions)
         {
-            if (replay.Closed || !MillHarmFlow.Options(replay.Stage).Contains(action)) return false;
-            MillHarmFlow.Apply(replay, action);
+            if (legacyReplay.Closed || !MillHarmFlow.Options(legacyReplay.Stage).Contains(action)) return false;
+            MillHarmFlow.Apply(legacyReplay, action);
         }
-        return Stage == replay.Stage && Standard == replay.Standard && EdgeCommitted == replay.EdgeCommitted
-            && QuestionDeclined == replay.QuestionDeclined && FixedDeclined == replay.FixedDeclined
-            && Closed == replay.Closed;
+        return Stage == legacyReplay.Stage && Standard == legacyReplay.Standard && EdgeCommitted == legacyReplay.EdgeCommitted
+            && QuestionDeclined == legacyReplay.QuestionDeclined && FixedDeclined == legacyReplay.FixedDeclined
+            && Closed == legacyReplay.Closed;
     }
 }
 
 internal static class MillHarmFlow
 {
+    public static IReadOnlyList<MillHarmAction> Options(MillHarmState state) =>
+        state.IsRedesigned
+            ? state.Stage switch
+            {
+                MillHarmStage.Invitation => [MillHarmAction.OpenPublicAction, MillHarmAction.OpenOffenseBoundary, MillHarmAction.OpenFurnaceBan],
+                MillHarmStage.PublicAction => state.ActIndex == 2
+                    ? [MillHarmAction.ConfirmPublicAction]
+                    : [MillHarmAction.ConfirmHarmTest, MillHarmAction.FarewellFromHarmTest],
+                MillHarmStage.OffenseHarmBoundary => [MillHarmAction.ConfirmOffenseBoundary],
+                MillHarmStage.FurnaceBan => [MillHarmAction.ConfirmFurnaceBan],
+                _ => [],
+            }
+            : Options(state.Stage);
+
     public static IReadOnlyList<MillHarmAction> Options(MillHarmStage stage) => stage switch
     {
         MillHarmStage.Invitation => [MillHarmAction.ApplyHarmTest, MillHarmAction.KeepWollstonecraft],
@@ -93,7 +153,7 @@ internal static class MillHarmFlow
     public static bool TryPrepare(MillHarmState state, MillHarmAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != MillHarmAction.None
-            || !Options(state.Stage).Contains(action)) return false;
+            || !Options(state).Contains(action)) return false;
         state.PendingAction = action;
         return true;
     }
@@ -114,6 +174,25 @@ internal static class MillHarmFlow
                 else state.QuestionDeclined = true;
                 state.Stage = MillHarmStage.ResultKept; break;
             case MillHarmAction.Leave: state.Closed = true; break;
+            case MillHarmAction.OpenPublicAction: state.Stage = MillHarmStage.PublicAction; break;
+            case MillHarmAction.OpenOffenseBoundary: state.Stage = MillHarmStage.OffenseHarmBoundary; break;
+            case MillHarmAction.OpenFurnaceBan: state.Stage = MillHarmStage.FurnaceBan; break;
+            case MillHarmAction.ConfirmPublicAction:
+            case MillHarmAction.ConfirmHarmTest:
+                state.Standard = MillHarmStandard.Conduct;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case MillHarmAction.ConfirmOffenseBoundary:
+                state.Standard = MillHarmStandard.Offense;
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
+            case MillHarmAction.FarewellFromHarmTest:
+            case MillHarmAction.ConfirmFurnaceBan:
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = MillHarmAction.None;
@@ -123,8 +202,11 @@ internal static class MillHarmFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == MillHarmAction.None) return false;
         MillHarmAction action = state.PendingAction;
-        bool adopts = action is MillHarmAction.ProtectConduct or MillHarmAction.CountOffense;
-        bool declines = action == MillHarmAction.KeepWollstonecraft;
+        bool adopts = action is MillHarmAction.ProtectConduct or MillHarmAction.CountOffense
+            or MillHarmAction.ConfirmPublicAction or MillHarmAction.ConfirmHarmTest;
+        bool declines = action is MillHarmAction.KeepWollstonecraft
+            or MillHarmAction.ConfirmOffenseBoundary or MillHarmAction.FarewellFromHarmTest
+            or MillHarmAction.ConfirmFurnaceBan;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
             && !graph.TryApply(journey, state.EdgeId)) return false;
         if (declines && state.FixedMode && !journey.DeclinedFixedActs.Contains(state.ActIndex)

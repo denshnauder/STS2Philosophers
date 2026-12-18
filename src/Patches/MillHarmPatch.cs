@@ -30,6 +30,7 @@ internal static class MillHarmPatch
         MillHarmState? saved = shared.MillHarm;
         MillHarm? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
         if (fixedEntry)
         {
             if (journey is null) return null;
@@ -47,11 +48,17 @@ internal static class MillHarmPatch
                         && journey.CompletedEdgeIds.Contains("WESTERN_EDGE_168")));
             if (earlyTurn)
             {
-                string earlyEdge = journey.RouteId == "SYMPATHY_AND_PUBLIC_ACTION"
+                bool isSmithEarly = journey.RouteId == "SYMPATHY_AND_PUBLIC_ACTION";
+                string earlyEdge = isSmithEarly
                     ? MillHarmState.EarlySmithSourceEdgeId : MillHarmState.EarlyBenthamSourceEdgeId;
-                var earlyCandidate = saved is { FixedMode: true, ActIndex: 2 } ? saved : MillHarmState.CreateAt(
-                    $"MILL_HARM:{run.Rng.Seed}:2", 2, earlyEdge, fixedMode: true,
-                    "JOHN_STUART_MILL__FREEDOM_AND_INSTITUTIONS__CORE", journey.CurrentNodeId);
+                var earlyCandidate = saved is { FixedMode: true, ActIndex: 2 } ? saved
+                    : isSmithEarly
+                        ? MillHarmState.CreateRedesignedAt(
+                            $"MILL_HARM:{run.Rng.Seed}:2", 2, earlyEdge,
+                            "JOHN_STUART_MILL__FREEDOM_AND_INSTITUTIONS__CORE", journey.CurrentNodeId)
+                        : MillHarmState.CreateAt(
+                            $"MILL_HARM:{run.Rng.Seed}:2", 2, earlyEdge, fixedMode: true,
+                            "JOHN_STUART_MILL__FREEDOM_AND_INSTITUTIONS__CORE", journey.CurrentNodeId);
                 if (!earlyCandidate.EdgeCommitted && !earlyCandidate.FixedDeclined && !earlyCandidate.Closed)
                 {
                     earlyCandidate.ActIndex = 2;
@@ -105,8 +112,14 @@ internal static class MillHarmPatch
                 roomSourceNodeId = journey.CurrentNodeId;
             }
             if (fixedEdge.Length == 0) return null;
-            var fixedCandidate = saved is { FixedMode: true } ? saved : MillHarmState.CreateAt(
-                $"MILL_HARM:{run.Rng.Seed}:3", 3, fixedEdge, fixedMode: true, targetNodeId, roomSourceNodeId);
+            bool useRedesignedAct3 = !early && (roomSourceNodeId == MillHarmState.SmithSourceNodeId
+                || roomSourceNodeId == MillHarmState.BenthamSourceNodeId);
+            var fixedCandidate = saved is { FixedMode: true } ? saved
+                : useRedesignedAct3
+                    ? MillHarmState.CreateRedesignedAt(
+                        $"MILL_HARM:{run.Rng.Seed}:3", 3, fixedEdge, targetNodeId, roomSourceNodeId)
+                    : MillHarmState.CreateAt(
+                        $"MILL_HARM:{run.Rng.Seed}:3", 3, fixedEdge, fixedMode: true, targetNodeId, roomSourceNodeId);
             if (!fixedCandidate.EdgeCommitted && !fixedCandidate.FixedDeclined && !fixedCandidate.Closed)
             {
                 fixedCandidate.ActIndex = 3;

@@ -166,6 +166,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             CheckOpenEventResumesWithoutReroll();
             CheckSeedDeterminismAndNonEventRooms();
             await CheckZenoRedesignedBranchesAndBoltSubKeyAsync();
+            await CheckMillRedesignedAndFurnaceOrderStubAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -594,6 +595,166 @@ internal static class UnifiedQuestionPoolNativeChecks
                 "Restored Bolt Sub-Key must keep 0-cost on exact returned card.");
             Check(!restoredKey.TryModifyEnergyCostInCombat(atk2Copy, 1m, out _),
                 "Restored Bolt Sub-Key must NOT discount same-name copy.");
+        }
+    }
+
+    private static async Task CheckMillRedesignedAndFurnaceOrderStubAsync()
+    {
+        ModelDb.Inject(typeof(MillHarm));
+        ModelDb.Inject(typeof(MillFurnaceOrderStub));
+        ModelDb.Inject(typeof(ArendtBeginning));
+        ModelDb.Inject(typeof(SmithSpectatorLedger));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.WeakPower));
+        object graph = Call("WesternRouteGraph", "LoadEmbedded")!;
+
+        // 1. Real Act 1 Smith early accept -> Act 2 fixed Mill (redesigned Version 2, opens once)
+        //    -> Page B commits WESTERN_EDGE_055 -> Act 3 does NOT repeat Mill.
+        {
+            var (fixture, run, _, _, _) = BuildRun(typeof(PlatoCivicSeal), 0, 2);
+            object shared = ConfigurePlatoRoute(run, fixture, "SYMPATHY_AND_PUBLIC_ACTION", "exchange");
+            object journey = Get(shared, "WesternJourney");
+            SetPoolSelector(total => total - 1);
+            Check(run.Act.PullNextEvent(run) is SmithSympathy, "Act 1 Exchange '?' selects SmithSympathy.");
+            SetPoolSelector(null);
+            object smith = Get(shared, "SmithSympathy");
+            Check((bool)Call("SmithSympathyFlow", "TryPrepare", smith, Enum.Parse(T("SmithSympathyAction"), "SympathyOrder"))!
+                && (bool)Call("SmithSympathyFlow", "TryCommitPending", smith, journey, graph)!
+                && (bool)Call("SmithSympathyFlow", "TryPrepare", smith, Enum.Parse(T("SmithSympathyAction"), "Leave"))!
+                && (bool)Call("SmithSympathyFlow", "TryCommitPending", smith, journey, graph)!,
+                "Act 1 Smith early accept commits cleanly.");
+            // Swap to Sympathy SmithSpectatorLedger
+            var ledger = (SmithSpectatorLedger)ModelDb.Relic<SmithSpectatorLedger>().ToMutable();
+            ledger.Owner = fixture.Player;
+            Put(ledger, "LedgerVariantPayload", "sympathy");
+            var relics = (List<RelicModel>)fixture.Player.Relics;
+            relics.Clear();
+            relics.Add(ledger);
+
+            Set(run, "_currentActIndex", 1);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepMill = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepMill)!
+                && prepMill[1] is EventRoom { CanonicalEvent: MillHarm },
+                "Act 2 fixed after Act 1 Smith early accept must open MillHarm.");
+            object mill = Get(shared, "MillHarm");
+            Check((bool)Get(mill, "IsRedesigned") && (int)Get(mill, "ActIndex") == 2,
+                "Act 2 Smith-line Mill must be redesigned Version 2.");
+            Check((bool)Call("MillHarmFlow", "TryPrepare", mill, Enum.Parse(T("MillHarmAction"), "OpenPublicAction"))!
+                && (bool)Call("MillHarmFlow", "TryCommitPending", mill, journey, graph)!
+                && (bool)Call("MillHarmFlow", "TryPrepare", mill, Enum.Parse(T("MillHarmAction"), "ConfirmPublicAction"))!
+                && (bool)Call("MillHarmFlow", "TryCommitPending", mill, journey, graph)!
+                && (bool)Get(mill, "GrantsFurnaceOrderStub"),
+                "Act 2 Mill Page B must commit WESTERN_EDGE_055 and mark GrantsFurnaceOrderStub.");
+
+            // Act 3 fixed must NOT reopen MillHarm.
+            Set(run, "_currentActIndex", 2);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepAct3 = [run, null];
+            bool openedAct3 = (bool)Call("ActFixedEntryHost", "TryPrepare", prepAct3)!;
+            Check(!openedAct3 || prepAct3[1] is not EventRoom { CanonicalEvent: MillHarm },
+                "MillHarm must not repeat in Act 3 after resolving in Act 2.");
+        }
+
+        // 2. MillFurnaceOrderStub native combat checks:
+        //    +1 Energy at turn start, fully blocked hit ignored, self-damage ignored,
+        //    unblocked enemy hit applies 2 Weak + draws 2 cards once per turn,
+        //    same-turn enemy Status card does NOT re-trigger, next turn resets and enemy Status card triggers!
+        {
+            var (combatFixture, _, _, _, _) = BuildRun(typeof(PlatoCivicSeal), 0, 1, inCombat: true);
+            var stub = (MillFurnaceOrderStub)ModelDb.Relic<MillFurnaceOrderStub>().ToMutable();
+            stub.Owner = combatFixture.Player;
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(stub);
+            await stub.BeforeCombatStart();
+
+            // Put 6 cards in draw pile so Draw(2) can be observed cleanly
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            for (int i = 0; i < 6; i++)
+            {
+                CardModel c = combatFixture.Combat.CreateCard(
+                    ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))),
+                    combatFixture.Player);
+                combatFixture.PlayerState.DrawPile.AddInternal(c, silent: true);
+            }
+            var enemy = combatFixture.Combat.Enemies[0];
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+
+            // Turn 1: +1 Energy at turn start (idempotent)
+            int energy0 = combatFixture.PlayerState.Energy;
+            await stub.AfterPlayerTurnStart(ctx, combatFixture.Player);
+            await stub.AfterPlayerTurnStart(ctx, combatFixture.Player);
+            Check(combatFixture.PlayerState.Energy == energy0 + 1,
+                $"MillFurnaceOrderStub must grant +1 Energy once per turn start, got +{combatFixture.PlayerState.Energy - energy0}.");
+
+            // Fully blocked enemy hit -> MUST NOT trigger or consume budget
+            int hand0 = combatFixture.PlayerState.Hand.Cards.Count;
+            var blockedResult = new MegaCrit.Sts2.Core.Entities.Creatures.DamageResult(
+                combatFixture.Player.Creature, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move)
+            { BlockedDamage = 8, UnblockedDamage = 0 };
+            await stub.AfterDamageReceived(ctx, combatFixture.Player.Creature, blockedResult,
+                MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, enemy, null);
+            Check(enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.WeakPower>() == 0
+                && combatFixture.PlayerState.Hand.Cards.Count == hand0,
+                "Fully blocked enemy hit must NOT trigger MillFurnaceOrderStub.");
+
+            // Self-damage -> MUST NOT trigger or consume budget
+            var selfHit = new MegaCrit.Sts2.Core.Entities.Creatures.DamageResult(
+                combatFixture.Player.Creature, MegaCrit.Sts2.Core.ValueProps.ValueProp.Unpowered)
+            { UnblockedDamage = 3 };
+            await stub.AfterDamageReceived(ctx, combatFixture.Player.Creature, selfHit,
+                MegaCrit.Sts2.Core.ValueProps.ValueProp.Unpowered, combatFixture.Player.Creature, null);
+            Check(enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.WeakPower>() == 0
+                && combatFixture.PlayerState.Hand.Cards.Count == hand0,
+                "Self-damage must NOT trigger MillFurnaceOrderStub.");
+
+            // Unblocked enemy hit -> triggers! +2 Weak to enemy, +2 draw
+            var enemyHit = new MegaCrit.Sts2.Core.Entities.Creatures.DamageResult(
+                combatFixture.Player.Creature, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move)
+            { UnblockedDamage = 5 };
+            await stub.AfterDamageReceived(ctx, combatFixture.Player.Creature, enemyHit,
+                MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, enemy, null);
+            Check(enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.WeakPower>() == 2
+                && combatFixture.PlayerState.Hand.Cards.Count == hand0 + 2,
+                $"Unblocked enemy hit must apply 2 Weak and draw 2 cards; weak={enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.WeakPower>()}, drew={combatFixture.PlayerState.Hand.Cards.Count - hand0}.");
+
+            // Same turn: enemy-injected Status card must NOT trigger again (shared per-turn budget)
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.Burn));
+            CardModel status1 = combatFixture.Combat.CreateCard(
+                ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Burn))),
+                combatFixture.Player);
+            await stub.AfterCardChangedPiles(status1, PileType.None, enemy.Monster);
+            Check(enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.WeakPower>() == 2
+                && combatFixture.PlayerState.Hand.Cards.Count == hand0 + 2,
+                "Enemy-injected Status card in same turn after enemy damage must NOT re-trigger MillFurnaceOrderStub.");
+
+            // Next turn reset: player-sourced Status card ignored, then enemy-injected Status card triggers!
+            await stub.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            CardModel playerSourceCard = combatFixture.Combat.CreateCard(
+                ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))),
+                combatFixture.Player);
+            CardModel statusPlayer = combatFixture.Combat.CreateCard(
+                ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Burn))),
+                combatFixture.Player);
+            await stub.AfterCardChangedPiles(statusPlayer, PileType.None, playerSourceCard);
+            Check(enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.WeakPower>() == 2
+                && combatFixture.PlayerState.Hand.Cards.Count == hand0 + 2,
+                "Player-sourced Status card must NOT trigger MillFurnaceOrderStub.");
+
+            CardModel statusEnemy = combatFixture.Combat.CreateCard(
+                ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Burn))),
+                combatFixture.Player);
+            await stub.AfterCardChangedPiles(statusEnemy, PileType.None, enemy.Monster);
+            Check(enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.WeakPower>() == 4
+                && combatFixture.PlayerState.Hand.Cards.Count == hand0 + 4,
+                $"Next turn enemy-injected Status card must apply +2 Weak and draw +2 cards; weak={enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.WeakPower>()}, hand={combatFixture.PlayerState.Hand.Cards.Count}.");
+
+            // Same turn after Status trigger: unblocked enemy hit must NOT trigger again
+            await stub.AfterDamageReceived(ctx, combatFixture.Player.Creature, enemyHit,
+                MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, enemy, null);
+            Check(enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.WeakPower>() == 4
+                && combatFixture.PlayerState.Hand.Cards.Count == hand0 + 4,
+                "Enemy damage in same turn after enemy Status trigger must NOT re-trigger MillFurnaceOrderStub.");
         }
     }
 }

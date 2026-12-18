@@ -146,5 +146,8 @@
   "DESCARTES_THINKING_LENS.hegel.description": "斯宾诺莎的额外实践不再叠加，保留沉思镜原有的锁定敌人意图与费用折扣。每场战斗中，连续四张手动牌依次为攻击、技能、攻击、技能时，抽 1 张并获得 4 点格挡，每场仅一次；序列中断则重新计数，自动牌不计。无金币或生命成本，无即时补给，无新遗物。",
   "ZENO_BOLT_SUB_KEY.title": "门闩副匙",
   "ZENO_BOLT_SUB_KEY.description": "每回合你首次打出一张与本回合第1张牌同类型的牌时，将它从弃牌堆拿回手中，本回合耗能变为0，并获得6点格挡。",
-  "ZENO_BOLT_SUB_KEY.flavor": "把例外的核验也织进共同的规程里，法度才既不偏私，也不僵死。"
+  "ZENO_BOLT_SUB_KEY.flavor": "把例外的核验也织进共同的规程里，法度才既不偏私，也不僵死。",
+  "MILL_FURNACE_ORDER_STUB.title": "封炉令存根",
+  "MILL_FURNACE_ORDER_STUB.description": "每回合开始时获得1点能量；每回合你首次受到来自敌方的伤害或被敌人塞入状态牌时，使该敌人获得2层虚弱并让你抽2张牌。",
+  "MILL_FURNACE_ORDER_STUB.flavor": "公权的手只消伸到火星会烧着别人屋檐的地方为止。"
 }

@@ -39,6 +39,7 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, MontesquieuThreeCabinetCharter>();
         ModHelper.AddModelToPool<EventRelicPool, SmithSpectatorLedger>();
         ModHelper.AddModelToPool<EventRelicPool, ZenoBoltSubKey>();
+        ModHelper.AddModelToPool<EventRelicPool, MillFurnaceOrderStub>();
         ModHelper.AddModelToPool<EventRelicPool, DescartesThinkingLens>();
         ModHelper.AddModelToPool<EventRelicPool, AristotleCategoryTablet>();
         ModHelper.AddModelToPool<EventRelicPool, RousseauUncarvedStone>();

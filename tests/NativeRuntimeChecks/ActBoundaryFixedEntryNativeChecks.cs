@@ -1628,7 +1628,7 @@ internal static class ActBoundaryFixedEntryNativeChecks
         Check((int)Get(state, "ActIndex") == 2 && (string)Get(state, "EdgeId") == "WESTERN_EDGE_055"
             && (string)Get(state, "RoomSourceNodeId") == "ADAM_SMITH__FREEDOM_AND_INSTITUTIONS__CORE",
             "The early Smith continuation uses Mill's actual act-two edge 055.");
-        foreach (string name in new[] { "ApplyHarmTest", "ProtectConduct", "Leave" })
+        foreach (string name in new[] { "OpenPublicAction", "ConfirmPublicAction" })
         {
             object action = Enum.Parse(T("MillHarmAction"), name);
             Check((bool)Call("MillHarmFlow", "TryPrepare", state, action)!
