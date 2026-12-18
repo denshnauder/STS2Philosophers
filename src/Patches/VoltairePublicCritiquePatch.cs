@@ -25,10 +25,15 @@ internal static class VoltairePublicCritiquePatch
         VoltairePublicCritique? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         MontesquieuBalanceState? host = shared.MontesquieuBalance;
+        // ENC-222: Only eligible after Act 2 fixed Montesquieu (not Act 1 early Montesquieu -> Kant)
+        // while holding MontesquieuThreeCabinetCharter (Division or Interlock).
+        bool hostIsActTwoFixed = host is { EdgeCommitted: true, ActIndex: 2, IsEarlyQuestion: false };
+        bool hasCharter = saved is not null
+            || run.Players[0].GetRelicById(ModelDb.GetId<MontesquieuThreeCabinetCharter>()) is not null;
         VoltairePublicCritiqueContext context = new(
             RunManager.Instance.IsInProgress, NativeQuestionNodeEvents.IsEntry(run), run.Players.Count == 1,
             run.CurrentActIndex, journey?.RouteId, journey?.CurrentNodeId, journey?.LastFixedAct ?? 0,
-            host is not null && host.EdgeCommitted, host?.IsUsable() == true,
+            hostIsActTwoFixed && hasCharter, host?.IsUsable() == true,
             journey?.ResolvedQuestionActs.Contains(2) == true,
             saved is not null, saved?.IsUsable() == true, saved?.Closed == true,
             canonical is not null);

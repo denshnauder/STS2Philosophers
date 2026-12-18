@@ -3364,5 +3364,21 @@
   "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_D.description": "你合上轮值簿，没有在今天重划三席的界限，只叫众人仍按此前在铁柜上定下的对锁章程各办各差。\n\n老长老同青年录事各自收回桌上的笔墨，廊下很快恢复了往常的对牌声。\n\n亚里士多德把那卷写着政体沿革的羊皮纸收进袖中，向你点点头，起身走出了门廊。",
   "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_D_RESULT.description": "你合上轮值簿，没有在今天重划三席的界限，只叫众人仍按此前在铁柜上定下的对锁章程各办各差。\n\n老长老同青年录事各自收回桌上的笔墨，廊下很快恢复了往常的对牌声。\n\n亚里士多德把那卷写着政体沿革的羊皮纸收进袖中，向你点点头，起身走出了门廊。",
   "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_D.options.FAREWELL_ARISTOTLE.title": "辞别亚里士多德",
-  "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_D.options.FAREWELL_ARISTOTLE.description": ""
+  "ARISTOTLE_CIVIC_INQUIRY.pages.REDESIGN_D.options.FAREWELL_ARISTOTLE.description": "",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.INVITATION.description": "自从你在军需官的铁柜上设了相互掣肘的锁，两边的掌钥人平日总要在锁眼上较劲。可今天一早，向来不对付的军需官和夜巡司竟破天荒地并肩站在你案前，手里一道按着一摞墨迹未干的小册子。\n\n“有人在街角印了这东西！”军需官指着册子上一幅画着两只手在铁柜前相互抓痒的木刻画，“上头指名道姓，说咱们两席对锁不过是唱双簧，轮流拿城门木筹折腾铁匠！只要你盖下城邦印章，我们今夜就去把那家印坊的铅字和木版全封了。”\n\n被押在廊下的印匠擦了擦手上的油墨：“我印的不过是昨日城门口大伙儿亲眼瞧见的延误，一没伪造木筹，二没教唆戌卒抗命。大人们既然说对锁是为了公道，怎么倒怕街上人议论那把锁好不好使？”\n\n伏尔泰正倚在廊柱旁翻看其中一册，闻言抬起头，笑吟吟地用羽毛笔杆敲了敲掌心：“真是一桩奇迹！两把平日里谁也不服谁的锁，一听见有人笑话它们生了锈，立刻就严丝合缝地拧成一把大枷锁了。掌印的朋友，你当初替他们分锁，总不是为了让他们合起伙来锁住整条街的舌头吧？”\n\n军需官把查封令推到印盒旁，等你落印。",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.INVITATION.options.PROTECT_SPEECH.title": "退回查封令，准印册流通并许两席贴文自辩",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.INVITATION.options.PROTECT_SPEECH.description": "",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.INVITATION.options.RESTRICT_SPEECH.title": "在查封令上盖印，命两席将小册子与木版收缴封存",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.INVITATION.options.RESTRICT_SPEECH.description": "",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.INVITATION.options.KEEP_BALANCE.title": "不盖城防大印，也不写护帖，任两席按常例发落",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.INVITATION.options.KEEP_BALANCE.description": "",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_PROTECT.description": "你把那纸查封令折起来推回军需官手边，当众在印盒旁写下批条：凡未伪造军筹、未煽动抗命的街坊印册，官署不得动用公印封版；若册中所记核实有误，准军需官与夜巡司各自印一页答辩贴在旁边。\n\n印匠松了口气，抱起剩下的小册子退出了廊庑。第二天街角果然既挂着那幅画着铁柜的小册子，又贴着军需官连夜写的辩白，过往匠人围着两张纸指指点点，倒把昨日拖延交盾的缘由理得清清楚楚。\n\n伏尔泰把那册木刻画折好揣进怀里，向你脱帽致意：“让错误的字句去跟另一页字句打架好了——只要铅字还能在阳光底下透气，那几把铁锁就不至于在暗地里长满铁锈。”",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_PROTECT.options.LEAVE.title": "维护公开批评",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_PROTECT.options.LEAVE.description": "获得【禁印小册】：失去三匣章程。每回合开始时额外抽1张牌；每当你抽到不可打出的状态牌或诅咒牌时，获得6点格挡并对所有敌人造成8点伤害",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_RESTRICT.description": "你在查封令上盖了印，准许两席联手将那批小册子连同木刻版一并收缴入库。军需官与夜巡司头一回如此默契，不到半个时辰便把街角的印坊清了个干净。\n\n廊下恢复了往日的体面，再没有人敢画图取笑那只对锁的铁柜。只是到傍晚点卯时，几个路过告示牌的铁匠见牌下空空如也，彼此交换了一个眼色，谁也没有再提白日里木筹迟发的事。\n\n伏尔泰看了一眼被抬进库房的木刻版，用鼻尖轻轻哼了一声：“木版是劈碎了。只是不知道明儿夜里，那些没印出来的句子会在哪家酒馆的桌子底下传得更快些。”",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_RESTRICT.options.LEAVE.title": "限制异议",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_RESTRICT.options.LEAVE.description": "",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_BALANCE.description": "你既没有在查封令上盖印，也没有给印匠写保护的批条，只说印坊琐事不归城防大印管辖，叫两席自己按常例发落。\n\n军需官与夜巡司虽然没拿到大印，却还是借着核查火烛的名义去印坊收走了大半册子；印匠则趁夜把剩下的半袋木字搬去了偏巷。\n\n伏尔泰掸了掸袖口上的纸屑，夹起手杖，头也不回地往街市深处走去。",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_BALANCE.options.LEAVE.title": "辞别伏尔泰",
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_BALANCE.options.LEAVE.description": ""
 }

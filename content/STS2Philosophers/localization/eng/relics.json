@@ -153,5 +153,8 @@
   "ARISTOTLE_ROTATION_LEDGER.title": "Rotation Ledger",
   "ARISTOTLE_ROTATION_LEDGER.description": "{Rotation:choose(At the end of each turn, you may place up to 1 card from your hand on top of your draw pile; if its type differs from the previous card placed, draw 1 extra card at the start of next turn, and on the first trigger each combat permanently Upgrade that card.|Your 1st Attack played each turn deals extra damage equal to 4 times the number of cards played earlier this turn.)}",
   "ARISTOTLE_ROTATION_LEDGER.flavor": "Only one who knows how to be governed in turn truly knows how to hold the seal.",
-  "ARISTOTLE_ROTATION_LEDGER.selectionPrompt": "Choose up to 1 card to place on top of your draw pile."
+  "ARISTOTLE_ROTATION_LEDGER.selectionPrompt": "Choose up to 1 card to place on top of your draw pile.",
+  "VOLTAIRE_BANNED_PAMPHLET.title": "Banned Pamphlet",
+  "VOLTAIRE_BANNED_PAMPHLET.description": "At the start of each turn, draw 1 extra card. Whenever you draw an Unplayable Status or Curse card, gain 6 Block and deal 8 damage to ALL enemies.",
+  "VOLTAIRE_BANNED_PAMPHLET.flavor": "So long as lead type can breathe in sunlight, iron locks will not rust shut in the dark."
 }

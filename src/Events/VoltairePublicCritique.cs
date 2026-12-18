@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -13,7 +14,7 @@ namespace STS2Philosophers;
 public sealed class VoltairePublicCritique : EventModel
 {
     private const string LocalizationRoot = "VOLTAIRE_PUBLIC_CRITIQUE";
-    private const string PageRoot = "VOLTAIRE_TOLERANCE";
+    private const string PageRoot = "VOLTAIRE_PUBLIC_CRITIQUE";
     private int _resolving;
     private bool _ready;
     private bool _blocked;
@@ -72,10 +73,20 @@ public sealed class VoltairePublicCritique : EventModel
                 }
                 VoltaireToleranceFlow.Apply(state, state.PendingAction);
                 state.PendingAction = VoltaireToleranceAction.None;
+                if (state.Closed && state.Conclusion == VoltaireToleranceConclusion.Protect
+                    && !await EnsureBannedPamphletGrantedAsync())
+                {
+                    Block("VoltairePublicCritique could not verify Banned Pamphlet replacement."); return;
+                }
                 if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
                 {
                     Block("VoltairePublicCritique recovered choice persistence is unknown."); return;
                 }
+            }
+            if (state.Closed && state.Conclusion == VoltaireToleranceConclusion.Protect
+                && !await EnsureBannedPamphletGrantedAsync())
+            {
+                Block("VoltairePublicCritique could not verify Banned Pamphlet replacement."); return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -112,6 +123,11 @@ public sealed class VoltairePublicCritique : EventModel
                 Block($"VoltairePublicCritique choice could not commit: {action}."); return;
             }
             VoltaireToleranceFlow.Apply(state, action);
+            if (state.Closed && state.Conclusion == VoltaireToleranceConclusion.Protect
+                && !await EnsureBannedPamphletGrantedAsync())
+            {
+                Block("VoltairePublicCritique could not verify Banned Pamphlet replacement."); return;
+            }
             if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
             {
                 Block($"VoltairePublicCritique committed choice persistence is unknown: {action}."); return;
@@ -120,6 +136,17 @@ public sealed class VoltairePublicCritique : EventModel
         }
         catch (Exception exception) { Block($"VoltairePublicCritique choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
+    }
+
+    private async Task<bool> EnsureBannedPamphletGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<VoltaireBannedPamphlet>().Any()) return true;
+        MontesquieuThreeCabinetCharter? charter = Owner.Relics.OfType<MontesquieuThreeCabinetCharter>().FirstOrDefault();
+        if (charter is not null)
+            await RelicCmd.Remove(charter);
+        await RelicCmd.Obtain<VoltaireBannedPamphlet>(Owner);
+        return Owner.Relics.OfType<VoltaireBannedPamphlet>().Any();
     }
 
     private static int ActiveActIndex() => 1;

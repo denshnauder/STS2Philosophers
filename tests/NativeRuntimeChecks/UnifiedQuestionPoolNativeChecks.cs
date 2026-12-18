@@ -168,6 +168,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckZenoRedesignedBranchesAndBoltSubKeyAsync();
             await CheckMillRedesignedAndFurnaceOrderStubAsync();
             await CheckAristotleRedesignedAndRotationLedgerAsync();
+            await CheckVoltaireAndBannedPamphletAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -910,6 +911,128 @@ internal static class UnifiedQuestionPoolNativeChecks
             await (Task)placeMethod.Invoke(restored, [atk2])!;
             Check(!atk2.IsUpgraded,
                 "After reload, Rotation must NOT permanently upgrade a second card in the same combat.");
+        }
+    }
+
+    private static async Task CheckVoltaireAndBannedPamphletAsync()
+    {
+        ModelDb.Inject(typeof(VoltairePublicCritique));
+        ModelDb.Inject(typeof(VoltaireBannedPamphlet));
+        ModelDb.Inject(typeof(MontesquieuThreeCabinetCharter));
+        object graph = Call("WesternRouteGraph", "LoadEmbedded")!;
+
+        // 1. Act 2 fixed Montesquieu + MontesquieuThreeCabinetCharter -> Act 2 '?' draws VoltairePublicCritique
+        //    -> Act 3 fixed opens KantUniversalization.
+        {
+            var (fixture, run, _, _, _) = BuildRun(typeof(PlatoCivicSeal), 1, 2);
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object journey = Get(shared, "WesternJourney");
+            Put(journey, "LastFixedAct", 2);
+            object mState = Call("MontesquieuBalanceState", "CreateAt", "MONTESQUIEU_BALANCE:VOLT:2", 2, "WESTERN_EDGE_114")!;
+            Check((bool)Call("MontesquieuBalanceFlow", "TryPrepare", mState, Enum.Parse(T("MontesquieuBalanceAction"), "BalanceFactions"))!
+                && (bool)Call("MontesquieuBalanceFlow", "TryCommitPending", mState, journey, graph)!
+                && (bool)Call("MontesquieuBalanceFlow", "TryPrepare", mState, Enum.Parse(T("MontesquieuBalanceAction"), "Leave"))!
+                && (bool)Call("MontesquieuBalanceFlow", "TryCommitPending", mState, journey, graph)!,
+                "Act 2 fixed Montesquieu accept commits cleanly.");
+            Put(shared, "MontesquieuBalance", mState);
+
+            var charter = (MontesquieuThreeCabinetCharter)ModelDb.Relic<MontesquieuThreeCabinetCharter>().ToMutable();
+            charter.Owner = fixture.Player;
+            Put(charter, "CharterVariantPayload", "interlock");
+            var relics = (List<RelicModel>)fixture.Player.Relics;
+            relics.Clear();
+            relics.Add(charter);
+
+            SetPoolSelector(total => total - 1);
+            Check(run.Act.PullNextEvent(run) is VoltairePublicCritique,
+                "Act 2 '?' after Act 2 fixed Montesquieu with Charter must draw VoltairePublicCritique.");
+            SetPoolSelector(null);
+
+            // Commit Page B (ProtectSpeech -> Leave)
+            object vState = Get(shared, "VoltairePublicCritique");
+            Call("VoltaireToleranceFlow", "Apply", vState, Enum.Parse(T("VoltaireToleranceAction"), "ProtectSpeech"));
+            Call("VoltaireToleranceFlow", "Apply", vState, Enum.Parse(T("VoltaireToleranceAction"), "Leave"));
+
+            // Act 3 fixed opens KantUniversalization
+            Set(run, "_currentActIndex", 2);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepKant = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepKant)!
+                && prepKant[1] is EventRoom { CanonicalEvent: KantUniversalization },
+                "After Voltaire in Act 2, Act 3 fixed must open KantUniversalization.");
+        }
+
+        // 2. Act 1 early Montesquieu (IsEarlyQuestion == true) must NOT enter VoltairePublicCritique in Act 2 '?'.
+        {
+            var (fixture, run, _, _, vanilla) = BuildRun(typeof(PlatoCivicSeal), 1, 2);
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object journey = Get(shared, "WesternJourney");
+            object mEarly = Call("MontesquieuBalanceState", "CreateActOneQuestion", "MONTESQUIEU_BALANCE:VOLT:1")!;
+            Check((bool)Call("MontesquieuBalanceFlow", "TryPrepare", mEarly, Enum.Parse(T("MontesquieuBalanceAction"), "BalanceFactions"))!
+                && (bool)Call("MontesquieuBalanceFlow", "TryCommitPending", mEarly, journey, graph)!
+                && (bool)Call("MontesquieuBalanceFlow", "TryPrepare", mEarly, Enum.Parse(T("MontesquieuBalanceAction"), "Leave"))!
+                && (bool)Call("MontesquieuBalanceFlow", "TryCommitPending", mEarly, journey, graph)!,
+                "Act 1 early Montesquieu accept commits cleanly.");
+            Put(shared, "MontesquieuBalance", mEarly);
+            Put(journey, "LastFixedAct", 2);
+
+            var charter = (MontesquieuThreeCabinetCharter)ModelDb.Relic<MontesquieuThreeCabinetCharter>().ToMutable();
+            charter.Owner = fixture.Player;
+            var relics = (List<RelicModel>)fixture.Player.Relics;
+            relics.Clear();
+            relics.Add(charter);
+
+            SetPoolSelector(total => total - 1);
+            EventModel picked = run.Act.PullNextEvent(run);
+            SetPoolSelector(null);
+            Check(picked is not VoltairePublicCritique && vanilla.Any(v => Equals(v.Id, picked.Id)),
+                "Act 1 early Montesquieu must NOT unlock VoltairePublicCritique in Act 2 '?'.");
+        }
+
+        // 3. VoltaireBannedPamphlet native combat check:
+        //    +1 ModifyHandDraw, playable Strike does NOT trigger, each Unplayable Burn/Curse triggers +6 Block & 8 AoE damage.
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(PlatoCivicSeal), 1])!;
+            var combatFixture = (NativeRuntimeFixture)tuple[0]!;
+            var turnType = typeof(CombatManager).Assembly.GetType("MegaCrit.Sts2.Core.Combat.CombatTurnState")!;
+            var turn = Activator.CreateInstance(turnType, combatFixture.Combat)!;
+            Set(turn, "IsInProgress", true);
+            Set(CombatManager.Instance, "_turnState", turn);
+            var pamphlet = (VoltaireBannedPamphlet)ModelDb.Relic<VoltaireBannedPamphlet>().ToMutable();
+            pamphlet.Owner = combatFixture.Player;
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(pamphlet);
+            await combatFixture.Begin();
+
+            Check(pamphlet.ModifyHandDraw(combatFixture.Player, 5m) == 6m,
+                "VoltaireBannedPamphlet must add +1 to ModifyHandDraw.");
+
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.Burn));
+            CardModel strike = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardModel burn1 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Burn))), combatFixture.Player);
+            CardModel burn2 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Burn))), combatFixture.Player);
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+            var enemy = combatFixture.Combat.Enemies[0];
+            int block0 = combatFixture.Player.Creature.Block;
+            int hp0 = enemy.CurrentHp;
+
+            // Playable Attack -> no trigger
+            await pamphlet.AfterCardDrawn(ctx, strike, true);
+            Check(combatFixture.Player.Creature.Block == block0 && enemy.CurrentHp == hp0,
+                "Playable Attack card must NOT trigger VoltaireBannedPamphlet.");
+
+            // 1st Unplayable Burn -> +6 Block, 8 damage to enemy
+            await pamphlet.AfterCardDrawn(ctx, burn1, true);
+            Check(combatFixture.Player.Creature.Block == block0 + 6 && enemy.CurrentHp == hp0 - 8,
+                $"1st Unplayable Burn must grant +6 Block and deal 8 damage; block={combatFixture.Player.Creature.Block - block0}, dmg={hp0 - enemy.CurrentHp}.");
+
+            // 2nd Unplayable Burn in same turn -> triggers again per card! (+12 Block, 16 total damage)
+            await pamphlet.AfterCardDrawn(ctx, burn2, false);
+            Check(combatFixture.Player.Creature.Block == block0 + 12 && enemy.CurrentHp == hp0 - 16,
+                $"2nd Unplayable Burn must also trigger (+12 Block, 16 dmg total); block={combatFixture.Player.Creature.Block - block0}, dmg={hp0 - enemy.CurrentHp}.");
         }
     }
 }
