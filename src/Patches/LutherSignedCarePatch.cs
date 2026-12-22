@@ -8,6 +8,35 @@ internal static class LutherSignedCarePatch
 {
     internal static Task InsertAtBoundaryAsync() => Task.CompletedTask;
 
+    // ENC-224: Act 2 '?' unified-pool entry after redesigned Augustine Page B (Wax) or Page C (Division Seal).
+    internal static EventModel? TrySelectNative(RunState run)
+    {
+        if (FixedEntryScope.Active || !NativeQuestionNodeEvents.IsEntry(run) || run.CurrentActIndex != 1
+            || run.Players.Count != 1
+            || !PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null)
+            return null;
+        if (shared.AugustinePromise is not { IsRedesigned: true, Closed: true, GrantsSuccessor: true } predecessor)
+            return null;
+        if (shared.LutherSignedCare is { Closed: true }) return null;
+        var player = run.Players[0];
+        bool holdsExpectedRelic = predecessor.GrantsWax
+            ? player.GetRelicById(ModelDb.GetId<AugustinePromiseWax>()) is not null
+            : player.GetRelicById(ModelDb.GetId<PlatoCivicSeal>()) is PlatoCivicSeal seal
+              && seal.ResolveVariant() == PlatoCivicSealVariant.Division;
+        if (!holdsExpectedRelic) return null;
+
+        LutherSignedCare? canonical;
+        try { canonical = ModelDb.Event<LutherSignedCare>(); }
+        catch (Exception exception) { Log.Error($"[STS2Philosophers] Luther event unavailable: {exception}"); return null; }
+        if (run.VisitedEventIds.Contains(canonical.Id)) return null;
+
+        var candidate = shared.LutherSignedCare ?? LutherSignedCareState.Create(
+            $"LUTHER_SIGNED_CARE:{run.Rng.Seed}:2", predecessor.InstanceId);
+        if (!candidate.IsUsable()) return null;
+        shared.LutherSignedCare = candidate;
+        return canonical;
+    }
+
     // Resume an allocated record at a real node; never create or reserve another instance.
     internal static EventModel? TrySelectExistingNative(RunState run)
     {

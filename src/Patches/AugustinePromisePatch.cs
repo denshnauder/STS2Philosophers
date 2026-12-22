@@ -25,10 +25,19 @@ internal static class AugustinePromisePatch
             && shared.ZenoCivicChallenge is { IsRedesigned: true, Closed: true, Stage: ZenoCivicStage.ConditionalException }
             && player?.GetRelicById(ModelDb.GetId<PlatoCivicSeal>()) is PlatoCivicSeal divSeal
             && divSeal.ResolveVariant() == PlatoCivicSealVariant.Division;
-        bool edgeEligible = fromZenoConditional
-            || (journey is not null && WesternRouteGraph.LoadEmbedded()
-                .GetEligibleEdges(journey, "Fixed")
-                .Any(edge => edge.EdgeId == AugustinePromiseState.CompletionEdgeId));
+        if (fromZenoConditional)
+        {
+            if (saved is { Closed: true }) return null;
+            var fixedCandidate = saved ?? AugustinePromiseState.CreateRedesigned(
+                $"AUGUSTINE_PROMISE:{run.Rng.Seed}:2");
+            if (journey is null || !AugustinePromiseFlow.IsRouteConsistent(fixedCandidate, journey)) return null;
+            shared.AugustinePromise = fixedCandidate;
+            Log.Info("[STS2Philosophers] Presenting redesigned Augustine at Act 2 fixed boundary after Zeno Conditional Exception.");
+            return canonical;
+        }
+        bool edgeEligible = journey is not null && WesternRouteGraph.LoadEmbedded()
+            .GetEligibleEdges(journey, "Fixed")
+            .Any(edge => edge.EdgeId == AugustinePromiseState.CompletionEdgeId);
         AugustinePromiseTriggerContext context = new(
             manager.IsInProgress,
             NativeQuestionNodeEvents.IsEntry(run),

@@ -25,6 +25,23 @@ internal static class AquinasBridgeNoticePatch
             && shared.AristotleCivicInquiry is { IsRedesigned: true, Closed: true, Stage: AristotleCivicInquiryStage.RotationBranch }
             && player?.GetRelicById(ModelDb.GetId<AristotleRotationLedger>()) is AristotleRotationLedger rotLedger
             && rotLedger.ResolveVariant() == AristotleLedgerVariant.Rotation;
+        bool fromAugustinePromise = FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && shared.AugustinePromise is { IsRedesigned: true, Closed: true, GrantsSuccessor: true } aug
+            && (aug.GrantsWax
+                ? player?.GetRelicById(ModelDb.GetId<AugustinePromiseWax>()) is not null
+                : player?.GetRelicById(ModelDb.GetId<PlatoCivicSeal>()) is PlatoCivicSeal divSeal
+                  && divSeal.ResolveVariant() == PlatoCivicSealVariant.Division);
+        if (fromAugustinePromise)
+        {
+            if (saved is { Closed: true }) return null;
+            var augCandidate = saved ?? AquinasBridgeNoticeState.Create(
+                $"AQUINAS_BRIDGE_NOTICE:{run.Rng.Seed}:3");
+            if (journey is null || !augCandidate.IsUsable()) return null;
+            shared.AquinasBridgeNotice = augCandidate;
+            Log.Info("[STS2Philosophers] Presenting Aquinas at Act 3 fixed boundary after redesigned Augustine.");
+            return canonical;
+        }
         bool eligible = fromAristotleRotation
             || (journey is not null && WesternRouteGraph.LoadEmbedded()
                 .GetEligibleEdges(journey, "Fixed")

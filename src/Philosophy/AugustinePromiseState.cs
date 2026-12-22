@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace STS2Philosophers;
 
 internal enum AugustinePromiseStage
@@ -9,6 +11,11 @@ internal enum AugustinePromiseStage
     ResultPublic,
     ResultPrivate,
     ResultUnused,
+    // ENC-224 redesigned Act 2 fixed pages (Version == 2).
+    BarbicanOath,
+    StampedOath,
+    SharedBarbicanWatch,
+    ShelvedLedger,
 }
 
 internal enum AugustinePromiseAction
@@ -23,6 +30,13 @@ internal enum AugustinePromiseAction
     RepairPrivate,
     UseNoCrew,
     Leave,
+    // ENC-224 redesigned Act 2 fixed actions (Version == 2).
+    StampPublicGuarantee,
+    JoinBarbicanLabor,
+    ShelveOldLedger,
+    ConfirmPublicGuarantee,
+    ConfirmSharedLabor,
+    BidFarewell,
 }
 
 internal enum AugustinePledge { None, Public, Private, Undeclared }
@@ -31,6 +45,7 @@ internal enum AugustineWork { None, Public, Private, Unused }
 internal sealed class AugustinePromiseState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "PLATO__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string AdoptedNodeId = "AUGUSTINE_OF_HIPPO__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_019";
@@ -47,7 +62,33 @@ internal sealed class AugustinePromiseState
     public bool EdgeCommitted { get; set; }
     public bool Closed { get; set; }
 
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsWax => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(AugustinePromiseAction.ConfirmPublicGuarantee);
+
+    [JsonIgnore]
+    public bool GrantsSuccessor => IsRedesigned && Closed && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(AugustinePromiseAction.ConfirmPublicGuarantee)
+            || ConfirmedActions.Contains(AugustinePromiseAction.ConfirmSharedLabor));
+
     public static AugustinePromiseState Create(string instanceId) => new() { InstanceId = instanceId };
+
+    public static AugustinePromiseState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        Stage = AugustinePromiseStage.BarbicanOath,
+        PendingAction = AugustinePromiseAction.None,
+        ConfirmedActions = [],
+        Pledge = AugustinePledge.None,
+        Work = AugustineWork.None,
+        FixedSlotResolved = false,
+        EdgeCommitted = false,
+        Closed = false,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -57,6 +98,7 @@ internal sealed class AugustinePromiseState
 
     public bool IsUsable()
     {
+        if (Version == RedesignedVersion) return IsUsableRedesigned();
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || !Enum.IsDefined(Pledge) || !Enum.IsDefined(Work)
@@ -110,10 +152,47 @@ internal sealed class AugustinePromiseState
             && (Stage != AugustinePromiseStage.ResultDeclined || Pledge == AugustinePledge.None)
             && (!Closed || result);
     }
+
+    private bool IsUsableRedesigned()
+    {
+        if (string.IsNullOrWhiteSpace(InstanceId)
+            || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+            || ConfirmedActions is null || ConfirmedActions.Count > 2
+            || ConfirmedActions.Any(action => !Enum.IsDefined(action))) return false;
+        AugustinePromiseStage replay = AugustinePromiseStage.BarbicanOath;
+        bool closed = false;
+        bool adopted = false;
+        foreach (AugustinePromiseAction action in ConfirmedActions)
+        {
+            if (closed || !AugustinePromiseFlow.Options(replay).Contains(action)) return false;
+            replay = AugustinePromiseFlow.NextRedesigned(replay, action);
+            if (AugustinePromiseFlow.IsTerminalRedesignedAction(action))
+            {
+                closed = true;
+                adopted = action is AugustinePromiseAction.ConfirmPublicGuarantee or AugustinePromiseAction.ConfirmSharedLabor;
+            }
+        }
+        return replay == Stage && closed == Closed && FixedSlotResolved == closed && EdgeCommitted == adopted
+            && (PendingAction == AugustinePromiseAction.None
+                || !Closed && AugustinePromiseFlow.Options(Stage).Contains(PendingAction));
+    }
 }
 
 internal static class AugustinePromiseFlow
 {
+    public static bool IsTerminalRedesignedAction(AugustinePromiseAction action) => action is
+        AugustinePromiseAction.ConfirmPublicGuarantee
+        or AugustinePromiseAction.ConfirmSharedLabor
+        or AugustinePromiseAction.BidFarewell;
+
+    public static AugustinePromiseStage NextRedesigned(AugustinePromiseStage stage, AugustinePromiseAction action) => (stage, action) switch
+    {
+        (AugustinePromiseStage.BarbicanOath, AugustinePromiseAction.StampPublicGuarantee) => AugustinePromiseStage.StampedOath,
+        (AugustinePromiseStage.BarbicanOath, AugustinePromiseAction.JoinBarbicanLabor) => AugustinePromiseStage.SharedBarbicanWatch,
+        (AugustinePromiseStage.BarbicanOath, AugustinePromiseAction.ShelveOldLedger) => AugustinePromiseStage.ShelvedLedger,
+        _ => stage,
+    };
+
     public static IReadOnlyList<AugustinePromiseAction> Options(AugustinePromiseStage stage) => stage switch
     {
         AugustinePromiseStage.Invitation => [AugustinePromiseAction.AcceptInvitation, AugustinePromiseAction.DeclineInvitation],
@@ -122,12 +201,25 @@ internal static class AugustinePromiseFlow
         AugustinePromiseStage.NewFact => [AugustinePromiseAction.RepairPublic,
             AugustinePromiseAction.RepairPrivate, AugustinePromiseAction.UseNoCrew],
         >= AugustinePromiseStage.ResultDeclined and <= AugustinePromiseStage.ResultUnused => [AugustinePromiseAction.Leave],
+        // ENC-224 redesigned Act 2 fixed options.
+        AugustinePromiseStage.BarbicanOath =>
+            [AugustinePromiseAction.StampPublicGuarantee, AugustinePromiseAction.JoinBarbicanLabor, AugustinePromiseAction.ShelveOldLedger],
+        AugustinePromiseStage.StampedOath => [AugustinePromiseAction.ConfirmPublicGuarantee],
+        AugustinePromiseStage.SharedBarbicanWatch => [AugustinePromiseAction.ConfirmSharedLabor],
+        AugustinePromiseStage.ShelvedLedger => [AugustinePromiseAction.BidFarewell],
         _ => [],
     };
 
     public static bool IsRouteConsistent(AugustinePromiseState state, WesternJourneyState journey)
     {
-        if (!state.IsUsable() || !journey.CompletedEdgeIds.Contains(AugustinePromiseState.RequiredEdgeId)
+        if (!state.IsUsable()) return false;
+        if (state.IsRedesigned)
+        {
+            if (journey.RetainedEnding) return false;
+            if (!state.FixedSlotResolved) return journey.LastFixedAct is 1 or 2;
+            return journey.LastFixedAct is 2 or 3;
+        }
+        if (!journey.CompletedEdgeIds.Contains(AugustinePromiseState.RequiredEdgeId)
             || !journey.ResolvedQuestionActs.Contains(1) || journey.RetainedEnding) return false;
         if (!state.FixedSlotResolved)
             return journey.LastFixedAct is 1 or 2 && journey.CurrentNodeId == AugustinePromiseState.SourceNodeId
@@ -154,6 +246,35 @@ internal static class AugustinePromiseFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == AugustinePromiseAction.None) return false;
         AugustinePromiseAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            bool adoptsRedesigned = action is AugustinePromiseAction.ConfirmPublicGuarantee or AugustinePromiseAction.ConfirmSharedLabor;
+            bool declinesRedesigned = action == AugustinePromiseAction.BidFarewell;
+            if (adoptsRedesigned)
+            {
+                if (!journey.CompletedEdgeIds.Contains(AugustinePromiseState.CompletionEdgeId))
+                    graph.TryApply(journey, AugustinePromiseState.CompletionEdgeId);
+                if (journey.LastFixedAct < 2) journey.LastFixedAct = 2;
+                state.Pledge = action == AugustinePromiseAction.ConfirmPublicGuarantee
+                    ? AugustinePledge.Public : AugustinePledge.Private;
+                state.Work = action == AugustinePromiseAction.ConfirmPublicGuarantee
+                    ? AugustineWork.Public : AugustineWork.Private;
+            }
+            else if (declinesRedesigned)
+            {
+                if (!journey.DeclinedFixedActs.Contains(2))
+                    graph.TryDecline(journey, "Fixed", 2);
+                if (journey.LastFixedAct < 2) journey.LastFixedAct = 2;
+            }
+            state.Stage = NextRedesigned(state.Stage, action);
+            state.Closed = IsTerminalRedesignedAction(action);
+            state.FixedSlotResolved |= state.Closed;
+            state.EdgeCommitted |= adoptsRedesigned;
+            state.ConfirmedActions.Add(action);
+            state.PendingAction = AugustinePromiseAction.None;
+            return IsRouteConsistent(state, journey);
+        }
+
         bool adopts = action is AugustinePromiseAction.RepairPublic or AugustinePromiseAction.RepairPrivate;
         bool declines = action is AugustinePromiseAction.DeclineInvitation or AugustinePromiseAction.UseNoCrew;
         if (adopts && !graph.TryApply(journey, AugustinePromiseState.CompletionEdgeId)

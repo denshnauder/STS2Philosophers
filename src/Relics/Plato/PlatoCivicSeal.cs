@@ -391,7 +391,7 @@ public sealed class PlatoCivicSeal : WesternPracticeRelic
             || !ReferenceEquals(run.Players[0], Owner) || !IsSoleDoctrine
             || !PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             || shared?.WesternJourney is not { } journey
-            || shared.AugustinePromise is not { EdgeCommitted: true, Closed: true } state
+            || shared.AugustinePromise is not { EdgeCommitted: true, Closed: true, IsRedesigned: false } state
             || state.Work is not (AugustineWork.Public or AugustineWork.Private)
             || !AugustinePromiseFlow.IsRouteConsistent(state, journey)) return false;
         work = state.Work;

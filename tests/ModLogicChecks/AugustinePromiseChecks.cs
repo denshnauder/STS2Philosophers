@@ -155,6 +155,62 @@ internal static class AugustinePromiseChecks
                     && relics.RootElement.TryGetProperty($"PLATO_CIVIC_SEAL.augustine.{branch}.description", out _),
                     "The new practice has bilingual relic tips.");
         }
-        Console.WriteLine("Augustine promise checks passed: ten saved event paths, 019/020/016 exclusivity, combat receipts and bilingual copy.");
+        RunRedesignedEnc224Checks();
+        Console.WriteLine("Augustine promise checks passed: ten legacy paths, ENC-224 Act 2 redesigned paths, Promise Wax state, 019/020/016 exclusivity, combat receipts and bilingual copy.");
+    }
+
+    private static void RunRedesignedEnc224Checks()
+    {
+        // 1. AugustinePromiseWaxState lifecycle & save/reload recovery
+        var wax = new AugustinePromiseWaxState();
+        Check(wax.TryMarkSealed(1, "STRIKE_IRONCLAD", 0) && !wax.TryMarkSealed(1, "STRIKE_IRONCLAD", 0),
+            "ENC-224: seals once on combat start.");
+        Check(!wax.ShouldReturnOnTurn(1) && wax.ShouldReturnOnTurn(2),
+            "ENC-224: sealed card returns on next turn, not same turn.");
+        string encoded = wax.Encode();
+        Check(AugustinePromiseWaxState.TryDecode(encoded, out AugustinePromiseWaxState reloaded)
+            && reloaded.SealedPendingReturn && reloaded.SealedCardId == "STRIKE_IRONCLAD",
+            "ENC-224: mid-combat save/reload preserves sealed card state.");
+        Check(reloaded.TryMarkReturned(2) && !reloaded.TryMarkReturned(2) && !reloaded.ShouldReturnOnTurn(3),
+            "ENC-224: returns once on Turn 2 and does not duplicate on Turn 3.");
+        Check(reloaded.IsReturnedCardFreeOnTurn(2) && !reloaded.IsReturnedCardFreeOnTurn(3),
+            "ENC-224: 0-cost applies only on return turn.");
+        Check(!AugustinePromiseWaxState.TryDecode("not-json", out _),
+            "ENC-224: malformed wax payload is rejected.");
+
+        // 2. Redesigned Act 2 three branches (B: Wax+Successor, C: Seal+Successor, D: Declined/NoSuccessor)
+        WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
+        foreach (var (first, second, expectWax, expectSuccessor) in new[]
+        {
+            (AugustinePromiseAction.StampPublicGuarantee, AugustinePromiseAction.ConfirmPublicGuarantee, true, true),
+            (AugustinePromiseAction.JoinBarbicanLabor, AugustinePromiseAction.ConfirmSharedLabor, false, true),
+            (AugustinePromiseAction.ShelveOldLedger, AugustinePromiseAction.BidFarewell, false, false),
+        })
+        {
+            WesternJourneyState journey = graph.Start(AugustinePromiseState.SourceNodeId);
+            var run = new PhilosophyRunState
+            {
+                WesternJourney = journey,
+                AugustinePromise = AugustinePromiseState.CreateRedesigned("AUGUSTINE:enc224:2"),
+            };
+            run = Commit(run, graph, first);
+            run = Commit(run, graph, second);
+            var state = run.AugustinePromise!;
+            Check(state.IsRedesigned && state.Closed
+                && state.GrantsWax == expectWax
+                && state.GrantsSuccessor == expectSuccessor,
+                $"ENC-224 branch {second} flags must match.");
+        }
+
+        // 3. Relic localization checks
+        foreach (string language in new[] { "zhs", "eng" })
+        {
+            using JsonDocument relics = JsonDocument.Parse(File.ReadAllText(
+                $"content/STS2Philosophers/localization/{language}/relics.json"));
+            foreach (string key in new[] { "title", "description", "flavor", "selectionPrompt" })
+                Check(relics.RootElement.TryGetProperty($"AUGUSTINE_PROMISE_WAX.{key}", out var v)
+                    && !string.IsNullOrWhiteSpace(v.GetString()),
+                    $"Missing AUGUSTINE_PROMISE_WAX.{key} in {language}/relics.json.");
+        }
     }
 }

@@ -160,5 +160,9 @@
   "MARCUS_CAMPAIGN_JOURNAL.title": "随军手记",
   "MARCUS_CAMPAIGN_JOURNAL.description": "每回合开始时，选择1张手牌在本场战斗中升级，并获得6点格挡；每回合你首次打出升级过的牌时，获得1点能量并抽1张牌。",
   "MARCUS_CAMPAIGN_JOURNAL.flavor": "不必指望旁人先变得合你心意，把眼前这一件本分做稳。",
-  "MARCUS_CAMPAIGN_JOURNAL.selectionPrompt": "选择1张手牌在本场战斗中升级"
+  "MARCUS_CAMPAIGN_JOURNAL.selectionPrompt": "选择1张手牌在本场战斗中升级",
+  "AUGUSTINE_PROMISE_WAX.title": "守诺印蜡",
+  "AUGUSTINE_PROMISE_WAX.description": "每场战斗开始时，选择1张手牌封入蜡印并获得12点格挡；下回合开始时将该牌加入手中，使其本场战斗升级且本回合耗能变为0。",
+  "AUGUSTINE_PROMISE_WAX.flavor": "当一句诺言肯替软弱的人挡住迎面而来的第一阵风，信实就成了比城砖更牢靠的护墙。",
+  "AUGUSTINE_PROMISE_WAX.selectionPrompt": "选择1张手牌封入蜡印"
 }

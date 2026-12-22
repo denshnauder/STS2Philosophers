@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -15,13 +16,14 @@ public sealed class AugustinePromise : EventModel
     private bool _blocked;
 
     public override MegaCrit.Sts2.Core.Localization.LocString InitialDescription =>
-        L10NLookup($"{LocalizationRoot}.pages.INVITATION.description");
+        L10NLookup($"{LocalizationRoot}.pages.BARBICAN_OATH.description");
 
     public override IEnumerable<MegaCrit.Sts2.Core.Localization.LocString> GameInfoOptions =>
         new[]
         {
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.ACCEPT_INVITATION"),
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.DECLINE_INVITATION"),
+            L10NLookup($"{LocalizationRoot}.pages.BARBICAN_OATH.options.STAMP_PUBLIC_GUARANTEE"),
+            L10NLookup($"{LocalizationRoot}.pages.BARBICAN_OATH.options.JOIN_BARBICAN_LABOR"),
+            L10NLookup($"{LocalizationRoot}.pages.BARBICAN_OATH.options.SHELVE_OLD_LEDGER"),
         };
 
     // A disabled option keeps the native event open while its awaited start hook
@@ -63,10 +65,15 @@ public sealed class AugustinePromise : EventModel
                 return;
             }
             if (state.PendingAction != AugustinePromiseAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved AugustinePromise choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsWax && !await EnsurePromiseWaxGrantedAsync())
+            {
+                Block("AugustinePromise could not verify Promise Wax replacement on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -108,7 +115,7 @@ public sealed class AugustinePromise : EventModel
                 Block($"AugustinePromise prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"AugustinePromise choice could not commit: {action}.");
                 return;
@@ -128,6 +135,29 @@ public sealed class AugustinePromise : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, AugustinePromiseState state)
+    {
+        if (!CommitPending(shared, state)) return false;
+        if (state.GrantsWax && !await EnsurePromiseWaxGrantedAsync()) return false;
+        return true;
+    }
+
+    private async Task<bool> EnsurePromiseWaxGrantedAsync()
+    {
+        if (Owner is null) return false;
+        PlatoCivicSeal? seal = Owner.Relics.OfType<PlatoCivicSeal>().FirstOrDefault();
+        if (Owner.Relics.OfType<AugustinePromiseWax>().Any())
+        {
+            if (seal is not null)
+                await RelicCmd.Remove(seal);
+            return true;
+        }
+        if (seal is not null)
+            await RelicCmd.Remove(seal);
+        await RelicCmd.Obtain<AugustinePromiseWax>(Owner);
+        return Owner.Relics.OfType<AugustinePromiseWax>().Any();
     }
 
     private static bool CommitPending(PhilosophyRunState shared, AugustinePromiseState state) =>
@@ -155,8 +185,15 @@ public sealed class AugustinePromise : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{AugustinePromiseFlow.StageKey(stage)}.options.{AugustinePromiseFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                OptionHoverTips(action)))
             .ToArray();
+    }
+
+    private static IReadOnlyList<IHoverTip> OptionHoverTips(AugustinePromiseAction action)
+    {
+        if (action == AugustinePromiseAction.ConfirmPublicGuarantee)
+            return HoverTipFactory.FromRelicExcludingItself<AugustinePromiseWax>().ToArray();
+        return Array.Empty<IHoverTip>();
     }
 
     private AugustinePromiseState? TryRestoreState()

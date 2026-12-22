@@ -141,7 +141,7 @@ internal static class NativeQuestionNodeEvents
 
     private static bool IsDoctrineCarrier(RelicModel carrier) => carrier is WesternPracticeRelic
         or MontesquieuThreeCabinetCharter or SmithSpectatorLedger or ZenoBoltSubKey or MillFurnaceOrderStub
-        or AristotleRotationLedger or VoltaireBannedPamphlet or MarcusCampaignJournal
+        or AristotleRotationLedger or VoltaireBannedPamphlet or MarcusCampaignJournal or AugustinePromiseWax
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;
@@ -355,6 +355,7 @@ internal static class NativeQuestionNodeEvents
         Probe((r, _) => ArendtBeginningPatch.TrySelectNative(r));
         Probe((r, _) => AnaximenesBreathInvitationPatch.TrySelectNative(r));
         Probe((r, _) => AugustinePromisePatch.TrySelectNative(r));
+        Probe((r, _) => LutherSignedCarePatch.TrySelectNative(r));
         Probe((r, _) => AristotleCivicInquiryPatch.TrySelectNative(r));
         Probe((r, _) => MachiavelliRealistChallengePatch.TrySelectNative(r));
         Probe((r, _) => MachiavelliFortuneAfterPatch.TrySelectNative(r));

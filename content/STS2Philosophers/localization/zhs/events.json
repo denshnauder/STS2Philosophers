@@ -3393,5 +3393,21 @@
   "MARCUS_AURELIUS_CAMP_PRACTICE.pages.REPAIR_BRAZIER.options.BID_FAREWELL.description": "",
   "MARCUS_AURELIUS_CAMP_PRACTICE.pages.ASSIGN_REPLACEMENT.description": "你掏出【门闩副匙】，照着候审规程记下他误班的一笔，转身另唤了两名值夜兵卒去补修火盆。工卒闷声捡起铁钳退回暗处，西侧的火光虽也点了起来，营里却再没人主动多说一句话。\n\n马可·奥勒留重新翻开自己的手记，低声落下一行字：“规程能叫火盆亮起来，却教不会两只手彼此配合。”",
   "MARCUS_AURELIUS_CAMP_PRACTICE.pages.ASSIGN_REPLACEMENT.options.LEAVE_REDESIGNED.title": "离开",
-  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.ASSIGN_REPLACEMENT.options.LEAVE_REDESIGNED.description": ""
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.ASSIGN_REPLACEMENT.options.LEAVE_REDESIGNED.description": "",
+  "AUGUSTINE_PROMISE.pages.BARBICAN_OATH.description": "自从你在落锁令旁为背伤员迟归的哨兵开了查验之门，瓮城的守门什长便多了一桩心事。到了第二幕换防时，什长捧着一本旧誓册来到你案前：“大人前日准许在落锁后核验开门，固然救了人；可万一哪天夜里放进来的不是伤员，而是混在难民里的细作，到头来受军法锁拿的还是我们这些拉铁闩的小卒！”\n\n几个值夜守卫也迟迟不肯接手今晚的瓮城钥匙：“除非掌印大人肯在誓册上立下重诺——要么由你的大印公开为我们担保，万一核验有失，由你先替瓮城守卒受责；要么你每晚派本署的人同我们一道下瓮城搬石顶门，有苦同受！”\n\n奥古斯丁站在烛火摇曳的门洞下，低头看着那本摊开的誓册：“人们总怕在黑夜里独自担起那一扇门的重量。一句承诺若只是挂在嘴边的风，到了险处便一吹即散；只有当许诺的人肯把自己的安危押进字句里，或是肯弯下腰去分担那块石头的分量，掌权才不是居高临下的辖制，而是对众人真实的服事。”\n\n什长把瓮城钥匙与誓册并排搁在案上，等你落印。",
+  "AUGUSTINE_PROMISE.pages.BARBICAN_OATH.options.STAMP_PUBLIC_GUARANTEE.title": "在瓮城誓册首页盖下大印，公开担保由掌印人先顶第一道铁栅",
+  "AUGUSTINE_PROMISE.pages.BARBICAN_OATH.options.STAMP_PUBLIC_GUARANTEE.description": "",
+  "AUGUSTINE_PROMISE.pages.BARBICAN_OATH.options.JOIN_BARBICAN_LABOR.title": "亲自下瓮城同守卒推石上槽，定下掌印人同班拉索之规",
+  "AUGUSTINE_PROMISE.pages.BARBICAN_OATH.options.JOIN_BARBICAN_LABOR.description": "",
+  "AUGUSTINE_PROMISE.pages.BARBICAN_OATH.options.SHELVE_OLD_LEDGER.title": "合上誓册推回什长手边，既不写担保也不下瓮城陪班",
+  "AUGUSTINE_PROMISE.pages.BARBICAN_OATH.options.SHELVE_OLD_LEDGER.description": "",
+  "AUGUSTINE_PROMISE.pages.STAMPED_OATH.description": "你拿起城邦印章，在瓮城誓册首页重重盖下朱印，当众立下公开担保：凡守门人依核验规程开门纳人，若遇外敌乘隙冲击，一概由掌印人首先率队顶在瓮城第一道铁栅前，绝不叫守门小卒独受军法。\n\n什长双手接过盖了大印的誓册，悬着的心终于落回肚里，当即招呼几名老卒拎起钥匙去瓮城落锁，连铁栅后的拒马都比往夜多加了两重。\n\n奥古斯丁借着烛光看了看那枚深陷纸背的印痕：“当一句诺言肯替软弱的人挡住迎面而来的第一阵风，信实就成了比城砖更牢靠的护墙。”",
+  "AUGUSTINE_PROMISE.pages.STAMPED_OATH.options.CONFIRM_PUBLIC_GUARANTEE.title": "公开担保",
+  "AUGUSTINE_PROMISE.pages.STAMPED_OATH.options.CONFIRM_PUBLIC_GUARANTEE.description": "获得【守诺印蜡】：失去当前路线遗物。每场战斗开始时，选择1张手牌封入蜡印并获得12点格挡；下回合开始时将该牌加入手中，使其本场战斗升级且本回合耗能变为0",
+  "AUGUSTINE_PROMISE.pages.SHARED_BARBICAN_WATCH.description": "你没有只在纸上写一句替人顶罪的大话，而是当场解下外袍，亲自同什长一道下到阴冷的瓮城，帮着守卒把三块压门巨石推上滑槽，并立下规矩：凡有夜半核验开门之夜，掌印人必亲自带一名录事在瓮城同班拉索、共担劳作。\n\n守卒们见你手掌磨出了白灰，谁也不再推诿，一齐喊着号子把内栅加固得纹丝不动。\n\n奥古斯丁站在台阶上，看着你袖口沾满的石粉，温和地点了点头：“真正的首领从不是坐在高处替人写保票的人，而是那个肯把肩膀垫在众人重担底下的人。”",
+  "AUGUSTINE_PROMISE.pages.SHARED_BARBICAN_WATCH.options.CONFIRM_SHARED_LABOR.title": "承担劳作",
+  "AUGUSTINE_PROMISE.pages.SHARED_BARBICAN_WATCH.options.CONFIRM_SHARED_LABOR.description": "",
+  "AUGUSTINE_PROMISE.pages.SHELVED_LEDGER.description": "你合上誓册推回什长手边，只说守门查验本是戍卒分内之责，掌印人既不替他们写担保，也不去瓮城陪班。\n\n什长与几名守卫面面相觑，只得勉强接过钥匙。到了后半夜，瓮城外稍有风吹草动，守卫便宁可假装耳聋也不敢再往门缝外看上一眼。\n\n奥古斯丁吹熄了案头那支快要燃尽的短烛，默默转身走入夜色。",
+  "AUGUSTINE_PROMISE.pages.SHELVED_LEDGER.options.BID_FAREWELL.title": "辞别奥古斯丁",
+  "AUGUSTINE_PROMISE.pages.SHELVED_LEDGER.options.BID_FAREWELL.description": ""
 }

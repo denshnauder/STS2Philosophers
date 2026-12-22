@@ -170,6 +170,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckAristotleRedesignedAndRotationLedgerAsync();
             await CheckVoltaireAndBannedPamphletAsync();
             await CheckMarcusAureliusAndCampaignJournalAsync();
+            await CheckAugustineAndPromiseWaxAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -1203,6 +1204,167 @@ internal static class UnifiedQuestionPoolNativeChecks
             await journal.AfterCardPlayed(ctx, MakePlay(strike1));
             Check(combatFixture.PlayerState.Energy == energy2 + 1 && combatFixture.PlayerState.Hand.Cards.Count == hand2 + 1,
                 "Next turn resets first upgraded play trigger (+1 Energy & draw 1).");
+        }
+    }
+
+    private static async Task CheckAugustineAndPromiseWaxAsync()
+    {
+        ModelDb.Inject(typeof(ZenoCivicChallenge));
+        ModelDb.Inject(typeof(AugustinePromise));
+        ModelDb.Inject(typeof(AugustinePromiseWax));
+        ModelDb.Inject(typeof(LutherSignedCare));
+        ModelDb.Inject(typeof(AquinasBridgeNotice));
+        object graph = Call("WesternRouteGraph", "LoadEmbedded")!;
+
+        // 1. Act 2 fixed after Zeno C + PlatoCivicSeal (Division) -> redesigned AugustinePromise (Version 2)
+        //    Page B (Wax) & Page C (Division Seal) both unlock Act 2 '?' Luther AND Act 3 fixed Aquinas.
+        //    Page D (Declined) unlocks NEITHER Luther nor Aquinas.
+        foreach (string branch in new[] { "public_guarantee", "shared_labor", "declined" })
+        {
+            var (fixture, run, _, _, vanilla) = BuildRun(typeof(PlatoCivicSeal), 1, 2);
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object journey = Get(shared, "WesternJourney");
+            object zeno = Call("ZenoCivicChallengeState", "CreateRedesigned", $"ZENO_CIVIC_CHALLENGE:{run.Rng.Seed}:1")!;
+            Check((bool)Call("ZenoCivicChallengeFlow", "TryPrepare", zeno, Enum.Parse(T("ZenoCivicAction"), "OpenConditionalException"))!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryCommitPending", zeno, journey, graph)!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryPrepare", zeno, Enum.Parse(T("ZenoCivicAction"), "ConfirmConditionalException"))!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryCommitPending", zeno, journey, graph)!,
+                "Zeno Page C must commit cleanly.");
+            Put(shared, "ZenoCivicChallenge", zeno);
+
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepAct2 = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepAct2)!
+                && prepAct2[1] is EventRoom { CanonicalEvent: AugustinePromise },
+                $"Act 2 fixed after Zeno C + Division Seal must open AugustinePromise ({branch}).");
+
+            object aug = Get(shared, "AugustinePromise");
+            Check((bool)Get(aug, "IsRedesigned"), "Augustine state must be Version 2 redesigned.");
+            string firstAct = branch switch
+            {
+                "public_guarantee" => "StampPublicGuarantee",
+                "shared_labor" => "JoinBarbicanLabor",
+                _ => "ShelveOldLedger",
+            };
+            string secondAct = branch switch
+            {
+                "public_guarantee" => "ConfirmPublicGuarantee",
+                "shared_labor" => "ConfirmSharedLabor",
+                _ => "BidFarewell",
+            };
+            Check((bool)Call("AugustinePromiseFlow", "TryPrepare", aug, Enum.Parse(T("AugustinePromiseAction"), firstAct))!
+                && (bool)Call("AugustinePromiseFlow", "TryCommitPending", aug, journey, graph)!
+                && (bool)Call("AugustinePromiseFlow", "TryPrepare", aug, Enum.Parse(T("AugustinePromiseAction"), secondAct))!
+                && (bool)Call("AugustinePromiseFlow", "TryCommitPending", aug, journey, graph)!,
+                $"Augustine branch {branch} must commit cleanly.");
+
+            var relics = (List<RelicModel>)fixture.Player.Relics;
+            if (branch == "public_guarantee")
+            {
+                var wax = (AugustinePromiseWax)ModelDb.Relic<AugustinePromiseWax>().ToMutable();
+                wax.Owner = fixture.Player;
+                relics.Clear();
+                relics.Add(wax);
+            }
+
+            // Act 2 '?' unified pool check for LutherSignedCare
+            SetPoolSelector(total => total - 1);
+            EventModel pickedQ2 = run.Act.PullNextEvent(run);
+            SetPoolSelector(null);
+            if (branch is "public_guarantee" or "shared_labor")
+            {
+                Check(pickedQ2 is LutherSignedCare,
+                    $"Augustine {branch} must allow drawing LutherSignedCare in Act 2 '?'.");
+            }
+            else
+            {
+                Check(pickedQ2 is not LutherSignedCare && vanilla.Any(v => Equals(v.Id, pickedQ2.Id)),
+                    "Augustine declined must NOT unlock LutherSignedCare in Act 2 '?'.");
+            }
+
+            // Act 3 fixed boundary check for AquinasBridgeNotice
+            Set(run, "_currentActIndex", 2);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepAct3 = [run, null];
+            bool openedAct3 = (bool)Call("ActFixedEntryHost", "TryPrepare", prepAct3)!;
+            if (branch is "public_guarantee" or "shared_labor")
+            {
+                Check(openedAct3 && prepAct3[1] is EventRoom { CanonicalEvent: AquinasBridgeNotice },
+                    $"Augustine {branch} must open AquinasBridgeNotice at Act 3 fixed.");
+            }
+            else
+            {
+                Check(!openedAct3 || prepAct3[1] is not EventRoom { CanonicalEvent: AquinasBridgeNotice },
+                    "Augustine declined must NOT open AquinasBridgeNotice at Act 3 fixed.");
+            }
+        }
+
+        // 2. AugustinePromiseWax native combat check:
+        //    - Turn 1: seal Strike -> removed from Hand + 12 Block
+        //    - Turn 2: exact Strike instance returned to Hand, upgraded for combat, 0-cost on Turn 2
+        //    - Turn 3: no longer 0-cost
+        //    - Mid-combat reload between Turn 1 and Turn 2 recovers card without loss or duplicate return!
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(PlatoCivicSeal), 1])!;
+            var combatFixture = (NativeRuntimeFixture)tuple[0]!;
+            var turnType = typeof(CombatManager).Assembly.GetType("MegaCrit.Sts2.Core.Combat.CombatTurnState")!;
+            var turn = Activator.CreateInstance(turnType, combatFixture.Combat)!;
+            Set(turn, "IsInProgress", true);
+            Set(CombatManager.Instance, "_turnState", turn);
+            var wax = (AugustinePromiseWax)ModelDb.Relic<AugustinePromiseWax>().ToMutable();
+            wax.Owner = combatFixture.Player;
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(wax);
+            await combatFixture.Begin();
+            await wax.BeforeCombatStart();
+
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            CardModel strike = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            combatFixture.PlayerState.Hand.AddInternal(strike, silent: true);
+
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+            MethodInfo handleTurnStart = typeof(AugustinePromiseWax).GetMethod("HandleTurnStartAsync", Methods)!;
+
+            // Turn 1: seal strike
+            Set(combatFixture.PlayerState, "TurnNumber", 1);
+            int block0 = combatFixture.Player.Creature.Block;
+            await (Task)handleTurnStart.Invoke(wax, [ctx, strike])!;
+            Check(!combatFixture.PlayerState.Hand.Cards.Contains(strike),
+                "Sealed card must be removed from hand during Turn 1.");
+            Check(combatFixture.Player.Creature.Block == block0 + 12,
+                "Sealing a card at combat start must grant 12 Block.");
+            string savedBetweenTurns = wax.WaxCombatPayload;
+
+            // Turn 2: return exact card, upgraded, 0 cost
+            Set(combatFixture.PlayerState, "TurnNumber", 2);
+            await wax.AfterPlayerTurnStart(ctx, combatFixture.Player);
+            Check(combatFixture.PlayerState.Hand.Cards.Contains(strike) && strike.IsUpgraded,
+                "Turn 2 must return exact sealed Strike to hand and upgrade it in combat.");
+            Check(wax.TryModifyEnergyCostInCombat(strike, 1m, out decimal costT2) && costT2 == 0m,
+                "Returned card must cost 0 on Turn 2.");
+
+            // Turn 3: no longer 0 cost
+            Set(combatFixture.PlayerState, "TurnNumber", 3);
+            await wax.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            Check(!wax.TryModifyEnergyCostInCombat(strike, 1m, out _),
+                "Returned card must NOT stay 0-cost on Turn 3.");
+
+            // Reload recovery test: fresh relic restored from Turn 1 payload recovers card on Turn 2 without loss or duplicate!
+            var restoredWax = (AugustinePromiseWax)ModelDb.Relic<AugustinePromiseWax>().ToMutable();
+            restoredWax.Owner = combatFixture.Player;
+            restoredWax.WaxCombatPayload = savedBetweenTurns;
+            foreach (var c in combatFixture.PlayerState.Hand.Cards.ToArray())
+                combatFixture.PlayerState.Hand.RemoveInternal(c, silent: true);
+            Set(combatFixture.PlayerState, "TurnNumber", 2);
+            await restoredWax.AfterPlayerTurnStart(ctx, combatFixture.Player);
+            Check(combatFixture.PlayerState.Hand.Cards.Count == 1 && combatFixture.PlayerState.Hand.Cards[0].IsUpgraded,
+                "Reloaded wax must recover sealed card on Turn 2 upgraded.");
+            Set(combatFixture.PlayerState, "TurnNumber", 3);
+            await restoredWax.AfterPlayerTurnStart(ctx, combatFixture.Player);
+            Check(combatFixture.PlayerState.Hand.Cards.Count == 1,
+                "Reloaded wax must NOT duplicate return on Turn 3.");
         }
     }
 }
