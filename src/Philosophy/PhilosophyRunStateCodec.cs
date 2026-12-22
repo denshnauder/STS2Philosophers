@@ -96,6 +96,13 @@ internal static class PhilosophyRunStateCodec
     private static void ValidateMarcusPractice(PhilosophyRunState state)
     {
         if (state.MarcusAureliusCampPractice is not { } practice) return;
+        if (practice.IsRedesigned)
+        {
+            if (state.ZenoCivicChallenge is not { } zeno
+                || !MarcusAureliusCampPracticeFlow.IsRedesignedConsistent(practice, zeno))
+                throw new InvalidDataException("The redesigned Marcus Aurelius practice conflicts with its Zeno predecessor.");
+            return;
+        }
         if (state.ZenoRoutePayload.Classification != ZenoRoutePayloadClassification.Current
             || state.ZenoRoutePayload.State?.Route is not { } route
             || state.EpictetusGuidePractice is not { } epictetus

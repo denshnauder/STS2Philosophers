@@ -3380,5 +3380,18 @@
   "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_RESTRICT.options.LEAVE.description": "",
   "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_BALANCE.description": "你既没有在查封令上盖印，也没有给印匠写保护的批条，只说印坊琐事不归城防大印管辖，叫两席自己按常例发落。\n\n军需官与夜巡司虽然没拿到大印，却还是借着核查火烛的名义去印坊收走了大半册子；印匠则趁夜把剩下的半袋木字搬去了偏巷。\n\n伏尔泰掸了掸袖口上的纸屑，夹起手杖，头也不回地往街市深处走去。",
   "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_BALANCE.options.LEAVE.title": "辞别伏尔泰",
-  "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_BALANCE.options.LEAVE.description": ""
+  "VOLTAIRE_PUBLIC_CRITIQUE.pages.RESULT_BALANCE.options.LEAVE.description": "",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.CAMP_COMPLAINT.description": "自从你在城门旁立了候审栏、收下【门闩副匙】，夜里迟归验放的差事便再没出过乱子。可换防到北营时，负责修补西侧火盆的工卒却把铁钳往地上一摔，当众抱怨候审栏多此一举：“大半夜还要绕去瓮城点卯签押，谁有那工夫替你们跑腿！”\n\n帐下坐着一位披旧斗篷的统帅，正借着灯火在一本发皱的随军手记上写字。马可·奥勒留合上手记，没有动怒：“每日天亮前，我都要先对自己说一句：今日必会遇见推诿、急躁、不肯体谅的人。可他们同你一样，也是这座城墙上的一双手脚。火盆熄着，怨气在眼前——你打算如何接这一班？”",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.CAMP_COMPLAINT.options.ASK_AND_REPAIR_BRAZIER.title": "问明难处，同他去修火盆",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.CAMP_COMPLAINT.options.ASK_AND_REPAIR_BRAZIER.description": "",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.CAMP_COMPLAINT.options.LOG_AND_REPLACE.title": "照规程记过，另派人顶替",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.CAMP_COMPLAINT.options.LOG_AND_REPLACE.description": "",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.REPAIR_BRAZIER.description": "你没有同工卒争辩规程的对错，只蹲下来问他西侧到底缺什么。工卒愣了一下，脸色缓和下来，才嘟囔道西侧风大、油槽漏了，他一个人扛不动铁架，又怕去候审栏耽误时辰。\n\n你同他一道抬起铁架、垫好石楔，重新点亮了西侧的火盆。回到帐下时，马可·奥勒留将手边那本写满自省字句的随军手记递给你：“不必指望旁人先变得合你心意，把眼前这一件本分做稳。”",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.REPAIR_BRAZIER.options.KEEP_DUTY.title": "守职",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.REPAIR_BRAZIER.options.KEEP_DUTY.description": "获得【随军手记】：失去门闩副匙。每回合开始时，选择1张手牌在本场战斗中升级，并获得6点格挡；每回合你首次打出升级过的牌时，获得1点能量并抽1张牌",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.REPAIR_BRAZIER.options.BID_FAREWELL.title": "辞别马可·奥勒留",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.REPAIR_BRAZIER.options.BID_FAREWELL.description": "",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.ASSIGN_REPLACEMENT.description": "你掏出【门闩副匙】，照着候审规程记下他误班的一笔，转身另唤了两名值夜兵卒去补修火盆。工卒闷声捡起铁钳退回暗处，西侧的火光虽也点了起来，营里却再没人主动多说一句话。\n\n马可·奥勒留重新翻开自己的手记，低声落下一行字：“规程能叫火盆亮起来，却教不会两只手彼此配合。”",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.ASSIGN_REPLACEMENT.options.LEAVE_REDESIGNED.title": "离开",
+  "MARCUS_AURELIUS_CAMP_PRACTICE.pages.ASSIGN_REPLACEMENT.options.LEAVE_REDESIGNED.description": ""
 }

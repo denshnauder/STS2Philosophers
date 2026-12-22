@@ -87,7 +87,130 @@ internal static class MarcusAureliusCampPracticeChecks
                 "Missing save fields cannot become an invitation.");
         }
         ValidateLocalization();
-        Console.WriteLine("Marcus Aurelius camp practice checks passed: five complete paths, saved decisions, strict predecessors, delayed combat gate and bilingual pages.");
+        RunRedesignedEnc223Checks();
+        Console.WriteLine("Marcus Aurelius camp practice checks passed: five legacy paths, ENC-223 Act 2 redesigned paths, Campaign Journal state, saved decisions, strict predecessors and bilingual pages.");
+    }
+
+    private static void RunRedesignedEnc223Checks()
+    {
+        // 1. MarcusCampaignJournalState turn-start & first upgraded play checks.
+        var journal = new MarcusCampaignJournalState();
+        Check(journal.TryClaimTurnStart() && !journal.TryClaimTurnStart(),
+            "ENC-223: turn start claims once per turn.");
+        Check(!journal.TryClaimFirstUpgradedCardPlay(isUpgraded: false),
+            "ENC-223: unupgraded card play does not trigger energy/draw reward.");
+        Check(journal.TryClaimFirstUpgradedCardPlay(isUpgraded: true),
+            "ENC-223: first upgraded card play triggers energy/draw reward.");
+        Check(!journal.TryClaimFirstUpgradedCardPlay(isUpgraded: true),
+            "ENC-223: second upgraded card play in same turn does not retrigger.");
+        journal.BeginTurn();
+        Check(journal.TryClaimTurnStart() && journal.TryClaimFirstUpgradedCardPlay(isUpgraded: true),
+            "ENC-223: next turn resets both turn-start and upgraded-card-play gates.");
+        journal.BeginCombat();
+        Check(journal.TryClaimTurnStart() && journal.TryClaimFirstUpgradedCardPlay(isUpgraded: true),
+            "ENC-223: next combat resets both gates.");
+
+        // 2. Redesigned Act 2 three-page flow: A -> B KeepDuty, A -> B BidFarewell, A -> C LeaveRedesigned.
+        WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
+        PhilosophyRunState MakeZenoBBase()
+        {
+            var shared = new PhilosophyRunState
+            {
+                WesternJourney = new WesternJourneyState
+                {
+                    CurrentNodeId = ZenoCivicChallengeState.SourceNodeId,
+                    EntryNodeId = ZenoCivicChallengeState.SourceNodeId,
+                    RouteId = "WESTERN_ROUTE_PLATO_DIVISION",
+                    LastFixedAct = 1,
+                },
+            };
+            var zeno = ZenoCivicChallengeState.CreateRedesigned("ZENO_CIVIC_CHALLENGE:77:2");
+            Check(ZenoCivicChallengeFlow.TryPrepare(zeno, ZenoCivicAction.OpenPublicRule)
+                && ZenoCivicChallengeFlow.TryCommitPending(zeno, shared.WesternJourney, graph), "Open Zeno B.");
+            Check(ZenoCivicChallengeFlow.TryPrepare(zeno, ZenoCivicAction.ConfirmPublicRule)
+                && ZenoCivicChallengeFlow.TryCommitPending(zeno, shared.WesternJourney, graph), "Commit Zeno B.");
+            shared.ZenoCivicChallenge = zeno;
+            shared.MarcusAureliusCampPractice = MarcusAureliusCampPracticeState.CreateFromZenoBoltSubKey(
+                "MARCUS_AURELIUS_CAMP_PRACTICE:77:2", zeno.InstanceId);
+            return Reload(shared);
+        }
+
+        // Branch 1: A -> B -> KeepDuty (grants journal, opens Spinoza)
+        PhilosophyRunState keepDuty = MakeZenoBBase();
+        Check(keepDuty.MarcusAureliusCampPractice!.IsRedesigned
+            && keepDuty.MarcusAureliusCampPractice.Stage == MarcusAureliusCampPracticeStage.CampComplaint
+            && !keepDuty.MarcusAureliusCampPractice.JournalGranted, "Starts on Page A.");
+        Check(MarcusAureliusCampPracticeFlow.TryPrepare(keepDuty.MarcusAureliusCampPractice, MarcusAureliusCampPracticeAction.AskAndRepairBrazier),
+            "Page A -> B prepares.");
+        keepDuty = Reload(keepDuty);
+        Check(MarcusAureliusCampPracticeFlow.TryCommitPendingRedesigned(keepDuty.MarcusAureliusCampPractice!, keepDuty.ZenoCivicChallenge!),
+            "Page A -> B commits.");
+        keepDuty = Reload(keepDuty);
+        Check(keepDuty.MarcusAureliusCampPractice!.Stage == MarcusAureliusCampPracticeStage.RepairBrazier
+            && !keepDuty.MarcusAureliusCampPractice.Closed, "Lands on Page B.");
+        Check(MarcusAureliusCampPracticeFlow.TryPrepare(keepDuty.MarcusAureliusCampPractice, MarcusAureliusCampPracticeAction.KeepDuty),
+            "Page B KeepDuty prepares.");
+        keepDuty = Reload(keepDuty);
+        Check(MarcusAureliusCampPracticeFlow.TryCommitPendingRedesigned(keepDuty.MarcusAureliusCampPractice!, keepDuty.ZenoCivicChallenge!),
+            "Page B KeepDuty commits.");
+        keepDuty = Reload(keepDuty);
+        Check(keepDuty.MarcusAureliusCampPractice!.Closed && keepDuty.MarcusAureliusCampPractice.JournalGranted,
+            "Page B KeepDuty closes and marks JournalGranted.");
+
+        // Branch 2: A -> B -> BidFarewell (keeps sub-key, no successor)
+        PhilosophyRunState farewell = MakeZenoBBase();
+        Check(MarcusAureliusCampPracticeFlow.TryPrepare(farewell.MarcusAureliusCampPractice!, MarcusAureliusCampPracticeAction.AskAndRepairBrazier)
+            && MarcusAureliusCampPracticeFlow.TryCommitPendingRedesigned(farewell.MarcusAureliusCampPractice!, farewell.ZenoCivicChallenge!),
+            "A -> B for farewell.");
+        Check(MarcusAureliusCampPracticeFlow.TryPrepare(farewell.MarcusAureliusCampPractice!, MarcusAureliusCampPracticeAction.BidFarewell)
+            && MarcusAureliusCampPracticeFlow.TryCommitPendingRedesigned(farewell.MarcusAureliusCampPractice!, farewell.ZenoCivicChallenge!),
+            "B BidFarewell closes.");
+        farewell = Reload(farewell);
+        Check(farewell.MarcusAureliusCampPractice!.Closed && !farewell.MarcusAureliusCampPractice.JournalGranted,
+            "B BidFarewell does not grant journal.");
+
+        // Branch 3: A -> C -> LeaveRedesigned (keeps sub-key, no successor)
+        PhilosophyRunState replace = MakeZenoBBase();
+        Check(MarcusAureliusCampPracticeFlow.TryPrepare(replace.MarcusAureliusCampPractice!, MarcusAureliusCampPracticeAction.LogAndReplace)
+            && MarcusAureliusCampPracticeFlow.TryCommitPendingRedesigned(replace.MarcusAureliusCampPractice!, replace.ZenoCivicChallenge!),
+            "A -> C commits.");
+        Check(replace.MarcusAureliusCampPractice!.Stage == MarcusAureliusCampPracticeStage.AssignReplacement,
+            "Lands on Page C.");
+        Check(MarcusAureliusCampPracticeFlow.TryPrepare(replace.MarcusAureliusCampPractice!, MarcusAureliusCampPracticeAction.LeaveRedesigned)
+            && MarcusAureliusCampPracticeFlow.TryCommitPendingRedesigned(replace.MarcusAureliusCampPractice!, replace.ZenoCivicChallenge!),
+            "C LeaveRedesigned closes.");
+        replace = Reload(replace);
+        Check(replace.MarcusAureliusCampPractice!.Closed && !replace.MarcusAureliusCampPractice.JournalGranted,
+            "C LeaveRedesigned does not grant journal.");
+
+        // Codec rejects redesigned Marcus if Zeno predecessor is missing or wrong branch (Page C instead of Page B).
+        PhilosophyRunState wrongZeno = MakeZenoBBase();
+        wrongZeno.WesternJourney = new WesternJourneyState
+        {
+            CurrentNodeId = ZenoCivicChallengeState.SourceNodeId,
+            EntryNodeId = ZenoCivicChallengeState.SourceNodeId,
+            RouteId = "WESTERN_ROUTE_PLATO_DIVISION",
+            LastFixedAct = 1,
+        };
+        wrongZeno.ZenoCivicChallenge = ZenoCivicChallengeState.CreateRedesigned("ZENO_CIVIC_CHALLENGE:77:2");
+        Check(ZenoCivicChallengeFlow.TryPrepare(wrongZeno.ZenoCivicChallenge, ZenoCivicAction.OpenConditionalException)
+            && ZenoCivicChallengeFlow.TryCommitPending(wrongZeno.ZenoCivicChallenge, wrongZeno.WesternJourney, graph)
+            && ZenoCivicChallengeFlow.TryPrepare(wrongZeno.ZenoCivicChallenge, ZenoCivicAction.ConfirmConditionalException)
+            && ZenoCivicChallengeFlow.TryCommitPending(wrongZeno.ZenoCivicChallenge, wrongZeno.WesternJourney, graph), "Zeno C.");
+        ExpectInvalid(wrongZeno);
+
+        // Relic localization checks.
+        foreach (string language in new[] { "zhs", "eng" })
+        {
+            using JsonDocument relics = JsonDocument.Parse(File.ReadAllText(
+                $"content/STS2Philosophers/localization/{language}/relics.json"));
+            foreach (string key in new[] { "title", "description", "flavor", "selectionPrompt" })
+            {
+                Check(relics.RootElement.TryGetProperty($"MARCUS_CAMPAIGN_JOURNAL.{key}", out var val)
+                    && !string.IsNullOrWhiteSpace(val.GetString()),
+                    $"Missing MARCUS_CAMPAIGN_JOURNAL.{key} in {language}/relics.json.");
+            }
+        }
     }
 
     private static PhilosophyRunState Fixture()

@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -15,13 +16,13 @@ public sealed class MarcusAureliusCampPractice : EventModel
     private bool _blocked;
 
     public override MegaCrit.Sts2.Core.Localization.LocString InitialDescription =>
-        PageDescription(MarcusAureliusCampPracticeStage.Invitation);
+        PageDescription(MarcusAureliusCampPracticeStage.CampComplaint);
 
     public override IEnumerable<MegaCrit.Sts2.Core.Localization.LocString> GameInfoOptions =>
         new[]
         {
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.ASK_NEED"),
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.STATE_PLAN"),
+            L10NLookup($"{LocalizationRoot}.pages.CAMP_COMPLAINT.options.ASK_AND_REPAIR_BRAZIER"),
+            L10NLookup($"{LocalizationRoot}.pages.CAMP_COMPLAINT.options.LOG_AND_REPLACE"),
         };
 
     // A disabled option keeps the native event open while its awaited start hook
@@ -63,10 +64,15 @@ public sealed class MarcusAureliusCampPractice : EventModel
                 return;
             }
             if (state.PendingAction != MarcusAureliusCampPracticeAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved MarcusAureliusCampPractice choice remains blocked for recovery.");
+                return;
+            }
+            if (state.JournalGranted && !await EnsureCampaignJournalGrantedAsync())
+            {
+                Block("MarcusAureliusCampPractice could not verify Campaign Journal replacement on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -108,7 +114,7 @@ public sealed class MarcusAureliusCampPractice : EventModel
                 Block($"MarcusAureliusCampPractice prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"MarcusAureliusCampPractice choice could not commit: {action}.");
                 return;
@@ -130,11 +136,50 @@ public sealed class MarcusAureliusCampPractice : EventModel
         }
     }
 
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, MarcusAureliusCampPracticeState state)
+    {
+        if (!ReferenceEquals(shared.MarcusAureliusCampPractice, state)) return false;
+        if (state.IsRedesigned)
+        {
+            if (shared.ZenoCivicChallenge is not { } zeno) return false;
+            MarcusAureliusCampPracticeAction action = state.PendingAction;
+            if (!MarcusAureliusCampPracticeFlow.TryCommitPendingRedesigned(state, zeno)) return false;
+            if (action == MarcusAureliusCampPracticeAction.KeepDuty
+                && !await EnsureCampaignJournalGrantedAsync())
+                return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureCampaignJournalGrantedAsync()
+    {
+        if (Owner is null) return false;
+        ZenoBoltSubKey? subKey = Owner.Relics.OfType<ZenoBoltSubKey>().FirstOrDefault();
+        if (Owner.Relics.OfType<MarcusCampaignJournal>().Any())
+        {
+            if (subKey is not null)
+                await RelicCmd.Remove(subKey);
+            return true;
+        }
+        if (subKey is not null)
+            await RelicCmd.Remove(subKey);
+        await RelicCmd.Obtain<MarcusCampaignJournal>(Owner);
+        return Owner.Relics.OfType<MarcusCampaignJournal>().Any();
+    }
+
     private static bool CommitPending(PhilosophyRunState shared, MarcusAureliusCampPracticeState state) =>
         ReferenceEquals(shared.MarcusAureliusCampPractice, state) && shared.ZenoRoutePayload.State?.Route is { } route && shared.EpictetusGuidePractice is { } epictetus
         && MarcusAureliusCampPracticeFlow.TryCommitPending(state, route, epictetus);
 
-    private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 2);
+    private bool IsActiveRoom(RunState run)
+    {
+        int expectedActIndex = PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
+            && shared?.MarcusAureliusCampPractice?.IsRedesigned == true
+            ? 1
+            : 2;
+        return RouteEventMapBoundary.IsActiveEvent(run, this, expectedActIndex);
+    }
 
     private void ShowConfirmedState(MarcusAureliusCampPracticeState state)
     {
@@ -155,17 +200,36 @@ public sealed class MarcusAureliusCampPractice : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{MarcusAureliusCampPracticeFlow.StageKey(stage)}.options.{MarcusAureliusCampPracticeFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                OptionHoverTips(action)))
             .ToArray();
+    }
+
+    private static IReadOnlyList<IHoverTip> OptionHoverTips(MarcusAureliusCampPracticeAction action)
+    {
+        if (action == MarcusAureliusCampPracticeAction.KeepDuty)
+            return HoverTipFactory.FromRelicExcludingItself<MarcusCampaignJournal>().ToArray();
+        return Array.Empty<IHoverTip>();
     }
 
     private MarcusAureliusCampPracticeState? TryRestoreState()
     {
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
-            && shared?.MarcusAureliusCampPractice is { } state && shared.ZenoRoutePayload.State?.Route is { } route && shared.EpictetusGuidePractice is { } epictetus
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:1"
-            && MarcusAureliusCampPracticeFlow.IsRouteConsistent(state, route, epictetus)) return state;
+            && shared?.MarcusAureliusCampPractice is { } state)
+        {
+            if (state.IsRedesigned)
+            {
+                if (shared.ZenoCivicChallenge is { } zeno
+                    && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2"
+                    && MarcusAureliusCampPracticeFlow.IsRedesignedConsistent(state, zeno))
+                    return state;
+                return null;
+            }
+            if (shared.ZenoRoutePayload.State?.Route is { } route && shared.EpictetusGuidePractice is { } epictetus
+                && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:1"
+                && MarcusAureliusCampPracticeFlow.IsRouteConsistent(state, route, epictetus))
+                return state;
+        }
         return null;
     }
 

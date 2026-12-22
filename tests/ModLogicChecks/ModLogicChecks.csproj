@@ -136,6 +136,7 @@
     <Compile Include="..\..\src\Relics\Zhuangzi\ZhuangziDaHuState.cs" Link="ZhuangziDaHuState.cs" />
     <Compile Include="..\..\src\Relics\Yangzhu\YangzhuQuanShengBiState.cs" Link="YangzhuQuanShengBiState.cs" />
     <Compile Include="..\..\src\Relics\Yangzhu\YangzhuQuanShengBiDamagePolicy.cs" Link="YangzhuQuanShengBiDamagePolicy.cs" />
+    <Compile Include="..\..\src\Relics\Marcus\MarcusCampaignJournalState.cs" Link="MarcusCampaignJournalState.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeInterceptionPolicy.cs" Link="PhilosophersGazeInterceptionPolicy.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeContinuationPolicy.cs" Link="PhilosophersGazeContinuationPolicy.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeContinuationCandidateSource.cs" Link="PhilosophersGazeContinuationCandidateSource.cs" />

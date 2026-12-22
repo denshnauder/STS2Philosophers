@@ -156,5 +156,9 @@
   "ARISTOTLE_ROTATION_LEDGER.selectionPrompt": "Choose up to 1 card to place on top of your draw pile.",
   "VOLTAIRE_BANNED_PAMPHLET.title": "Banned Pamphlet",
   "VOLTAIRE_BANNED_PAMPHLET.description": "At the start of each turn, draw 1 extra card. Whenever you draw an Unplayable Status or Curse card, gain 6 Block and deal 8 damage to ALL enemies.",
-  "VOLTAIRE_BANNED_PAMPHLET.flavor": "So long as lead type can breathe in sunlight, iron locks will not rust shut in the dark."
+  "VOLTAIRE_BANNED_PAMPHLET.flavor": "So long as lead type can breathe in sunlight, iron locks will not rust shut in the dark.",
+  "MARCUS_CAMPAIGN_JOURNAL.title": "Campaign Journal",
+  "MARCUS_CAMPAIGN_JOURNAL.description": "At the start of each turn, choose 1 card in hand to upgrade for this combat and gain 6 Block. The first time each turn you play an upgraded card, gain 1 Energy and draw 1 card.",
+  "MARCUS_CAMPAIGN_JOURNAL.flavor": "Do not wait for others to become what you wish; steady the duty directly before you.",
+  "MARCUS_CAMPAIGN_JOURNAL.selectionPrompt": "Choose 1 card in hand to upgrade for this combat"
 }

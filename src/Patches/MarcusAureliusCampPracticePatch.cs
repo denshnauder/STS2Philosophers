@@ -21,7 +21,7 @@ internal static class MarcusAureliusCampPracticePatch
         MarcusAureliusCampPractice? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
 
-        // ENC-219: Act 2 fixed handover after Zeno Page B (holding ZenoBoltSubKey).
+        // ENC-223: Act 2 fixed handover after Zeno Page B (holding ZenoBoltSubKey).
         if (FixedEntryScope.Active
             && run.CurrentActIndex == 1
             && run.Players.Count == 1
@@ -31,7 +31,7 @@ internal static class MarcusAureliusCampPracticePatch
             if (saved is { Closed: true }) return null;
             var fixedCandidate = saved ?? MarcusAureliusCampPracticeState.CreateFromZenoBoltSubKey(
                 $"MARCUS_AURELIUS_CAMP_PRACTICE:{run.Rng.Seed}:2", zeno.InstanceId);
-            if (!fixedCandidate.IsUsable()) return null;
+            if (!MarcusAureliusCampPracticeFlow.IsRedesignedConsistent(fixedCandidate, zeno)) return null;
             shared.MarcusAureliusCampPractice = fixedCandidate;
             Log.Info("[STS2Philosophers] Presenting Marcus Aurelius at Act 2 fixed boundary after Zeno Bolt Sub-Key.");
             return canonical;

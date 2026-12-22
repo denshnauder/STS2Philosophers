@@ -7,12 +7,22 @@ internal enum MarcusAureliusCampPracticeStage
     Invitation, ResponseAsked, ResponseStated,
     ResultAskedWork, ResultAskedOrganize, ResultStatedWork,
     ResultStatedOrganize, ResultDeclined,
+    // ENC-223 redesigned Act 2 fixed pages (Version == 2).
+    CampComplaint,
+    RepairBrazier,
+    AssignReplacement,
 }
 
 internal enum MarcusAureliusCampPracticeAction
 {
     None, AskNeed, StatePlan, Decline,
     WorkTogether, OrganizeAndMark, Leave,
+    // ENC-223 redesigned Act 2 fixed actions (Version == 2).
+    AskAndRepairBrazier,
+    LogAndReplace,
+    KeepDuty,
+    BidFarewell,
+    LeaveRedesigned,
 }
 
 internal sealed class MarcusAureliusCampPracticeState : IJsonOnDeserialized
@@ -27,6 +37,13 @@ internal sealed class MarcusAureliusCampPracticeState : IJsonOnDeserialized
     public MarcusAureliusCampPracticeAction PendingAction { get; set; } = (MarcusAureliusCampPracticeAction)(-1);
     public List<MarcusAureliusCampPracticeAction> ConfirmedActions { get; set; } = null!;
     public bool Closed { get => _closed ?? false; set => _closed = value; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == 2;
+
+    [JsonIgnore]
+    public bool JournalGranted => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(MarcusAureliusCampPracticeAction.KeepDuty);
 
     public static MarcusAureliusCampPracticeState Create(string instanceId, ZenoRouteState route,
         EpictetusGuidePracticeState epictetus) => new()
@@ -44,12 +61,12 @@ internal sealed class MarcusAureliusCampPracticeState : IJsonOnDeserialized
 
     public static MarcusAureliusCampPracticeState CreateFromZenoBoltSubKey(string instanceId, string zenoInstanceId) => new()
     {
-        Version = 1,
+        Version = 2,
         InstanceId = instanceId,
         RunId = zenoInstanceId,
         ZenoOutcome = default,
         EpictetusInstanceId = zenoInstanceId,
-        Stage = MarcusAureliusCampPracticeStage.Invitation,
+        Stage = MarcusAureliusCampPracticeStage.CampComplaint,
         PendingAction = MarcusAureliusCampPracticeAction.None,
         ConfirmedActions = [],
         Closed = false,
@@ -67,6 +84,7 @@ internal sealed class MarcusAureliusCampPracticeState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (Version == 2) return IsUsableRedesigned();
         if (Version != 1 || string.IsNullOrWhiteSpace(InstanceId) || string.IsNullOrWhiteSpace(RunId)
             || string.IsNullOrWhiteSpace(EpictetusInstanceId) || !_closed.HasValue
             || !Enum.IsDefined(ZenoOutcome) || !Enum.IsDefined(Stage)
@@ -84,10 +102,33 @@ internal sealed class MarcusAureliusCampPracticeState : IJsonOnDeserialized
             && (PendingAction == MarcusAureliusCampPracticeAction.None
                 || !Closed && MarcusAureliusCampPracticeFlow.Options(Stage).Contains(PendingAction));
     }
+
+    private bool IsUsableRedesigned()
+    {
+        if (string.IsNullOrWhiteSpace(InstanceId) || string.IsNullOrWhiteSpace(RunId)
+            || !_closed.HasValue || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+            || ConfirmedActions is null || ConfirmedActions.Count > 2) return false;
+        MarcusAureliusCampPracticeStage replay = MarcusAureliusCampPracticeStage.CampComplaint;
+        bool closed = false;
+        foreach (MarcusAureliusCampPracticeAction action in ConfirmedActions)
+        {
+            if (closed || !MarcusAureliusCampPracticeFlow.Options(replay).Contains(action)) return false;
+            closed = MarcusAureliusCampPracticeFlow.IsTerminalRedesignedAction(action);
+            replay = MarcusAureliusCampPracticeFlow.Next(replay, action);
+        }
+        return replay == Stage && closed == Closed
+            && (PendingAction == MarcusAureliusCampPracticeAction.None
+                || !Closed && MarcusAureliusCampPracticeFlow.Options(Stage).Contains(PendingAction));
+    }
 }
 
 internal static class MarcusAureliusCampPracticeFlow
 {
+    public static bool IsTerminalRedesignedAction(MarcusAureliusCampPracticeAction action) => action is
+        MarcusAureliusCampPracticeAction.KeepDuty
+        or MarcusAureliusCampPracticeAction.BidFarewell
+        or MarcusAureliusCampPracticeAction.LeaveRedesigned;
+
     public static IReadOnlyList<MarcusAureliusCampPracticeAction> Options(MarcusAureliusCampPracticeStage stage) => stage switch
     {
         MarcusAureliusCampPracticeStage.Invitation =>
@@ -98,6 +139,13 @@ internal static class MarcusAureliusCampPracticeFlow
         MarcusAureliusCampPracticeStage.ResultAskedWork or MarcusAureliusCampPracticeStage.ResultAskedOrganize
             or MarcusAureliusCampPracticeStage.ResultStatedWork or MarcusAureliusCampPracticeStage.ResultStatedOrganize
             or MarcusAureliusCampPracticeStage.ResultDeclined => [MarcusAureliusCampPracticeAction.Leave],
+        // ENC-223 redesigned Act 2 fixed options.
+        MarcusAureliusCampPracticeStage.CampComplaint =>
+            [MarcusAureliusCampPracticeAction.AskAndRepairBrazier, MarcusAureliusCampPracticeAction.LogAndReplace],
+        MarcusAureliusCampPracticeStage.RepairBrazier =>
+            [MarcusAureliusCampPracticeAction.KeepDuty, MarcusAureliusCampPracticeAction.BidFarewell],
+        MarcusAureliusCampPracticeStage.AssignReplacement =>
+            [MarcusAureliusCampPracticeAction.LeaveRedesigned],
         _ => [],
     };
 
@@ -118,6 +166,11 @@ internal static class MarcusAureliusCampPracticeFlow
             MarcusAureliusCampPracticeStage.ResultStatedWork,
         (MarcusAureliusCampPracticeStage.ResponseStated, MarcusAureliusCampPracticeAction.OrganizeAndMark) =>
             MarcusAureliusCampPracticeStage.ResultStatedOrganize,
+        // ENC-223 redesigned Act 2 fixed transitions.
+        (MarcusAureliusCampPracticeStage.CampComplaint, MarcusAureliusCampPracticeAction.AskAndRepairBrazier) =>
+            MarcusAureliusCampPracticeStage.RepairBrazier,
+        (MarcusAureliusCampPracticeStage.CampComplaint, MarcusAureliusCampPracticeAction.LogAndReplace) =>
+            MarcusAureliusCampPracticeStage.AssignReplacement,
         _ => stage,
     };
 
@@ -130,10 +183,15 @@ internal static class MarcusAureliusCampPracticeFlow
     }
 
     public static bool IsRouteConsistent(MarcusAureliusCampPracticeState state, ZenoRouteState route,
-        EpictetusGuidePracticeState epictetus) => state.IsUsable()
+        EpictetusGuidePracticeState epictetus) => state.IsUsable() && !state.IsRedesigned
         && route.Stage == ZenoRouteStage.ZenoClosed && route.Outcome == state.ZenoOutcome
         && route.RunId == state.RunId && epictetus.RunId == state.RunId
         && epictetus.Closed && epictetus.InstanceId == state.EpictetusInstanceId;
+
+    public static bool IsRedesignedConsistent(MarcusAureliusCampPracticeState state, ZenoCivicChallengeState zeno) =>
+        state.IsUsable() && state.IsRedesigned
+        && zeno.IsRedesigned && zeno.Closed && zeno.Stage == ZenoCivicStage.PublicRule
+        && state.RunId == zeno.InstanceId;
 
     public static bool TryCommitPending(MarcusAureliusCampPracticeState state, ZenoRouteState route,
         EpictetusGuidePracticeState epictetus)
@@ -143,6 +201,18 @@ internal static class MarcusAureliusCampPracticeFlow
         MarcusAureliusCampPracticeAction action = state.PendingAction;
         state.Stage = Next(state.Stage, action);
         state.Closed = action == MarcusAureliusCampPracticeAction.Leave;
+        state.ConfirmedActions.Add(action);
+        state.PendingAction = MarcusAureliusCampPracticeAction.None;
+        return true;
+    }
+
+    public static bool TryCommitPendingRedesigned(MarcusAureliusCampPracticeState state, ZenoCivicChallengeState zeno)
+    {
+        if (!IsRedesignedConsistent(state, zeno) || state.Closed
+            || state.PendingAction == MarcusAureliusCampPracticeAction.None) return false;
+        MarcusAureliusCampPracticeAction action = state.PendingAction;
+        state.Stage = Next(state.Stage, action);
+        state.Closed = IsTerminalRedesignedAction(action);
         state.ConfirmedActions.Add(action);
         state.PendingAction = MarcusAureliusCampPracticeAction.None;
         return true;

@@ -169,6 +169,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckMillRedesignedAndFurnaceOrderStubAsync();
             await CheckAristotleRedesignedAndRotationLedgerAsync();
             await CheckVoltaireAndBannedPamphletAsync();
+            await CheckMarcusAureliusAndCampaignJournalAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -1033,6 +1034,175 @@ internal static class UnifiedQuestionPoolNativeChecks
             await pamphlet.AfterCardDrawn(ctx, burn2, false);
             Check(combatFixture.Player.Creature.Block == block0 + 12 && enemy.CurrentHp == hp0 - 16,
                 $"2nd Unplayable Burn must also trigger (+12 Block, 16 dmg total); block={combatFixture.Player.Creature.Block - block0}, dmg={hp0 - enemy.CurrentHp}.");
+        }
+    }
+
+    private static async Task CheckMarcusAureliusAndCampaignJournalAsync()
+    {
+        ModelDb.Inject(typeof(ZenoCivicChallenge));
+        ModelDb.Inject(typeof(ZenoBoltSubKey));
+        ModelDb.Inject(typeof(MarcusAureliusCampPractice));
+        ModelDb.Inject(typeof(MarcusCampaignJournal));
+        ModelDb.Inject(typeof(SpinozaCauseNetwork));
+
+        // 1. Act 2 fixed after Zeno Page B + ZenoBoltSubKey -> MarcusAureliusCampPractice (Version 2)
+        //    Page B KeepDuty -> swaps to MarcusCampaignJournal and opens Act 3 fixed SpinozaCauseNetwork.
+        //    Page B BidFarewell / Page C LeaveRedesigned -> keeps ZenoBoltSubKey and does NOT open Spinoza.
+        foreach (string branch in new[] { "keep_duty", "bid_farewell", "replace_leave" })
+        {
+            var (fixture, run, _, _, _) = BuildRun(typeof(PlatoCivicSeal), 1, 2);
+            var subKey = (ZenoBoltSubKey)ModelDb.Relic<ZenoBoltSubKey>().ToMutable();
+            subKey.Owner = fixture.Player;
+            var initRelics = (List<RelicModel>)fixture.Player.Relics;
+            initRelics.Clear();
+            initRelics.Add(subKey);
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object journey = Get(shared, "WesternJourney");
+            object graph = Call("WesternRouteGraph", "LoadEmbedded")!;
+            object zeno = Call("ZenoCivicChallengeState", "CreateRedesigned", $"ZENO_CIVIC_CHALLENGE:{run.Rng.Seed}:1")!;
+            Check((bool)Call("ZenoCivicChallengeFlow", "TryPrepare", zeno, Enum.Parse(T("ZenoCivicAction"), "OpenPublicRule"))!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryCommitPending", zeno, journey, graph)!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryPrepare", zeno, Enum.Parse(T("ZenoCivicAction"), "ConfirmPublicRule"))!
+                && (bool)Call("ZenoCivicChallengeFlow", "TryCommitPending", zeno, journey, graph)!,
+                "Zeno Page B must commit cleanly.");
+            Put(shared, "ZenoCivicChallenge", zeno);
+
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepAct2 = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepAct2)!
+                && prepAct2[1] is EventRoom { CanonicalEvent: MarcusAureliusCampPractice },
+                $"Act 2 fixed after Zeno B + ZenoBoltSubKey must open MarcusAureliusCampPractice ({branch}).");
+
+            object marcus = Get(shared, "MarcusAureliusCampPractice");
+            Check((bool)Get(marcus, "IsRedesigned"), "Marcus state must be Version 2 redesigned.");
+            string firstAct = branch == "replace_leave" ? "LogAndReplace" : "AskAndRepairBrazier";
+            string secondAct = branch switch
+            {
+                "keep_duty" => "KeepDuty",
+                "bid_farewell" => "BidFarewell",
+                _ => "LeaveRedesigned",
+            };
+            Check((bool)Call("MarcusAureliusCampPracticeFlow", "TryPrepare", marcus, Enum.Parse(T("MarcusAureliusCampPracticeAction"), firstAct))!
+                && (bool)Call("MarcusAureliusCampPracticeFlow", "TryCommitPendingRedesigned", marcus, zeno)!
+                && (bool)Call("MarcusAureliusCampPracticeFlow", "TryPrepare", marcus, Enum.Parse(T("MarcusAureliusCampPracticeAction"), secondAct))!
+                && (bool)Call("MarcusAureliusCampPracticeFlow", "TryCommitPendingRedesigned", marcus, zeno)!,
+                $"Marcus branch {branch} must commit cleanly.");
+
+            var relics = (List<RelicModel>)fixture.Player.Relics;
+            if (branch == "keep_duty")
+            {
+                var journal = (MarcusCampaignJournal)ModelDb.Relic<MarcusCampaignJournal>().ToMutable();
+                journal.Owner = fixture.Player;
+                relics.Clear();
+                relics.Add(journal);
+            }
+
+            // Advance to Act 3 fixed boundary
+            Set(run, "_currentActIndex", 2);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepAct3 = [run, null];
+            bool openedAct3 = (bool)Call("ActFixedEntryHost", "TryPrepare", prepAct3)!;
+            if (branch == "keep_duty")
+            {
+                Check(openedAct3 && prepAct3[1] is EventRoom { CanonicalEvent: SpinozaCauseNetwork },
+                    "Marcus KeepDuty + MarcusCampaignJournal must open SpinozaCauseNetwork at Act 3 fixed.");
+            }
+            else
+            {
+                Check(!openedAct3 || prepAct3[1] is not EventRoom { CanonicalEvent: SpinozaCauseNetwork },
+                    $"Marcus {branch} must NOT open SpinozaCauseNetwork at Act 3 fixed.");
+            }
+        }
+
+        // 2. MarcusCampaignJournal native combat check:
+        //    - Turn 1: preselected upgradable card upgrades for this combat + grants 6 Block;
+        //      unupgraded card play gives no reward; 1st upgraded play grants +1 Energy & draw 1; 2nd upgraded play gives nothing.
+        //    - Turn 2: empty hand still grants 6 Block safely.
+        //    - Turn 3: only already-upgraded cards in hand still grants 6 Block safely, and 1st upgraded play triggers again.
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(PlatoCivicSeal), 1])!;
+            var combatFixture = (NativeRuntimeFixture)tuple[0]!;
+            var turnType = typeof(CombatManager).Assembly.GetType("MegaCrit.Sts2.Core.Combat.CombatTurnState")!;
+            var turn = Activator.CreateInstance(turnType, combatFixture.Combat)!;
+            Set(turn, "IsInProgress", true);
+            Set(CombatManager.Instance, "_turnState", turn);
+            var journal = (MarcusCampaignJournal)ModelDb.Relic<MarcusCampaignJournal>().ToMutable();
+            journal.Owner = combatFixture.Player;
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(journal);
+            await combatFixture.Begin();
+            await journal.BeforeCombatStart();
+
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad));
+            CardModel strike1 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardModel strike2 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardModel defend = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            CardModel draw1 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            CardModel draw2 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            combatFixture.PlayerState.Hand.AddInternal(strike1, silent: true);
+            combatFixture.PlayerState.Hand.AddInternal(strike2, silent: true);
+            combatFixture.PlayerState.Hand.AddInternal(defend, silent: true);
+            combatFixture.PlayerState.DrawPile.AddInternal(draw1, silent: true);
+            combatFixture.PlayerState.DrawPile.AddInternal(draw2, silent: true);
+
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+            MethodInfo applyTurnStart = typeof(MarcusCampaignJournal).GetMethod("ApplyTurnStartAsync", Methods)!;
+            CardPlay MakePlay(CardModel c) => new()
+            {
+                Player = combatFixture.Player, Card = c, IsAutoPlay = false, Target = null,
+                ResultPile = PileType.Discard, PlayIndex = 0, PlayCount = 1,
+                Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+            };
+
+            // Turn 1
+            int block0 = combatFixture.Player.Creature.Block;
+            await (Task)applyTurnStart.Invoke(journal, [ctx, strike1])!;
+            Check(strike1.IsUpgraded && !strike2.IsUpgraded, "Turn 1 must upgrade selected card in combat.");
+            Check(combatFixture.Player.Creature.Block == block0 + 6, "Turn 1 must grant 6 Block.");
+
+            int energy0 = combatFixture.PlayerState.Energy;
+            int hand0 = combatFixture.PlayerState.Hand.Cards.Count;
+            await journal.AfterCardPlayed(ctx, MakePlay(defend));
+            Check(combatFixture.PlayerState.Energy == energy0 && combatFixture.PlayerState.Hand.Cards.Count == hand0,
+                "Playing unupgraded card must NOT grant energy or draw.");
+
+            await journal.AfterCardPlayed(ctx, MakePlay(strike1));
+            Check(combatFixture.PlayerState.Energy == energy0 + 1 && combatFixture.PlayerState.Hand.Cards.Count == hand0 + 1,
+                "First upgraded card played in turn must grant +1 Energy and draw 1 card.");
+
+            // Upgrade strike2 manually and play it in same turn -> must NOT retrigger!
+            MegaCrit.Sts2.Core.Commands.CardCmd.Upgrade(strike2);
+            int energy1 = combatFixture.PlayerState.Energy;
+            int hand1 = combatFixture.PlayerState.Hand.Cards.Count;
+            await journal.AfterCardPlayed(ctx, MakePlay(strike2));
+            Check(combatFixture.PlayerState.Energy == energy1 && combatFixture.PlayerState.Hand.Cards.Count == hand1,
+                "Second upgraded card played in same turn must NOT retrigger.");
+
+            // Turn 2: empty hand -> still grants 6 Block safely!
+            await journal.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            foreach (var c in combatFixture.PlayerState.Hand.Cards.ToArray())
+                combatFixture.PlayerState.Hand.RemoveInternal(c, silent: true);
+            int blockBeforeEmpty = combatFixture.Player.Creature.Block;
+            await journal.AfterPlayerTurnStart(ctx, combatFixture.Player);
+            Check(combatFixture.Player.Creature.Block == blockBeforeEmpty + 6,
+                "Empty hand at turn start must still grant 6 Block without error.");
+
+            // Turn 3: only already-upgraded cards in hand -> still grants 6 Block, and 1st upgraded play retriggers!
+            await journal.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            combatFixture.PlayerState.Hand.AddInternal(strike1, silent: true);
+            int blockBeforeNoUpgradable = combatFixture.Player.Creature.Block;
+            await journal.AfterPlayerTurnStart(ctx, combatFixture.Player);
+            Check(combatFixture.Player.Creature.Block == blockBeforeNoUpgradable + 6,
+                "Hand with no upgradable cards must still grant 6 Block without error.");
+
+            int energy2 = combatFixture.PlayerState.Energy;
+            int hand2 = combatFixture.PlayerState.Hand.Cards.Count;
+            await journal.AfterCardPlayed(ctx, MakePlay(strike1));
+            Check(combatFixture.PlayerState.Energy == energy2 + 1 && combatFixture.PlayerState.Hand.Cards.Count == hand2 + 1,
+                "Next turn resets first upgraded play trigger (+1 Energy & draw 1).");
         }
     }
 }

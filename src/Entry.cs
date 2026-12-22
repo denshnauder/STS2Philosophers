@@ -42,6 +42,7 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, MillFurnaceOrderStub>();
         ModHelper.AddModelToPool<EventRelicPool, AristotleRotationLedger>();
         ModHelper.AddModelToPool<EventRelicPool, VoltaireBannedPamphlet>();
+        ModHelper.AddModelToPool<EventRelicPool, MarcusCampaignJournal>();
         ModHelper.AddModelToPool<EventRelicPool, DescartesThinkingLens>();
         ModHelper.AddModelToPool<EventRelicPool, AristotleCategoryTablet>();
         ModHelper.AddModelToPool<EventRelicPool, RousseauUncarvedStone>();

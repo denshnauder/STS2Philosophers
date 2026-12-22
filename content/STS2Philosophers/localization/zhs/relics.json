@@ -156,5 +156,9 @@
   "ARISTOTLE_ROTATION_LEDGER.selectionPrompt": "选择至多1张手牌置于抽牌堆顶。",
   "VOLTAIRE_BANNED_PAMPHLET.title": "禁印小册",
   "VOLTAIRE_BANNED_PAMPHLET.description": "每回合开始时额外抽1张牌；每当你抽到不可打出的状态牌或诅咒牌时，获得6点格挡并对所有敌人造成8点伤害。",
-  "VOLTAIRE_BANNED_PAMPHLET.flavor": "只要铅字还能在阳光底下透气，铁锁就不至于在暗地里长满铁锈。"
+  "VOLTAIRE_BANNED_PAMPHLET.flavor": "只要铅字还能在阳光底下透气，铁锁就不至于在暗地里长满铁锈。",
+  "MARCUS_CAMPAIGN_JOURNAL.title": "随军手记",
+  "MARCUS_CAMPAIGN_JOURNAL.description": "每回合开始时，选择1张手牌在本场战斗中升级，并获得6点格挡；每回合你首次打出升级过的牌时，获得1点能量并抽1张牌。",
+  "MARCUS_CAMPAIGN_JOURNAL.flavor": "不必指望旁人先变得合你心意，把眼前这一件本分做稳。",
+  "MARCUS_CAMPAIGN_JOURNAL.selectionPrompt": "选择1张手牌在本场战斗中升级"
 }
