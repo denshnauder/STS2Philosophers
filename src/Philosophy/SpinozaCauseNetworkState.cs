@@ -11,7 +11,11 @@ internal enum SpinozaCauseNetworkStage
     ResultIntervened,
     ResultReordered,
     ResultCorrected,
-    ResultDeclined
+    ResultDeclined,
+    // ENC-228 redesigned Marcus Act 3 fixed pages (Version == 2).
+    LensAndJournal,
+    PassiveToActive,
+    KeepOldDiscipline,
 }
 
 internal enum SpinozaCauseNetworkAction
@@ -25,7 +29,13 @@ internal enum SpinozaCauseNetworkAction
     Intervene,
     Reorder,
     CorrectRecord,
-    Leave
+    Leave,
+    // ENC-228 redesigned Marcus Act 3 fixed actions (Version == 2).
+    DissectResentment,
+    KeepSelfExamination,
+    UnderstandCauses,
+    BidFarewellFromLens,
+    LeaveRedesigned,
 }
 
 internal enum SpinozaAttribution { None, BlameEnemy, TraceChains }
@@ -34,12 +44,11 @@ internal enum SpinozaDisposition { None, Intervened, Reordered, Corrected }
 
 internal sealed class SpinozaCauseNetworkState : IJsonOnDeserialized
 {
+    public const int RedesignedMarcusVersion = 2;
     public const string SourceNodeId = "DESCARTES__SELF_AND_OTHER__CORE";
     public const string AdoptedNodeId = "BARUCH_SPINOZA__BEING_AND_CHANGE__CORE";
     public const string CompletionEdgeId = "WESTERN_EDGE_023";
 
-    // The line that reaches Spinoza decides which node it stands on and which edge
-    // carries it to him: the nature line enters at Heraclitus, not at Descartes.
     public string SourceNode { get; set; } = SourceNodeId;
     public string AdoptEdge { get; set; } = CompletionEdgeId;
     public string SourceThinker { get; set; } = "DESCARTES";
@@ -62,11 +71,35 @@ internal sealed class SpinozaCauseNetworkState : IJsonOnDeserialized
         set => _closed = value;
     }
 
+    [JsonIgnore]
+    public bool IsRedesignedMarcus => Version == RedesignedMarcusVersion;
+
+    [JsonIgnore]
+    public bool GrantsClearLens => IsRedesignedMarcus && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(SpinozaCauseNetworkAction.UnderstandCauses);
+
     public static SpinozaCauseNetworkState Create(string instanceId) => new()
     {
         Version = 1,
         InstanceId = instanceId,
         Stage = SpinozaCauseNetworkStage.Invitation,
+        PendingAction = SpinozaCauseNetworkAction.None,
+        ConfirmedActions = new List<SpinozaCauseNetworkAction>(),
+        FirstAttribution = SpinozaAttribution.None,
+        Disposition = SpinozaDisposition.None,
+        FixedSlotResolved = false,
+        EdgeCommitted = false,
+        Closed = false
+    };
+
+    public static SpinozaCauseNetworkState CreateRedesignedMarcus(string instanceId) => new()
+    {
+        Version = RedesignedMarcusVersion,
+        InstanceId = instanceId,
+        SourceNode = "MARCUS_AURELIUS__CAMP_PRACTICE",
+        SourceThinker = "MARCUS_AURELIUS",
+        AdoptEdge = CompletionEdgeId,
+        Stage = SpinozaCauseNetworkStage.LensAndJournal,
         PendingAction = SpinozaCauseNetworkAction.None,
         ConfirmedActions = new List<SpinozaCauseNetworkAction>(),
         FirstAttribution = SpinozaAttribution.None,
@@ -92,6 +125,7 @@ internal sealed class SpinozaCauseNetworkState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (Version == RedesignedMarcusVersion) return IsUsableRedesignedMarcus();
         if (Version != 1) return false;
         if (string.IsNullOrWhiteSpace(InstanceId) || InstanceId.Length > 150) return false;
         if (_closed is null) return false;
@@ -119,4 +153,24 @@ internal sealed class SpinozaCauseNetworkState : IJsonOnDeserialized
             || SpinozaCauseNetworkFlow.Options(Stage).Contains(PendingAction);
     }
 
+    private bool IsUsableRedesignedMarcus()
+    {
+        if (string.IsNullOrWhiteSpace(InstanceId) || InstanceId.Length > 150) return false;
+        if (_closed is null) return false;
+        if (!Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)) return false;
+        if (ConfirmedActions is null || ConfirmedActions.Count > 2) return false;
+
+        var replay = CreateRedesignedMarcus(InstanceId);
+        foreach (var action in ConfirmedActions)
+        {
+            if (replay.Closed) return false;
+            if (!SpinozaCauseNetworkFlow.Options(replay.Stage).Contains(action)) return false;
+            SpinozaCauseNetworkFlow.Apply(replay, action);
+        }
+
+        if (replay.Stage != Stage || replay.Closed != Closed) return false;
+        if (Closed) return PendingAction == SpinozaCauseNetworkAction.None;
+        return PendingAction == SpinozaCauseNetworkAction.None
+            || SpinozaCauseNetworkFlow.Options(Stage).Contains(PendingAction);
+    }
 }

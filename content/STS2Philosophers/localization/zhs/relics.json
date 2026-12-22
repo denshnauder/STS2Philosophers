@@ -174,5 +174,8 @@
   "HOBBES_NIGHT_WATCH_MASTER_KEY.flavor": "只有当全城只剩这一口钟敢在夜里响的时候，他们睡在屋檐底下才不至于半夜惊醒。",
   "ARENDT_BLANK_SEAT.title": "空白席位",
   "ARENDT_BLANK_SEAT.description": "每回合当你打出第3张不同名的牌时，获得1点能量、抽2张牌并获得10点格挡；每回合当你打出第5张不同名的牌时，将你手牌中的所有牌在本场战斗中升级。",
-  "ARENDT_BLANK_SEAT.flavor": "只要人们敢当着彼此的面许下一句诺言，他们就在汪洋里立起了一座不会随风飘散的岛屿。"
+  "ARENDT_BLANK_SEAT.flavor": "只要人们敢当着彼此的面许下一句诺言，他们就在汪洋里立起了一座不会随风飘散的岛屿。",
+  "SPINOZA_CLEAR_LENS.title": "清澈镜片",
+  "SPINOZA_CLEAR_LENS.description": "每回合开始时，将你手牌中的所有牌在本场战斗中升级；每回合你首次打出升级过的牌时，获得1点能量、抽2张牌并获得8点格挡。",
+  "SPINOZA_CLEAR_LENS.flavor": "当你把被动挨受的混乱变成清晰的理解，你便不再是情绪的奴隶。理解必然，就是自由。"
 }

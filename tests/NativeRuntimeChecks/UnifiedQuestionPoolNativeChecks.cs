@@ -174,6 +174,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckLutherAndCrossedSignatureAsync();
             await CheckHobbesAndMasterKeyAsync();
             await CheckArendtAndBlankSeatAsync();
+            await CheckSpinozaClearLensAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -1736,5 +1737,79 @@ internal static class UnifiedQuestionPoolNativeChecks
             Check(handCardA.IsUpgraded && handCardB.IsUpgraded,
                 "5th distinct card must upgrade all upgradable cards in hand for this combat.");
         }
+    }
+
+    private static async Task CheckSpinozaClearLensAsync()
+    {
+        ModelDb.Inject(typeof(SpinozaClearLens));
+        var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+            .Invoke(null, [typeof(PlatoCivicSeal), 1])!;
+        var combatFixture = (NativeRuntimeFixture)tuple[0]!;
+        var turnType = typeof(CombatManager).Assembly.GetType("MegaCrit.Sts2.Core.Combat.CombatTurnState")!;
+        var turn = Activator.CreateInstance(turnType, combatFixture.Combat)!;
+        Set(turn, "IsInProgress", true);
+        Set(CombatManager.Instance, "_turnState", turn);
+        var lens = (SpinozaClearLens)ModelDb.Relic<SpinozaClearLens>().ToMutable();
+        lens.Owner = combatFixture.Player;
+        var relics = (List<RelicModel>)combatFixture.Player.Relics;
+        relics.Clear();
+        relics.Add(lens);
+        await combatFixture.Begin();
+        await lens.BeforeCombatStart();
+
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad));
+        CardModel s1 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+        CardModel d1 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+        CardModel alreadyUp = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+        MegaCrit.Sts2.Core.Commands.CardCmd.Upgrade(alreadyUp);
+        int alreadyUpLevel = alreadyUp.CurrentUpgradeLevel;
+        CardModel unupgradedPlay = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+        CardModel draw1 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+        CardModel draw2 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+        combatFixture.PlayerState.Hand.AddInternal(s1, silent: true);
+        combatFixture.PlayerState.Hand.AddInternal(d1, silent: true);
+        combatFixture.PlayerState.Hand.AddInternal(alreadyUp, silent: true);
+        combatFixture.PlayerState.DrawPile.AddInternal(draw1, silent: true);
+        combatFixture.PlayerState.DrawPile.AddInternal(draw2, silent: true);
+
+        var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+        CardPlay MakePlay(CardModel c) => new()
+        {
+            Player = combatFixture.Player, Card = c, IsAutoPlay = false, Target = null,
+            ResultPile = PileType.Discard, PlayIndex = 0, PlayCount = 1,
+            Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+        };
+
+        // Turn 1 start upgrades entire hand in combat without double-upgrading alreadyUp
+        await lens.AfterPlayerTurnStart(ctx, combatFixture.Player);
+        Check(s1.IsUpgraded && d1.IsUpgraded && alreadyUp.CurrentUpgradeLevel == alreadyUpLevel,
+            "SpinozaClearLens must upgrade all upgradable cards in hand without re-upgrading already upgraded cards.");
+
+        int e0 = combatFixture.PlayerState.Energy;
+        int b0 = combatFixture.Player.Creature.Block;
+        int h0 = combatFixture.PlayerState.Hand.Cards.Count;
+
+        // Unupgraded play -> no reward
+        await lens.AfterCardPlayed(ctx, MakePlay(unupgradedPlay));
+        Check(combatFixture.PlayerState.Energy == e0 && combatFixture.Player.Creature.Block == b0
+            && combatFixture.PlayerState.Hand.Cards.Count == h0,
+            "Unupgraded play must NOT trigger SpinozaClearLens.");
+
+        // 1st upgraded play -> +1 Energy, draw 2, +8 Block
+        await lens.AfterCardPlayed(ctx, MakePlay(s1));
+        Check(combatFixture.PlayerState.Energy == e0 + 1
+            && combatFixture.Player.Creature.Block == b0 + 8
+            && combatFixture.PlayerState.Hand.Cards.Count == h0 + 2,
+            "1st upgraded play must grant +1 Energy, draw 2 cards, and gain 8 Block.");
+
+        // 2nd upgraded play -> no duplicate reward
+        int e1 = combatFixture.PlayerState.Energy;
+        int b1 = combatFixture.Player.Creature.Block;
+        int h1 = combatFixture.PlayerState.Hand.Cards.Count;
+        await lens.AfterCardPlayed(ctx, MakePlay(d1));
+        Check(combatFixture.PlayerState.Energy == e1 && combatFixture.Player.Creature.Block == b1
+            && combatFixture.PlayerState.Hand.Cards.Count == h1,
+            "2nd upgraded play in same turn must NOT retrigger SpinozaClearLens.");
     }
 }

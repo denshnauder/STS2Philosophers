@@ -25,7 +25,7 @@ internal static class SpinozaCauseNetworkPatch
         if (canonical is not null && run.VisitedEventIds.Contains(ModelDb.GetId<SpinozaCauseNetwork>()))
             return null;
 
-        // ENC-223: Act 3 fixed handover after Marcus Aurelius Page B (holding MarcusCampaignJournal).
+        // ENC-228: Act 3 fixed handover after Marcus Aurelius Page B (holding MarcusCampaignJournal).
         if (FixedEntryScope.Active
             && run.CurrentActIndex == 2
             && players.Count == 1
@@ -35,15 +35,10 @@ internal static class SpinozaCauseNetworkPatch
         {
             if (saved is { Closed: true }) return null;
             string act3Id = $"SPINOZA_CAUSE_NETWORK:{run.Rng.Seed}:3";
-            SpinozaCauseNetworkState fixedCandidate = saved ?? SpinozaCauseNetworkState.Create(act3Id);
-            if (saved is null)
-            {
-                fixedCandidate.SourceNode = "MARCUS_AURELIUS__CAMP_PRACTICE";
-                fixedCandidate.SourceThinker = "MARCUS_AURELIUS";
-            }
+            SpinozaCauseNetworkState fixedCandidate = saved ?? SpinozaCauseNetworkState.CreateRedesignedMarcus(act3Id);
             if (!fixedCandidate.IsUsable()) return null;
             shared.SpinozaCauseNetwork = fixedCandidate;
-            Log.Info("[STS2Philosophers] Presenting Spinoza at Act 3 fixed boundary after Marcus Campaign Journal.");
+            Log.Info("[STS2Philosophers] Presenting redesigned Spinoza at Act 3 fixed boundary after Marcus Campaign Journal.");
             return canonical;
         }
         string id = $"SPINOZA_CAUSE_NETWORK:{run.Rng.Seed}:2";

@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -15,12 +16,12 @@ public sealed class SpinozaCauseNetwork : EventModel
     private bool _blocked;
 
     public override MegaCrit.Sts2.Core.Localization.LocString InitialDescription =>
-        L10NLookup($"{LocalizationRoot}.pages.INVITATION.description");
+        L10NLookup($"{LocalizationRoot}.pages.LENS_AND_JOURNAL.description");
 
     public override IEnumerable<MegaCrit.Sts2.Core.Localization.LocString> GameInfoOptions =>
     [
-        L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.ACCEPT"),
-        L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.DECLINE"),
+        L10NLookup($"{LocalizationRoot}.pages.LENS_AND_JOURNAL.options.DISSECT_RESENTMENT"),
+        L10NLookup($"{LocalizationRoot}.pages.LENS_AND_JOURNAL.options.KEEP_SELF_EXAMINATION"),
     ];
 
     protected override IReadOnlyList<EventOption> GenerateInitialOptions() => LockedOptions();
@@ -65,10 +66,15 @@ public sealed class SpinozaCauseNetwork : EventModel
                 return;
             }
             if (state.PendingAction != SpinozaCauseNetworkAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved SpinozaCauseNetwork choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsClearLens && !await EnsureClearLensGrantedAsync())
+            {
+                Block("SpinozaCauseNetwork could not verify Clear Lens replacement on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -108,7 +114,7 @@ public sealed class SpinozaCauseNetwork : EventModel
                 Block($"SpinozaCauseNetwork prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"SpinozaCauseNetwork choice could not commit: {action}.");
                 return;
@@ -124,23 +130,64 @@ public sealed class SpinozaCauseNetwork : EventModel
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, SpinozaCauseNetworkState state)
+    {
+        if (!ReferenceEquals(shared.SpinozaCauseNetwork, state)) return false;
+        if (state.IsRedesignedMarcus)
+        {
+            if (!SpinozaCauseNetworkFlow.TryCommitPendingRedesignedMarcus(state)) return false;
+            if (state.GrantsClearLens && !await EnsureClearLensGrantedAsync()) return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureClearLensGrantedAsync()
+    {
+        if (Owner is null) return false;
+        MarcusCampaignJournal? journal = Owner.Relics.OfType<MarcusCampaignJournal>().FirstOrDefault();
+        if (Owner.Relics.OfType<SpinozaClearLens>().Any())
+        {
+            if (journal is not null)
+                await RelicCmd.Remove(journal);
+            return true;
+        }
+        if (journal is not null)
+            await RelicCmd.Remove(journal);
+        await RelicCmd.Obtain<SpinozaClearLens>(Owner);
+        return Owner.Relics.OfType<SpinozaClearLens>().Any();
+    }
+
     private static bool CommitPending(PhilosophyRunState shared, SpinozaCauseNetworkState state) =>
         ReferenceEquals(shared.SpinozaCauseNetwork, state)
         && shared.WesternJourney is { } journey
         && SpinozaCauseNetworkFlow.TryCommitPending(state, journey,
             WesternRouteGraph.LoadEmbedded());
 
-    private bool HasValidCarrier(RunState run, SpinozaCauseNetworkState state) =>
-        run.Players.Count == 1
-        && ReferenceEquals(run.Players[0], Owner)
-        && Owner is { } owner
-        && owner.Relics.OfType<WesternPracticeRelic>().Any(relic => relic.CanOfferNativeQuestion)
-        && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
-        && shared is not null
-        && shared.CurrentDoctrine is { ThinkerId: var thinkerId }
-        && thinkerId == state.SourceThinker;
+    private bool HasValidCarrier(RunState run, SpinozaCauseNetworkState state)
+    {
+        if (run.Players.Count != 1 || !ReferenceEquals(run.Players[0], Owner) || Owner is not { } owner)
+            return false;
+        if (state.IsRedesignedMarcus)
+        {
+            return state.Closed
+                || owner.Relics.OfType<MarcusCampaignJournal>().Any()
+                || owner.Relics.OfType<SpinozaClearLens>().Any();
+        }
+        return owner.Relics.OfType<WesternPracticeRelic>().Any(relic => relic.CanOfferNativeQuestion)
+            && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
+            && shared is not null
+            && shared.CurrentDoctrine is { ThinkerId: var thinkerId }
+            && thinkerId == state.SourceThinker;
+    }
 
-    private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 1);
+    private bool IsActiveRoom(RunState run)
+    {
+        int expectedAct = PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
+            && shared?.SpinozaCauseNetwork?.IsRedesignedMarcus == true
+            ? 2 : 1;
+        return RouteEventMapBoundary.IsActiveEvent(run, this, expectedAct);
+    }
 
     private void ShowConfirmedState(SpinozaCauseNetworkState state)
     {
@@ -161,19 +208,36 @@ public sealed class SpinozaCauseNetwork : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{SpinozaCauseNetworkFlow.StageKey(stage)}.options.{SpinozaCauseNetworkFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                OptionHoverTips(action)))
             .ToArray();
+    }
+
+    private static IReadOnlyList<IHoverTip> OptionHoverTips(SpinozaCauseNetworkAction action)
+    {
+        if (action == SpinozaCauseNetworkAction.UnderstandCauses)
+            return HoverTipFactory.FromRelicExcludingItself<SpinozaClearLens>().ToArray();
+        return Array.Empty<IHoverTip>();
     }
 
     private SpinozaCauseNetworkState? TryRestoreState()
     {
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
-            && shared?.SpinozaCauseNetwork is { } state
-            && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2"
-            && HasValidCarrier(run, state)
-            && SpinozaCauseNetworkFlow.IsRouteConsistent(state, journey)) return state;
+            && shared?.SpinozaCauseNetwork is { } state)
+        {
+            if (state.IsRedesignedMarcus)
+            {
+                if (state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3"
+                    && HasValidCarrier(run, state) && state.IsUsable())
+                    return state;
+                return null;
+            }
+            if (shared.WesternJourney is { } journey
+                && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2"
+                && HasValidCarrier(run, state)
+                && SpinozaCauseNetworkFlow.IsRouteConsistent(state, journey))
+                return state;
+        }
         return null;
     }
 

@@ -3460,5 +3460,18 @@
   "ARENDT_BEGINNING.pages.ASSIGN_BY_ORDER.options.MAINTAIN_STANDING_ORDER.description": "",
   "ARENDT_BEGINNING.pages.DISPERSED_SEAT.description": "你既没有在众人的联防约上盖印，也没有当场签发军需官的派工单，只说修墙事大，需待长老会明日闭门议定后再行张榜，叫台阶下的众人先行散去。\n\n铁匠、守卫与文书彼此看了看，默默收起画在石板上的草图，各自散入暮色里。到第二日长老会出榜时，愿来台阶下说话的人已经不到昨日的一半。\n\n阿伦特看了一眼被风吹散在石阶上的炭笔灰，没有多说什么，转身走出了廊庑。",
   "ARENDT_BEGINNING.pages.DISPERSED_SEAT.options.BID_FAREWELL_FROM_DISPERSED.title": "辞别阿伦特",
-  "ARENDT_BEGINNING.pages.DISPERSED_SEAT.options.BID_FAREWELL_FROM_DISPERSED.description": ""
+  "ARENDT_BEGINNING.pages.DISPERSED_SEAT.options.BID_FAREWELL_FROM_DISPERSED.description": "",
+  "SPINOZA_CAUSE_NETWORK.pages.LENS_AND_JOURNAL.description": "离开北营后，你一直随身带着那本【随军手记】。每逢营中推诿争吵，你便照着页上的字句提醒自己按住火气、做好本分；可一路走来，胸口压下的闷气却越攒越沉。\n\n路过一间安静的磨镜作坊时，斯宾诺莎正借着窗光打磨一枚玻璃镜片。他瞥见你手里翻旧的【随军手记】，停下转轮：“罗马皇帝教人每日咬牙克制怨气，这固然高尚；可意志不是长在人心外的铁闸，光靠硬压，情绪迟早要从缝里反扑。与其逼自己‘别动怒’，不如像看清一道几何定理一样，拆开看看那股怨气究竟从哪一环因果里生出来——你愿放下这本自警册，换一枚看清因果的镜片么？”",
+  "SPINOZA_CAUSE_NETWORK.pages.LENS_AND_JOURNAL.options.DISSECT_RESENTMENT.title": "借镜片拆解那股闷气",
+  "SPINOZA_CAUSE_NETWORK.pages.LENS_AND_JOURNAL.options.DISSECT_RESENTMENT.description": "",
+  "SPINOZA_CAUSE_NETWORK.pages.LENS_AND_JOURNAL.options.KEEP_SELF_EXAMINATION.title": "合上手记，仍守自省旧法",
+  "SPINOZA_CAUSE_NETWORK.pages.LENS_AND_JOURNAL.options.KEEP_SELF_EXAMINATION.description": "",
+  "SPINOZA_CAUSE_NETWORK.pages.PASSIVE_TO_ACTIVE.description": "你顺着他的话，不再逼自己“大度容忍”，而是冷静地回看北营那一夜：风口漏油、人手短缺、候审路远——工卒摔钳子并非冲着你来，而是几道明摆着的因果撞在了一处。念头一旦照亮，胸口那股憋了许久的闷气竟不压自散。\n\n斯宾诺莎将那枚刚磨好的清澈镜片放在你掌心：“当你把被动挨受的混乱变成清晰的理解，你便不再是情绪的奴隶。理解必然，就是自由。”",
+  "SPINOZA_CAUSE_NETWORK.pages.PASSIVE_TO_ACTIVE.options.UNDERSTAND_CAUSES.title": "明因",
+  "SPINOZA_CAUSE_NETWORK.pages.PASSIVE_TO_ACTIVE.options.UNDERSTAND_CAUSES.description": "获得【清澈镜片】：失去随军手记。每回合开始时，将你手牌中的所有牌在本场战斗中升级；每回合你首次打出升级过的牌时，获得1点能量、抽2张牌并获得8点格挡",
+  "SPINOZA_CAUSE_NETWORK.pages.PASSIVE_TO_ACTIVE.options.BID_FAREWELL_FROM_LENS.title": "辞别斯宾诺莎",
+  "SPINOZA_CAUSE_NETWORK.pages.PASSIVE_TO_ACTIVE.options.BID_FAREWELL_FROM_LENS.description": "",
+  "SPINOZA_CAUSE_NETWORK.pages.KEEP_OLD_DISCIPLINE.description": "你把【随军手记】重新拢回怀里。在你看来，明知人心难测、仍凭一己意志把本分扛稳，本身就是立身之本。\n\n斯宾诺莎没有再劝，只重新踩动木轮，细细的砂砾在镜片上发出均匀的沙沙声：“按你的法子走下去也无妨；只是下一次风暴来时，记得留神自己握得太紧的手。”",
+  "SPINOZA_CAUSE_NETWORK.pages.KEEP_OLD_DISCIPLINE.options.LEAVE_REDESIGNED.title": "离开",
+  "SPINOZA_CAUSE_NETWORK.pages.KEEP_OLD_DISCIPLINE.options.LEAVE_REDESIGNED.description": ""
 }

@@ -12,6 +12,10 @@ internal static class SpinozaCauseNetworkFlow
         SpinozaCauseNetworkStage.ResultReordered => new[] { SpinozaCauseNetworkAction.Leave },
         SpinozaCauseNetworkStage.ResultCorrected => new[] { SpinozaCauseNetworkAction.Leave },
         SpinozaCauseNetworkStage.ResultDeclined => new[] { SpinozaCauseNetworkAction.Leave },
+        // ENC-228 redesigned Marcus Act 3 options.
+        SpinozaCauseNetworkStage.LensAndJournal => new[] { SpinozaCauseNetworkAction.DissectResentment, SpinozaCauseNetworkAction.KeepSelfExamination },
+        SpinozaCauseNetworkStage.PassiveToActive => new[] { SpinozaCauseNetworkAction.UnderstandCauses, SpinozaCauseNetworkAction.BidFarewellFromLens },
+        SpinozaCauseNetworkStage.KeepOldDiscipline => new[] { SpinozaCauseNetworkAction.LeaveRedesigned },
         _ => Array.Empty<SpinozaCauseNetworkAction>()
     };
 
@@ -68,14 +72,41 @@ internal static class SpinozaCauseNetworkFlow
             case SpinozaCauseNetworkAction.Leave:
                 state.Closed = true;
                 break;
+            // ENC-228 redesigned Marcus Act 3 transitions.
+            case SpinozaCauseNetworkAction.DissectResentment:
+                state.Stage = SpinozaCauseNetworkStage.PassiveToActive;
+                break;
+            case SpinozaCauseNetworkAction.KeepSelfExamination:
+                state.Stage = SpinozaCauseNetworkStage.KeepOldDiscipline;
+                break;
+            case SpinozaCauseNetworkAction.UnderstandCauses:
+                state.FixedSlotResolved = true;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case SpinozaCauseNetworkAction.BidFarewellFromLens:
+            case SpinozaCauseNetworkAction.LeaveRedesigned:
+                state.FixedSlotResolved = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = SpinozaCauseNetworkAction.None;
     }
 
+    public static bool TryCommitPendingRedesignedMarcus(SpinozaCauseNetworkState state)
+    {
+        if (state is null || !state.IsRedesignedMarcus || !state.IsUsable() || state.Closed) return false;
+        var action = state.PendingAction;
+        if (action == SpinozaCauseNetworkAction.None || !Options(state.Stage).Contains(action)) return false;
+        Apply(state, action);
+        return state.IsUsable();
+    }
+
     public static bool IsRouteConsistent(SpinozaCauseNetworkState state, WesternJourneyState journey)
     {
         if (state is null || journey is null || !state.IsUsable()) return false;
+        if (state.IsRedesignedMarcus) return true;
         if (journey.SeenThinkerIds is null || journey.ResolvedQuestionActs is null
             || journey.DeclinedFixedActs is null || journey.CompletedEdgeIds is null) return false;
         if (!journey.SeenThinkerIds.Contains(state.SourceThinker)) return false;
@@ -92,9 +123,6 @@ internal static class SpinozaCauseNetworkFlow
                 && !journey.SeenThinkerIds.Contains("BARUCH_SPINOZA");
         }
 
-        // The fixed slot is reserved before the room opens (LastFixedAct=2),
-        // then applying the completion edge advances it to three. Both are the
-        // same real second-act settlement; a stale equality rejected adoption.
         if (journey.LastFixedAct is < 2 or > 3) return false;
         if (state.EdgeCommitted)
         {
@@ -112,7 +140,9 @@ internal static class SpinozaCauseNetworkFlow
 
     public static bool TryCommitPending(SpinozaCauseNetworkState state, WesternJourneyState journey, WesternRouteGraph graph)
     {
-        if (state is null || journey is null || graph is null || !state.IsUsable() || state.Closed) return false;
+        if (state is null || !state.IsUsable() || state.Closed) return false;
+        if (state.IsRedesignedMarcus) return TryCommitPendingRedesignedMarcus(state);
+        if (journey is null || graph is null) return false;
         var action = state.PendingAction;
         if (action == SpinozaCauseNetworkAction.None) return false;
         if (!Options(state.Stage).Contains(action)) return false;
@@ -141,6 +171,9 @@ internal static class SpinozaCauseNetworkFlow
         SpinozaCauseNetworkStage.ResultReordered => "RESULT_REORDERED",
         SpinozaCauseNetworkStage.ResultCorrected => "RESULT_CORRECTED",
         SpinozaCauseNetworkStage.ResultDeclined => "RESULT_DECLINED",
+        SpinozaCauseNetworkStage.LensAndJournal => "LENS_AND_JOURNAL",
+        SpinozaCauseNetworkStage.PassiveToActive => "PASSIVE_TO_ACTIVE",
+        SpinozaCauseNetworkStage.KeepOldDiscipline => "KEEP_OLD_DISCIPLINE",
         _ => ""
     };
 
@@ -155,6 +188,11 @@ internal static class SpinozaCauseNetworkFlow
         SpinozaCauseNetworkAction.Reorder => "REORDER",
         SpinozaCauseNetworkAction.CorrectRecord => "CORRECT_RECORD",
         SpinozaCauseNetworkAction.Leave => "LEAVE",
+        SpinozaCauseNetworkAction.DissectResentment => "DISSECT_RESENTMENT",
+        SpinozaCauseNetworkAction.KeepSelfExamination => "KEEP_SELF_EXAMINATION",
+        SpinozaCauseNetworkAction.UnderstandCauses => "UNDERSTAND_CAUSES",
+        SpinozaCauseNetworkAction.BidFarewellFromLens => "BID_FAREWELL_FROM_LENS",
+        SpinozaCauseNetworkAction.LeaveRedesigned => "LEAVE_REDESIGNED",
         _ => ""
     };
 

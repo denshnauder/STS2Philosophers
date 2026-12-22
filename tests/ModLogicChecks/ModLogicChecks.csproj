@@ -141,6 +141,7 @@
     <Compile Include="..\..\src\Relics\Luther\LutherCrossedSignatureState.cs" Link="LutherCrossedSignatureState.cs" />
     <Compile Include="..\..\src\Relics\Hobbes\HobbesNightWatchMasterKeyState.cs" Link="HobbesNightWatchMasterKeyState.cs" />
     <Compile Include="..\..\src\Relics\Arendt\ArendtBlankSeatState.cs" Link="ArendtBlankSeatState.cs" />
+    <Compile Include="..\..\src\Relics\Spinoza\SpinozaClearLensState.cs" Link="SpinozaClearLensState.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeInterceptionPolicy.cs" Link="PhilosophersGazeInterceptionPolicy.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeContinuationPolicy.cs" Link="PhilosophersGazeContinuationPolicy.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeContinuationCandidateSource.cs" Link="PhilosophersGazeContinuationCandidateSource.cs" />

@@ -9,7 +9,62 @@ internal static class SpinozaCauseNetworkChecks
         RunTriggerChecks();
         RunEventChecks();
         RunPracticeChecks();
+        RunRedesignedEnc228Checks();
         Console.WriteLine("Spinoza cause network checks passed.");
+    }
+
+    private static void RunRedesignedEnc228Checks()
+    {
+        // 1. SpinozaClearLensState
+        var lens = new SpinozaClearLensState();
+        Check(lens.TryClaimTurnStart() && !lens.TryClaimTurnStart(), "ENC-228: turn start claims once per turn.");
+        Check(!lens.TryClaimFirstUpgradedCardPlay(false), "ENC-228: unupgraded play gives nothing.");
+        Check(lens.TryClaimFirstUpgradedCardPlay(true) && !lens.TryClaimFirstUpgradedCardPlay(true),
+            "ENC-228: first upgraded play triggers once per turn.");
+        lens.BeginTurn();
+        Check(lens.TryClaimTurnStart() && lens.TryClaimFirstUpgradedCardPlay(true), "ENC-228: next turn resets.");
+
+        // 2. Redesigned Marcus Act 3 three branches (B UnderstandCauses -> lens, B BidFarewell / C Leave -> keep journal)
+        foreach (var (first, second, expectLens) in new[]
+        {
+            (SpinozaCauseNetworkAction.DissectResentment, SpinozaCauseNetworkAction.UnderstandCauses, true),
+            (SpinozaCauseNetworkAction.DissectResentment, SpinozaCauseNetworkAction.BidFarewellFromLens, false),
+            (SpinozaCauseNetworkAction.KeepSelfExamination, SpinozaCauseNetworkAction.LeaveRedesigned, false),
+        })
+        {
+            var state = SpinozaCauseNetworkState.CreateRedesignedMarcus("SPINOZA:ENC228:3");
+            var shared = Reload(new PhilosophyRunState { SpinozaCauseNetwork = state });
+            Check(SpinozaCauseNetworkFlow.TryPrepare(shared.SpinozaCauseNetwork!, first)
+                && SpinozaCauseNetworkFlow.TryCommitPendingRedesignedMarcus(shared.SpinozaCauseNetwork!),
+                $"Commit {first}.");
+            shared = Reload(shared);
+            Check(SpinozaCauseNetworkFlow.TryPrepare(shared.SpinozaCauseNetwork!, second)
+                && SpinozaCauseNetworkFlow.TryCommitPendingRedesignedMarcus(shared.SpinozaCauseNetwork!),
+                $"Commit {second}.");
+            shared = Reload(shared);
+            Check(shared.SpinozaCauseNetwork!.IsRedesignedMarcus && shared.SpinozaCauseNetwork.Closed
+                && shared.SpinozaCauseNetwork.GrantsClearLens == expectLens,
+                $"ENC-228 branch {second} GrantsClearLens={expectLens}.");
+        }
+
+        // 3. Bilingual checks
+        foreach (string lang in new[] { "eng", "zhs" })
+        {
+            using var ev = JsonDocument.Parse(File.ReadAllText($"content/STS2Philosophers/localization/{lang}/events.json"));
+            foreach (string k in new[]
+            {
+                "SPINOZA_CAUSE_NETWORK.pages.LENS_AND_JOURNAL.description",
+                "SPINOZA_CAUSE_NETWORK.pages.PASSIVE_TO_ACTIVE.description",
+                "SPINOZA_CAUSE_NETWORK.pages.KEEP_OLD_DISCIPLINE.description",
+                "SPINOZA_CAUSE_NETWORK.pages.PASSIVE_TO_ACTIVE.options.UNDERSTAND_CAUSES.title",
+                "SPINOZA_CAUSE_NETWORK.pages.PASSIVE_TO_ACTIVE.options.UNDERSTAND_CAUSES.description",
+            }) Check(ev.RootElement.TryGetProperty(k, out var v) && !string.IsNullOrWhiteSpace(v.GetString()), $"{lang} missing {k}.");
+
+            using var rel = JsonDocument.Parse(File.ReadAllText($"content/STS2Philosophers/localization/{lang}/relics.json"));
+            foreach (string k in new[] { "title", "description", "flavor" })
+                Check(rel.RootElement.TryGetProperty($"SPINOZA_CLEAR_LENS.{k}", out var v) && !string.IsNullOrWhiteSpace(v.GetString()),
+                    $"{lang} missing SPINOZA_CLEAR_LENS.{k}.");
+        }
     }
 
     private static void Check(bool condition, string boundary)

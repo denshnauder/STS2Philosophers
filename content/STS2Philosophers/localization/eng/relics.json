@@ -174,5 +174,8 @@
   "HOBBES_NIGHT_WATCH_MASTER_KEY.flavor": "Only when a single bell dares ring at night can they sleep beneath their eaves without waking in terror.",
   "ARENDT_BLANK_SEAT.title": "Blank Seat",
   "ARENDT_BLANK_SEAT.description": "Each turn, when you play your 3rd differently-named card, gain 1 Energy, draw 2 cards, and gain 10 Block. Each turn, when you play your 5th differently-named card, upgrade all cards in your hand for this combat.",
-  "ARENDT_BLANK_SEAT.flavor": "Whenever people dare make a promise before one another, they raise an island that no wind can scatter."
+  "ARENDT_BLANK_SEAT.flavor": "Whenever people dare make a promise before one another, they raise an island that no wind can scatter.",
+  "SPINOZA_CLEAR_LENS.title": "Clear Lens",
+  "SPINOZA_CLEAR_LENS.description": "At the start of each turn, upgrade all cards in your hand for this combat. The first time each turn you play an upgraded card, gain 1 Energy, draw 2 cards, and gain 8 Block.",
+  "SPINOZA_CLEAR_LENS.flavor": "When you turn passive confusion into clear understanding, you cease to be the slave of emotion. To understand necessity is freedom."
 }
