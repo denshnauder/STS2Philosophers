@@ -22,10 +22,19 @@ internal static class HobbesAuthorizedSovereigntyPatch
             && shared.AristotleCivicInquiry is { IsRedesigned: true, Closed: true, Stage: AristotleCivicInquiryStage.SoleSealBranch }
             && run.Players[0].GetRelicById(ModelDb.GetId<AristotleRotationLedger>()) is AristotleRotationLedger soleLedger
             && soleLedger.ResolveVariant() == AristotleLedgerVariant.SoleSeal;
-        bool edgeEligible = fromAristotleSoleSeal
-            || (journey is not null && WesternRouteGraph.LoadEmbedded()
-                .GetEligibleEdges(journey, "Fixed")
-                .Any(edge => edge.EdgeId == HobbesAuthorizedSovereigntyState.CompletionEdgeId));
+        if (fromAristotleSoleSeal)
+        {
+            if (saved is { Closed: true }) return null;
+            var fixedCandidate = saved ?? HobbesAuthorizedSovereigntyState.CreateRedesigned(
+                $"HOBBES_AUTHORIZED_SOVEREIGNTY:{run.Rng.Seed}:3");
+            if (journey is null || !HobbesAuthorizedSovereigntyFlow.IsRouteConsistent(fixedCandidate, journey)) return null;
+            shared.HobbesAuthorizedSovereignty = fixedCandidate;
+            Log.Info("[STS2Philosophers] Presenting redesigned Hobbes at Act 3 fixed boundary after Aristotle Sole Seal.");
+            return canonical;
+        }
+        bool edgeEligible = journey is not null && WesternRouteGraph.LoadEmbedded()
+            .GetEligibleEdges(journey, "Fixed")
+            .Any(edge => edge.EdgeId == HobbesAuthorizedSovereigntyState.CompletionEdgeId);
         HobbesAuthorizedSovereigntyTriggerContext context = new(
             RunManager.Instance.IsInProgress,
             NativeQuestionNodeEvents.IsEntry(run),

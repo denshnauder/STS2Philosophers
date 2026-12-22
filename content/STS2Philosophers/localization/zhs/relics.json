@@ -168,5 +168,8 @@
   "LUTHER_CROSSED_SIGNATURE.title": "划去的署名",
   "LUTHER_CROSSED_SIGNATURE.description": "每回合开始时，可选择至多1张手牌消耗；若如此做，获得1点能量并抽1张牌。",
   "LUTHER_CROSSED_SIGNATURE.flavor": "把那些替天大包大揽的虚话刨掉，剩下的这一小块实木，才真正吃得住钉子。",
-  "LUTHER_CROSSED_SIGNATURE.selectionPrompt": "选择至多1张手牌消耗"
+  "LUTHER_CROSSED_SIGNATURE.selectionPrompt": "选择至多1张手牌消耗",
+  "HOBBES_NIGHT_WATCH_MASTER_KEY.title": "夜巡总钥",
+  "HOBBES_NIGHT_WATCH_MASTER_KEY.description": "每回合你首次打出一张攻击牌时，该牌伤害提高，数值等于你其余手牌数×6，且无视目标格挡；每回合结束时，若你本回合仅打出了1张牌，保留全部手牌并获得15点格挡。",
+  "HOBBES_NIGHT_WATCH_MASTER_KEY.flavor": "只有当全城只剩这一口钟敢在夜里响的时候，他们睡在屋檐底下才不至于半夜惊醒。"
 }

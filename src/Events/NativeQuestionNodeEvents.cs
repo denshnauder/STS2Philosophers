@@ -142,7 +142,7 @@ internal static class NativeQuestionNodeEvents
     private static bool IsDoctrineCarrier(RelicModel carrier) => carrier is WesternPracticeRelic
         or MontesquieuThreeCabinetCharter or SmithSpectatorLedger or ZenoBoltSubKey or MillFurnaceOrderStub
         or AristotleRotationLedger or VoltaireBannedPamphlet or MarcusCampaignJournal or AugustinePromiseWax
-        or LutherCrossedSignature
+        or LutherCrossedSignature or HobbesNightWatchMasterKey
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;

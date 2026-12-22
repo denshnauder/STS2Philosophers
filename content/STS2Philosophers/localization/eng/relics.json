@@ -168,5 +168,8 @@
   "LUTHER_CROSSED_SIGNATURE.title": "Crossed Signature",
   "LUTHER_CROSSED_SIGNATURE.description": "At the start of each turn, you may choose up to 1 card in hand to Exhaust. If you do, gain 1 Energy and draw 1 card.",
   "LUTHER_CROSSED_SIGNATURE.flavor": "Plane away the hollow boasts that promise the sky, and this small block of solid timber can finally hold a nail.",
-  "LUTHER_CROSSED_SIGNATURE.selectionPrompt": "Choose up to 1 card in hand to Exhaust"
+  "LUTHER_CROSSED_SIGNATURE.selectionPrompt": "Choose up to 1 card in hand to Exhaust",
+  "HOBBES_NIGHT_WATCH_MASTER_KEY.title": "Night Watch Master Key",
+  "HOBBES_NIGHT_WATCH_MASTER_KEY.description": "The first time each turn you play an Attack, it deals +6 damage for each other card in your hand and ignores target Block. At the end of your turn, if you played exactly 1 card this turn, retain your entire hand and gain 15 Block.",
+  "HOBBES_NIGHT_WATCH_MASTER_KEY.flavor": "Only when a single bell dares ring at night can they sleep beneath their eaves without waking in terror."
 }

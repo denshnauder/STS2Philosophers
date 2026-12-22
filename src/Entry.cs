@@ -45,6 +45,7 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, MarcusCampaignJournal>();
         ModHelper.AddModelToPool<EventRelicPool, AugustinePromiseWax>();
         ModHelper.AddModelToPool<EventRelicPool, LutherCrossedSignature>();
+        ModHelper.AddModelToPool<EventRelicPool, HobbesNightWatchMasterKey>();
         ModHelper.AddModelToPool<EventRelicPool, DescartesThinkingLens>();
         ModHelper.AddModelToPool<EventRelicPool, AristotleCategoryTablet>();
         ModHelper.AddModelToPool<EventRelicPool, RousseauUncarvedStone>();

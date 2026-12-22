@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -14,14 +15,14 @@ public sealed class HobbesAuthorizedSovereignty : EventModel
     private bool _blocked;
 
     public override MegaCrit.Sts2.Core.Localization.LocString InitialDescription =>
-        L10NLookup($"{LocalizationRoot}.pages.INVITATION.description");
+        L10NLookup($"{LocalizationRoot}.pages.THREE_NIGHT_TORCHES.description");
 
     public override IEnumerable<MegaCrit.Sts2.Core.Localization.LocString> GameInfoOptions =>
         new[]
         {
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.DELEGATE_NIGHT_WATCH"),
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.DELEGATE_PASSAGE_LIST"),
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.KEEP_BOTH"),
+            L10NLookup($"{LocalizationRoot}.pages.THREE_NIGHT_TORCHES.options.UNIFY_EAST_BELL"),
+            L10NLookup($"{LocalizationRoot}.pages.THREE_NIGHT_TORCHES.options.MERGE_NIGHT_LEDGERS"),
+            L10NLookup($"{LocalizationRoot}.pages.THREE_NIGHT_TORCHES.options.KEEP_THREE_BELLS"),
         };
 
     protected override IReadOnlyList<EventOption> GenerateInitialOptions() => LockedOptions();
@@ -61,10 +62,15 @@ public sealed class HobbesAuthorizedSovereignty : EventModel
                 return;
             }
             if (state.PendingAction != HobbesSovereigntyAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved HobbesAuthorizedSovereignty choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsMasterKey && !await EnsureMasterKeyGrantedAsync())
+            {
+                Block("HobbesAuthorizedSovereignty could not verify Master Key replacement on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -105,7 +111,7 @@ public sealed class HobbesAuthorizedSovereignty : EventModel
                 Block($"HobbesAuthorizedSovereignty prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"HobbesAuthorizedSovereignty choice could not commit: {action}.");
                 return;
@@ -125,6 +131,29 @@ public sealed class HobbesAuthorizedSovereignty : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, HobbesAuthorizedSovereigntyState state)
+    {
+        if (!CommitPending(shared, state)) return false;
+        if (state.GrantsMasterKey && !await EnsureMasterKeyGrantedAsync()) return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureMasterKeyGrantedAsync()
+    {
+        if (Owner is null) return false;
+        AristotleRotationLedger? ledger = Owner.Relics.OfType<AristotleRotationLedger>().FirstOrDefault();
+        if (Owner.Relics.OfType<HobbesNightWatchMasterKey>().Any())
+        {
+            if (ledger is not null)
+                await RelicCmd.Remove(ledger);
+            return true;
+        }
+        if (ledger is not null)
+            await RelicCmd.Remove(ledger);
+        await RelicCmd.Obtain<HobbesNightWatchMasterKey>(Owner);
+        return Owner.Relics.OfType<HobbesNightWatchMasterKey>().Any();
     }
 
     private static bool CommitPending(PhilosophyRunState shared, HobbesAuthorizedSovereigntyState state) =>
@@ -152,8 +181,15 @@ public sealed class HobbesAuthorizedSovereignty : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{HobbesAuthorizedSovereigntyFlow.StageKey(stage)}.options.{HobbesAuthorizedSovereigntyFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                OptionHoverTips(action)))
             .ToArray();
+    }
+
+    private static IReadOnlyList<IHoverTip> OptionHoverTips(HobbesSovereigntyAction action)
+    {
+        if (action == HobbesSovereigntyAction.ConfirmUnifiedSovereignty)
+            return HoverTipFactory.FromRelicExcludingItself<HobbesNightWatchMasterKey>().ToArray();
+        return Array.Empty<IHoverTip>();
     }
 
     private HobbesAuthorizedSovereigntyState? TryRestoreState()

@@ -236,5 +236,68 @@ internal static class HobbesAuthorizedSovereigntyChecks
                     && !string.IsNullOrWhiteSpace(value.GetString()), $"{lang} must localize {key}.");
             }
         }
+        RunRedesignedEnc225Checks();
+    }
+
+    private static void RunRedesignedEnc225Checks()
+    {
+        // 1. HobbesNightWatchMasterKeyState
+        var key = new HobbesNightWatchMasterKeyState();
+        Check(key.CalculateFirstAttackBonusDamage(true, 0) == 0, "0 other cards -> +0 damage.");
+        Check(key.CalculateFirstAttackBonusDamage(true, 3) == 18, "3 other cards -> +18 damage.");
+        Check(key.CalculateFirstAttackBonusDamage(false, 4) == 0, "Non-attack -> +0 damage.");
+        Check(!key.ShouldRetainHandAtTurnEnd() && !key.TryClaimEndTurnBlock(), "0 cards played -> no retain, no block.");
+
+        Check(key.ObserveCardPlayed(true), "First attack observed.");
+        Check(key.CalculateFirstAttackBonusDamage(true, 4) == 0, "Second attack -> +0 damage.");
+        Check(key.ShouldRetainHandAtTurnEnd() && key.TryClaimEndTurnBlock() && !key.TryClaimEndTurnBlock(),
+            "Exactly 1 card played -> retain hand and claim 15 Block once.");
+
+        key.BeginTurn();
+        Check(!key.ObserveCardPlayed(false) && key.ObserveCardPlayed(true), "Skill then Attack -> 2 cards played.");
+        Check(!key.ShouldRetainHandAtTurnEnd() && !key.TryClaimEndTurnBlock(),
+            "2 cards played -> no retain, no end-turn block.");
+
+        // 2. Redesigned Act 3 three branches (B: MasterKey, C/D: keep ledger)
+        WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
+        foreach (var (first, second, expectKey) in new[]
+        {
+            (HobbesSovereigntyAction.UnifyEastBell, HobbesSovereigntyAction.ConfirmUnifiedSovereignty, true),
+            (HobbesSovereigntyAction.MergeNightLedgers, HobbesSovereigntyAction.ConfirmSovereignRoll, false),
+            (HobbesSovereigntyAction.KeepThreeBells, HobbesSovereigntyAction.BidFarewell, false),
+        })
+        {
+            WesternJourneyState journey = graph.Start("PLATO__FREEDOM_AND_INSTITUTIONS__CORE");
+            var run = new PhilosophyRunState
+            {
+                WesternJourney = journey,
+                HobbesAuthorizedSovereignty = HobbesAuthorizedSovereigntyState.CreateRedesigned("HOBBES:ENC225:3"),
+            };
+            run = Commit(run, graph, first);
+            run = Commit(run, graph, second);
+            Check(run.HobbesAuthorizedSovereignty!.IsRedesigned && run.HobbesAuthorizedSovereignty.Closed
+                && run.HobbesAuthorizedSovereignty.GrantsMasterKey == expectKey,
+                $"ENC-225 branch {second} GrantsMasterKey={expectKey}.");
+        }
+
+        // 3. Bilingual event & relic checks
+        foreach (string lang in new[] { "eng", "zhs" })
+        {
+            using JsonDocument ev = JsonDocument.Parse(File.ReadAllText($"content/STS2Philosophers/localization/{lang}/events.json"));
+            foreach (string k in new[]
+            {
+                "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.THREE_NIGHT_TORCHES.description",
+                "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.SINGLE_BRONZE_BELL.description",
+                "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.UNIFIED_LEDGER.description",
+                "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.COMPETING_BELLS.description",
+                "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.SINGLE_BRONZE_BELL.options.CONFIRM_UNIFIED_SOVEREIGNTY.title",
+                "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.SINGLE_BRONZE_BELL.options.CONFIRM_UNIFIED_SOVEREIGNTY.description",
+            }) Check(ev.RootElement.TryGetProperty(k, out var v) && !string.IsNullOrWhiteSpace(v.GetString()), $"{lang} missing {k}.");
+
+            using JsonDocument rel = JsonDocument.Parse(File.ReadAllText($"content/STS2Philosophers/localization/{lang}/relics.json"));
+            foreach (string k in new[] { "title", "description", "flavor" })
+                Check(rel.RootElement.TryGetProperty($"HOBBES_NIGHT_WATCH_MASTER_KEY.{k}", out var v) && !string.IsNullOrWhiteSpace(v.GetString()),
+                    $"{lang} missing HOBBES_NIGHT_WATCH_MASTER_KEY.{k}.");
+        }
     }
 }

@@ -3425,5 +3425,21 @@
   "LUTHER_SIGNED_CARE.pages.KEEP_SIGNATURE_PENDING.options.CONFIRM_KEEP_SIGNATURE.description": "",
   "LUTHER_SIGNED_CARE.pages.UNCHANGED_PLACARDS.description": "你既没有摘下那块免责牌，也没有深究录事收酒钱换签的事，只说城防大局要紧，小小木牌不必小题大做，叫众人各自散去当差。\n\n录事暗自松了口气，等人群散开，又悄悄把桌上的空白木牌收进袖中。几名原本老实巡墙的年轻守卫见状，也开始摸向腰间的铜钱。\n\n路德冷冷地扫了一眼那张堆满铜钱的方桌，一言不发地大步离去。",
   "LUTHER_SIGNED_CARE.pages.UNCHANGED_PLACARDS.options.BID_FAREWELL.title": "辞别路德",
-  "LUTHER_SIGNED_CARE.pages.UNCHANGED_PLACARDS.options.BID_FAREWELL.description": ""
+  "LUTHER_SIGNED_CARE.pages.UNCHANGED_PLACARDS.options.BID_FAREWELL.description": "",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.THREE_NIGHT_TORCHES.description": "自从你在长老会案前准许“急务归一人独断”，不到半个月，城里倒冒出了三位都自称“正办急务”的大人：掌急务印的长老敲东楼铜钟调人守库，管木筹的军需官敲西廊铁板催人运铁，城头什长又吹起号角叫所有人上墙。\n\n半夜雾起时，三处号令同时响起。提枪的守卫站在十字街口团团转，不知该听铜钟还是听铁板，结果东楼和城头反倒都空了半边。\n\n军需官与什长各自捧着旧章程赶到长老案前争辩：“我们也是按分定的职守办急差！他管他的大印，我敲我的铁板，凭什么叫我的人先听他的钟？”\n\n霍布斯站在雾气未散的阶下，指了指街口那群无所适从的戍卒：“你们以为把剑柄和印把拆给三双手，就能彼此看住对方；可到了黑夜里，三个脑袋长在同一个身子上，只会教手脚在原地打结。没有一个能压住其余两声的最后号令，这城里的人还算不上同在一座城邦，不过是恰巧挤在几堵墙里的散沙罢了。”\n\n长老把那枚急务印连同两份名册推到你面前，请你当众裁断。",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.THREE_NIGHT_TORCHES.options.UNIFY_EAST_BELL.title": "撤走西廊铁板与私号，全城入夜只认东楼一口铜钟发令",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.THREE_NIGHT_TORCHES.options.UNIFY_EAST_BELL.description": "",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.THREE_NIGHT_TORCHES.options.MERGE_NIGHT_LEDGERS.title": "收缴两席私册，合归一本加盖独印的《夜行总册》",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.THREE_NIGHT_TORCHES.options.MERGE_NIGHT_LEDGERS.description": "",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.THREE_NIGHT_TORCHES.options.KEEP_THREE_BELLS.title": "不撤铁板也不收私册，只劝三人在发令前互通声气",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.THREE_NIGHT_TORCHES.options.KEEP_THREE_BELLS.description": "",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.SINGLE_BRONZE_BELL.description": "你下令撤走西廊的铁板，收起什长私吹的号角，当众立下规条：凡入夜起雾，全城只准东楼那一口铜钟发号；无论是炉房运铁还是城头添兵，一概凭东楼钟数与急务印调派，违令私敲铁板者立锁下狱。\n\n军需官与什长虽面有不甘，却也不敢再在夜里乱敲。当晚雾再起时，东楼钟响三声，十字街口的守卫不再迟疑，径直按钟声奔赴同一处垛口，半柱香工夫便将缺口堵得严严实实。\n\n霍布斯看了一眼重新归于井然的街口，合上怀里的铜怀表：“人们平日总嫌头顶那口钟声音太硬；可只有当全城只剩这一口钟敢在夜里响的时候，他们睡在屋檐底下才不至于半夜惊醒。”",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.SINGLE_BRONZE_BELL.options.CONFIRM_UNIFIED_SOVEREIGNTY.title": "统一裁断权",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.SINGLE_BRONZE_BELL.options.CONFIRM_UNIFIED_SOVEREIGNTY.description": "获得【夜巡总钥】：失去轮值簿。每回合你首次打出一张攻击牌时，该牌伤害提高，数值等于你其余手牌数×6，且无视目标格挡；每回合结束时，若你本回合仅打出了1张牌，保留全部手牌并获得15点格挡",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.UNIFIED_LEDGER.description": "你将军需官与什长手里的两本私册一并收缴，合进长老案头的同一本《夜行总册》：城内一切器械与人手出入，只认这一本加盖了城邦大印的通行名单；三席若要调人，须在日落前先报入总册，由掌印人统一核发木牌，夜半不再另起炉灶。\n\n军需官看着合为一册的名单，只得把袖中私拟的调条塞了回去。守门卒手里只剩这一份盖了大印的名册，验起牌来快了数倍，再无人能拿“某大人的口谕”混过街口。\n\n霍布斯用指尖抚过总册封皮上的那枚独印：“契约若没有一把能斩断旁生枝节的剑在背后托着，不过是纸上的墨字。如今名册归了一统，这墨字才算真正有了分量。”",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.UNIFIED_LEDGER.options.CONFIRM_SOVEREIGN_ROLL.title": "保留主权名录",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.UNIFIED_LEDGER.options.CONFIRM_SOVEREIGN_ROLL.description": "",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.COMPETING_BELLS.description": "你不愿得罪军需官与什长，只劝三人今后发令前先派人互通声气，没有收缴西廊的铁板，也没有把两本私册合归总册。\n\n三人嘴上应承着退下，可一到次日傍晚，军需官怕长老先调走炉房的人，未等日落便抢先敲响了铁板；什长见状也急忙吹响号角，街口的守卫比昨夜更加慌乱。\n\n霍布斯看着三处争响的钟鼓，摇了摇头，独自裹紧斗篷向城门走去。",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.COMPETING_BELLS.options.BID_FAREWELL.title": "辞别霍布斯",
+  "HOBBES_AUTHORIZED_SOVEREIGNTY.pages.COMPETING_BELLS.options.BID_FAREWELL.description": ""
 }

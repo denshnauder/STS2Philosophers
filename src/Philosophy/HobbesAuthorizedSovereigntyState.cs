@@ -10,6 +10,11 @@ internal enum HobbesSovereigntyStage
     ResultAccepted,
     ResultException,
     ResultWithdrawn,
+    // ENC-225 redesigned Act 3 fixed pages (Version == 2).
+    ThreeNightTorches,
+    SingleBronzeBell,
+    UnifiedLedger,
+    CompetingBells,
 }
 
 internal enum HobbesSovereigntyAction
@@ -22,6 +27,13 @@ internal enum HobbesSovereigntyAction
     RequestException,
     WithdrawCooperation,
     Leave,
+    // ENC-225 redesigned Act 3 fixed actions (Version == 2).
+    UnifyEastBell,
+    MergeNightLedgers,
+    KeepThreeBells,
+    ConfirmUnifiedSovereignty,
+    ConfirmSovereignRoll,
+    BidFarewell,
 }
 
 internal enum HobbesDelegatedScope
@@ -34,6 +46,7 @@ internal enum HobbesDelegatedScope
 internal sealed class HobbesAuthorizedSovereigntyState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "ARISTOTLE__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string AdoptedNodeId = "THOMAS_HOBBES__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_017";
@@ -51,10 +64,28 @@ internal sealed class HobbesAuthorizedSovereigntyState : IJsonOnDeserialized
     public bool EdgeCommitted { get; set; }
     public bool Closed { get; set; }
 
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsMasterKey => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(HobbesSovereigntyAction.ConfirmUnifiedSovereignty);
+
     public static HobbesAuthorizedSovereigntyState Create(string instanceId) => new()
     {
         InstanceId = instanceId,
         Stage = HobbesSovereigntyStage.Invitation,
+    };
+
+    public static HobbesAuthorizedSovereigntyState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        Stage = HobbesSovereigntyStage.ThreeNightTorches,
+        PendingAction = HobbesSovereigntyAction.None,
+        ConfirmedActions = [],
+        Scope = HobbesDelegatedScope.None,
+        Closed = false,
     };
 
     public void NormalizeAfterLoad()
@@ -67,6 +98,7 @@ internal sealed class HobbesAuthorizedSovereigntyState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (Version == RedesignedVersion) return IsUsableRedesigned();
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || !Enum.IsDefined(Scope) || ConfirmedActions is null
@@ -90,6 +122,27 @@ internal sealed class HobbesAuthorizedSovereigntyState : IJsonOnDeserialized
             && FixedSlotResolved == replay.FixedSlotResolved
             && EdgeCommitted == replay.EdgeCommitted && Closed == replay.Closed;
     }
+
+    private bool IsUsableRedesigned()
+    {
+        if (string.IsNullOrWhiteSpace(InstanceId)
+            || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+            || ConfirmedActions is null || ConfirmedActions.Count > 2
+            || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+            || Closed && PendingAction != HobbesSovereigntyAction.None
+            || PendingAction != HobbesSovereigntyAction.None
+                && !HobbesAuthorizedSovereigntyFlow.Options(Stage).Contains(PendingAction))
+            return false;
+
+        var replay = CreateRedesigned(InstanceId);
+        foreach (HobbesSovereigntyAction action in ConfirmedActions)
+        {
+            if (replay.Closed || !HobbesAuthorizedSovereigntyFlow.Options(replay.Stage).Contains(action)) return false;
+            HobbesAuthorizedSovereigntyFlow.Apply(replay, action);
+        }
+        return Stage == replay.Stage && FixedSlotResolved == replay.FixedSlotResolved
+            && EdgeCommitted == replay.EdgeCommitted && Closed == replay.Closed;
+    }
 }
 
 internal static class HobbesAuthorizedSovereigntyFlow
@@ -103,6 +156,12 @@ internal static class HobbesAuthorizedSovereigntyFlow
         HobbesSovereigntyStage.ResultKept or HobbesSovereigntyStage.ResultAccepted
             or HobbesSovereigntyStage.ResultException or HobbesSovereigntyStage.ResultWithdrawn =>
             [HobbesSovereigntyAction.Leave],
+        // ENC-225 redesigned Act 3 fixed options.
+        HobbesSovereigntyStage.ThreeNightTorches =>
+            [HobbesSovereigntyAction.UnifyEastBell, HobbesSovereigntyAction.MergeNightLedgers, HobbesSovereigntyAction.KeepThreeBells],
+        HobbesSovereigntyStage.SingleBronzeBell => [HobbesSovereigntyAction.ConfirmUnifiedSovereignty],
+        HobbesSovereigntyStage.UnifiedLedger => [HobbesSovereigntyAction.ConfirmSovereignRoll],
+        HobbesSovereigntyStage.CompetingBells => [HobbesSovereigntyAction.BidFarewell],
         _ => [],
     };
 
@@ -149,6 +208,26 @@ internal static class HobbesAuthorizedSovereigntyFlow
             case HobbesSovereigntyAction.Leave:
                 state.Closed = true;
                 break;
+            // ENC-225 redesigned transitions.
+            case HobbesSovereigntyAction.UnifyEastBell:
+                state.Stage = HobbesSovereigntyStage.SingleBronzeBell;
+                break;
+            case HobbesSovereigntyAction.MergeNightLedgers:
+                state.Stage = HobbesSovereigntyStage.UnifiedLedger;
+                break;
+            case HobbesSovereigntyAction.KeepThreeBells:
+                state.Stage = HobbesSovereigntyStage.CompetingBells;
+                break;
+            case HobbesSovereigntyAction.ConfirmUnifiedSovereignty:
+            case HobbesSovereigntyAction.ConfirmSovereignRoll:
+                state.FixedSlotResolved = true;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case HobbesSovereigntyAction.BidFarewell:
+                state.FixedSlotResolved = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = HobbesSovereigntyAction.None;
@@ -159,6 +238,24 @@ internal static class HobbesAuthorizedSovereigntyFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == HobbesSovereigntyAction.None) return false;
         HobbesSovereigntyAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            if (action is HobbesSovereigntyAction.ConfirmUnifiedSovereignty or HobbesSovereigntyAction.ConfirmSovereignRoll)
+            {
+                if (!journey.CompletedEdgeIds.Contains(HobbesAuthorizedSovereigntyState.CompletionEdgeId))
+                    graph.TryApply(journey, HobbesAuthorizedSovereigntyState.CompletionEdgeId);
+                if (journey.LastFixedAct < 3) journey.LastFixedAct = 3;
+            }
+            else if (action == HobbesSovereigntyAction.BidFarewell)
+            {
+                if (!journey.DeclinedFixedActs.Contains(3))
+                    graph.TryDecline(journey, "Fixed", 3);
+                if (journey.LastFixedAct < 3) journey.LastFixedAct = 3;
+            }
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
+
         bool adopts = action is HobbesSovereigntyAction.AcceptPublicRule or HobbesSovereigntyAction.RequestException;
         bool declines = action is HobbesSovereigntyAction.KeepBoth or HobbesSovereigntyAction.WithdrawCooperation;
         if (adopts && !journey.CompletedEdgeIds.Contains(HobbesAuthorizedSovereigntyState.CompletionEdgeId)
@@ -171,8 +268,10 @@ internal static class HobbesAuthorizedSovereigntyFlow
 
     public static bool IsRouteConsistent(HobbesAuthorizedSovereigntyState state, WesternJourneyState journey)
     {
-        if (!state.IsUsable() || journey.RetainedEnding
-            || !journey.CompletedEdgeIds.Contains("WESTERN_EDGE_016")
+        if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned)
+            return true;
+        if (!journey.CompletedEdgeIds.Contains("WESTERN_EDGE_016")
             || (!journey.CompletedEdgeIds.Contains(HobbesAuthorizedSovereigntyState.RequiredEdgeId)
                 && !(journey.RouteRules && journey.RouteId == "CHECKS_AND_JUSTICE"))) return false;
 
@@ -207,7 +306,7 @@ internal static class HobbesAuthorizedSovereigntyFlow
         HobbesSovereigntyStage.ResultAccepted => "RESULT_ACCEPTED",
         HobbesSovereigntyStage.ResultException => "RESULT_EXCEPTION",
         HobbesSovereigntyStage.ResultWithdrawn => "RESULT_WITHDRAWN",
-        _ => "INVITATION",
+        _ => StageKey(state.Stage),
     };
 
     public static string StageKey(HobbesSovereigntyStage stage) => UpperSnake(stage.ToString());

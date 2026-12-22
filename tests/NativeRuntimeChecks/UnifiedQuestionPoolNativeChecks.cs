@@ -172,6 +172,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckMarcusAureliusAndCampaignJournalAsync();
             await CheckAugustineAndPromiseWaxAsync();
             await CheckLutherAndCrossedSignatureAsync();
+            await CheckHobbesAndMasterKeyAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -1511,6 +1512,97 @@ internal static class UnifiedQuestionPoolNativeChecks
                 && combatFixture.PlayerState.ExhaustPile.Cards.Count == exhaust1
                 && combatFixture.PlayerState.Hand.Cards.Count == hand1,
                 "Skipping optional exhaust must grant 0 Energy and 0 Draw.");
+        }
+    }
+
+    private static async Task CheckHobbesAndMasterKeyAsync()
+    {
+        ModelDb.Inject(typeof(HobbesAuthorizedSovereignty));
+        ModelDb.Inject(typeof(HobbesNightWatchMasterKey));
+        ModelDb.Inject(typeof(AristotleRotationLedger));
+
+        // 1. HobbesNightWatchMasterKey native combat checks:
+        //    - 1st Attack with 0 other hand cards -> +0 damage, ShouldBypassBlock true
+        //    - 1st Attack with 3 other hand cards -> +18 damage, ShouldBypassBlock true
+        //    - 2nd Attack -> +0 damage, ShouldBypassBlock false
+        //    - 0 cards played -> ShouldFlush true, +0 Block
+        //    - 1 card played -> ShouldFlush false (retains hand!), +15 Block
+        //    - 2 cards played -> ShouldFlush true, +0 Block
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(PlatoCivicSeal), 1])!;
+            var combatFixture = (NativeRuntimeFixture)tuple[0]!;
+            var turnType = typeof(CombatManager).Assembly.GetType("MegaCrit.Sts2.Core.Combat.CombatTurnState")!;
+            var turn = Activator.CreateInstance(turnType, combatFixture.Combat)!;
+            Set(turn, "IsInProgress", true);
+            Set(CombatManager.Instance, "_turnState", turn);
+            var key = (HobbesNightWatchMasterKey)ModelDb.Relic<HobbesNightWatchMasterKey>().ToMutable();
+            key.Owner = combatFixture.Player;
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(key);
+            await combatFixture.Begin();
+            await key.BeforeCombatStart();
+
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad));
+            CardModel atk1 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardModel atk2 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardModel d1 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            CardModel d2 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            CardModel d3 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+            var enemy = combatFixture.Combat.Enemies[0];
+            CardPlay MakePlay(CardModel c) => new()
+            {
+                Player = combatFixture.Player, Card = c, IsAutoPlay = false, Target = enemy,
+                ResultPile = PileType.Discard, PlayIndex = 0, PlayCount = 1,
+                Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+            };
+
+            // 0 cards played -> ShouldFlush true, BeforeFlush gives +0 Block
+            int block0 = combatFixture.Player.Creature.Block;
+            Check(key.ShouldFlush(combatFixture.Player), "0 cards played must NOT retain hand.");
+            await key.BeforeFlush(ctx, combatFixture.Player);
+            Check(combatFixture.Player.Creature.Block == block0, "0 cards played must grant 0 end-turn Block.");
+
+            // Only atk1 in hand (0 other cards) -> +0 damage, ShouldBypassBlock true
+            combatFixture.PlayerState.Hand.AddInternal(atk1, silent: true);
+            Check(key.ModifyDamageAdditive(enemy, 6m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, combatFixture.Player.Creature, atk1, null) == 0m,
+                "First Attack with 0 other hand cards must add 0 damage.");
+            MethodInfo bypassMethod = typeof(HobbesNightWatchMasterKey).GetMethod("ShouldBypassBlock", Methods)!;
+            Check((bool)bypassMethod.Invoke(key, [atk1, null])!, "First Attack must bypass target Block.");
+
+            // Add 3 other cards -> +18 damage!
+            combatFixture.PlayerState.Hand.AddInternal(d1, silent: true);
+            combatFixture.PlayerState.Hand.AddInternal(d2, silent: true);
+            combatFixture.PlayerState.Hand.AddInternal(d3, silent: true);
+            Check(key.ModifyDamageAdditive(enemy, 6m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, combatFixture.Player.Creature, atk1, null) == 18m,
+                "First Attack with 3 other hand cards must add +18 damage.");
+
+            // Play 1st Attack (1 card played total):
+            CardPlay p1 = MakePlay(atk1);
+            await key.BeforeCardPlayed(p1);
+            await key.AfterCardPlayed(ctx, p1);
+            Check(key.ModifyDamageAdditive(enemy, 6m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, combatFixture.Player.Creature, atk2, null) == 0m,
+                "Second Attack in same turn must add 0 damage.");
+            Check(!(bool)bypassMethod.Invoke(key, [atk2, null])!, "Second Attack must NOT bypass target Block.");
+
+            // Exactly 1 card played -> ShouldFlush false (retain all hand!) & BeforeFlush grants +15 Block!
+            Check(!key.ShouldFlush(combatFixture.Player), "Exactly 1 card played must retain entire hand.");
+            int blockBeforeEnd = combatFixture.Player.Creature.Block;
+            await key.BeforeFlush(ctx, combatFixture.Player);
+            Check(combatFixture.Player.Creature.Block == blockBeforeEnd + 15,
+                "Exactly 1 card played must grant 15 Block at turn end.");
+
+            // Turn 2: play 2 cards -> ShouldFlush true, +0 Block!
+            await key.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            await key.AfterCardPlayed(ctx, MakePlay(d1));
+            await key.AfterCardPlayed(ctx, MakePlay(atk2));
+            Check(key.ShouldFlush(combatFixture.Player), "Playing 2 cards must NOT retain hand.");
+            int blockT2 = combatFixture.Player.Creature.Block;
+            await key.BeforeFlush(ctx, combatFixture.Player);
+            Check(combatFixture.Player.Creature.Block == blockT2, "Playing 2 cards must grant 0 end-turn Block.");
         }
     }
 }
