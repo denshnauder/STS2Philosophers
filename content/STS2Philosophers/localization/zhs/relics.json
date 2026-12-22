@@ -177,5 +177,13 @@
   "ARENDT_BLANK_SEAT.flavor": "只要人们敢当着彼此的面许下一句诺言，他们就在汪洋里立起了一座不会随风飘散的岛屿。",
   "SPINOZA_CLEAR_LENS.title": "清澈镜片",
   "SPINOZA_CLEAR_LENS.description": "每回合开始时，将你手牌中的所有牌在本场战斗中升级；每回合你首次打出升级过的牌时，获得1点能量、抽2张牌并获得8点格挡。",
-  "SPINOZA_CLEAR_LENS.flavor": "当你把被动挨受的混乱变成清晰的理解，你便不再是情绪的奴隶。理解必然，就是自由。"
+  "SPINOZA_CLEAR_LENS.flavor": "当你把被动挨受的混乱变成清晰的理解，你便不再是情绪的奴隶。理解必然，就是自由。",
+  "KANT_CITY_GATE_RULE.title": "城门通则{RuleTitleSuffix}",
+  "KANT_CITY_GATE_RULE.description": "{RuleEffectBody}",
+  "KANT_CITY_GATE_RULE.flavor": "只要这条规矩敢对每一辆车说同样的话，他们就只能照着公道行事。",
+  "KANT_CITY_GATE_RULE.weigh.suffix": "（过秤）",
+  "KANT_CITY_GATE_RULE.weigh.body": "每回合开始时获得1点能量；你免疫虚弱与脆弱，且每回合你打出的牌若与上一张牌耗能相同，抽1张牌（每回合至多2次）。",
+  "KANT_CITY_GATE_RULE.urgent.suffix": "（急差）",
+  "KANT_CITY_GATE_RULE.urgent.body": "每回合你首次打出一张耗能至少为2的攻击牌或技能牌时，可弃置1张手牌，使该牌额外打出一次。",
+  "KANT_CITY_GATE_RULE.urgent.selectionPrompt": "可选择弃置1张手牌以额外打出该牌一次"
 }

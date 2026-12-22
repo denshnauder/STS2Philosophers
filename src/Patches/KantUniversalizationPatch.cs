@@ -37,23 +37,57 @@ internal static class KantUniversalizationPatch
         // The handover only places the room when it fills the slot this boundary
         // is opening; an earlier or later act's edge is just visible, not this
         // room's.
-        // ENC-227: Act 3 fixed handover to Kant after redesigned Luther Page B (holding LutherCrossedSignature).
-        bool fromLutherCrossedSignature = FixedEntryScope.Active
-            && run.CurrentActIndex == 2
-            && shared.LutherSignedCare is { IsRedesigned: true, Closed: true, SwitchedToKant: true }
-            && run.Players[0].GetRelicById(ModelDb.GetId<LutherCrossedSignature>()) is not null;
-        if (fromLutherCrossedSignature)
+        // ENC-229: Three redesigned fixed entries (Act 2 GateRule, Act 3 GateRule, Act 3 GranaryIou).
+        if (FixedEntryScope.Active && journey is not null)
         {
-            if (saved is { Closed: true }) return null;
-            var lutherCandidate = saved ?? KantUniversalizationState.CreateAt(
-                $"KANT_UNIVERSALIZATION:{run.Rng.Seed}:3", 3, "WESTERN_EDGE_047");
-            lutherCandidate.RoutePlaced = true;
-            if (lutherCandidate.RouteSourceNodeId.Length == 0)
-                lutherCandidate.RouteSourceNodeId = LutherSignedCareState.TargetNodeId;
-            if (journey is null || !lutherCandidate.IsUsable()) return null;
-            shared.KantUniversalization = lutherCandidate;
-            Log.Info("[STS2Philosophers] Presenting Kant at Act 3 fixed boundary after Luther Crossed Signature.");
-            return canonical;
+            var player = run.Players[0];
+            // 1) Act 2 fixed: Act 1 early Montesquieu (Interlock) + holding MontesquieuThreeCabinetCharter (Interlock).
+            bool act2FromEarlyMontesquieu = run.CurrentActIndex == 1
+                && shared.MontesquieuBalance is { IsEarlyQuestion: true, Closed: true, EdgeCommitted: true }
+                && player.GetRelicById(ModelDb.GetId<MontesquieuThreeCabinetCharter>()) is MontesquieuThreeCabinetCharter earlyCharter
+                && earlyCharter.ResolveVariant() == MontesquieuCharterVariant.Interlock;
+            if (act2FromEarlyMontesquieu)
+            {
+                if (saved is { Closed: true }) return null;
+                var candidateAct2 = saved ?? KantUniversalizationState.CreateRedesigned(
+                    $"KANT_UNIVERSALIZATION:{run.Rng.Seed}:2", KantRedesignedEntryKind.Act2GateRule);
+                if (!KantUniversalizationFlow.IsRouteConsistent(candidateAct2, journey)) return null;
+                shared.KantUniversalization = candidateAct2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Kant Act 2 Gate Rule after early Montesquieu Interlock.");
+                return canonical;
+            }
+
+            // 2) Act 3 fixed Granary IOU: Luther Page B + holding LutherCrossedSignature.
+            bool act3FromLuther = run.CurrentActIndex == 2
+                && shared.LutherSignedCare is { IsRedesigned: true, Closed: true, SwitchedToKant: true }
+                && player.GetRelicById(ModelDb.GetId<LutherCrossedSignature>()) is not null;
+            if (act3FromLuther)
+            {
+                if (saved is { Closed: true }) return null;
+                var candidateGranary = saved ?? KantUniversalizationState.CreateRedesigned(
+                    $"KANT_UNIVERSALIZATION:{run.Rng.Seed}:3", KantRedesignedEntryKind.Act3GranaryIou);
+                if (!KantUniversalizationFlow.IsRouteConsistent(candidateGranary, journey)) return null;
+                shared.KantUniversalization = candidateGranary;
+                Log.Info("[STS2Philosophers] Presenting redesigned Kant Act 3 Granary IOU after Luther Crossed Signature.");
+                return canonical;
+            }
+
+            // 3) Act 3 fixed Gate Rule: Act 2 Montesquieu adopted (with or without Voltaire return)
+            //    + holding MontesquieuThreeCabinetCharter (either variant) or VoltaireBannedPamphlet.
+            bool act3FromMontesquieuOrVoltaire = run.CurrentActIndex == 2
+                && shared.MontesquieuBalance is { IsEarlyQuestion: false, Closed: true, EdgeCommitted: true }
+                && (player.GetRelicById(ModelDb.GetId<MontesquieuThreeCabinetCharter>()) is not null
+                    || player.GetRelicById(ModelDb.GetId<VoltaireBannedPamphlet>()) is not null);
+            if (act3FromMontesquieuOrVoltaire)
+            {
+                if (saved is { Closed: true }) return null;
+                var candidateAct3 = saved ?? KantUniversalizationState.CreateRedesigned(
+                    $"KANT_UNIVERSALIZATION:{run.Rng.Seed}:3", KantRedesignedEntryKind.Act3GateRule);
+                if (!KantUniversalizationFlow.IsRouteConsistent(candidateAct3, journey)) return null;
+                shared.KantUniversalization = candidateAct3;
+                Log.Info("[STS2Philosophers] Presenting redesigned Kant Act 3 Gate Rule after Act 2 Montesquieu/Voltaire.");
+                return canonical;
+            }
         }
 
         // Checks and Justice (分职) return-to-Kant branch:

@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -14,13 +15,14 @@ public sealed class KantUniversalization : EventModel
     private bool _blocked;
 
     public override MegaCrit.Sts2.Core.Localization.LocString InitialDescription =>
-        L10NLookup($"{LocalizationRoot}.pages.INVITATION.description");
+        L10NLookup($"{LocalizationRoot}.pages.ACT2_GATE_A.description");
 
     public override IEnumerable<MegaCrit.Sts2.Core.Localization.LocString> GameInfoOptions =>
         new[]
         {
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.STATE_MAXIM"),
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.{KeepKey(TryRestoreState())}"),
+            L10NLookup($"{LocalizationRoot}.pages.ACT2_GATE_A.options.CHOOSE_WEIGH_BRANCH"),
+            L10NLookup($"{LocalizationRoot}.pages.ACT2_GATE_A.options.CHOOSE_URGENT_BRANCH"),
+            L10NLookup($"{LocalizationRoot}.pages.ACT2_GATE_A.options.CHOOSE_DECLINE_BRANCH"),
         };
 
     protected override IReadOnlyList<EventOption> GenerateInitialOptions() => LockedOptions();
@@ -60,10 +62,15 @@ public sealed class KantUniversalization : EventModel
                 return;
             }
             if (state.PendingAction != KantUniversalizationAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved KantUniversalization choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsGateRule && !await EnsureGateRuleGrantedAsync(state.GrantedRuleVariant))
+            {
+                Block("KantUniversalization could not verify City Gate Rule replacement on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -104,7 +111,7 @@ public sealed class KantUniversalization : EventModel
                 Block($"KantUniversalization prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"KantUniversalization choice could not commit: {action}.");
                 return;
@@ -124,6 +131,37 @@ public sealed class KantUniversalization : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, KantUniversalizationState state)
+    {
+        if (!CommitPending(shared, state)) return false;
+        if (state.GrantsGateRule && !await EnsureGateRuleGrantedAsync(state.GrantedRuleVariant)) return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureGateRuleGrantedAsync(KantCityGateRuleVariant variant)
+    {
+        if (Owner is null) return false;
+        string encoded = KantCityGateRuleState.EncodeVariant(variant);
+        RelicModel? routeRelic = Owner.Relics.FirstOrDefault(r =>
+            r is MontesquieuThreeCabinetCharter or VoltaireBannedPamphlet or LutherCrossedSignature);
+        if (Owner.Relics.OfType<KantCityGateRule>().FirstOrDefault() is { } existing)
+        {
+            existing.RuleVariantPayload = encoded;
+            if (routeRelic is not null)
+                await RelicCmd.Remove(routeRelic);
+            return true;
+        }
+        if (routeRelic is not null)
+            await RelicCmd.Remove(routeRelic);
+        await RelicCmd.Obtain<KantCityGateRule>(Owner);
+        if (Owner.Relics.OfType<KantCityGateRule>().FirstOrDefault() is { } obtained)
+        {
+            obtained.RuleVariantPayload = encoded;
+            return true;
+        }
+        return false;
     }
 
     private static bool CommitPending(PhilosophyRunState shared, KantUniversalizationState state) =>
@@ -152,12 +190,22 @@ public sealed class KantUniversalization : EventModel
         string instanceId = state.InstanceId;
         KantUniversalizationStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
+        string pageKey = state.IsRedesigned
+            ? KantUniversalizationFlow.DescriptionKey(state)
+            : KantUniversalizationFlow.StageKey(stage);
         return KantUniversalizationFlow.Options(stage)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
-                $"{LocalizationRoot}.pages.{KantUniversalizationFlow.StageKey(stage)}.options.{OptionKey(state, action)}",
-                Array.Empty<IHoverTip>()))
+                $"{LocalizationRoot}.pages.{pageKey}.options.{OptionKey(state, action)}",
+                OptionHoverTips(action)))
             .ToArray();
+    }
+
+    private static IReadOnlyList<IHoverTip> OptionHoverTips(KantUniversalizationAction action)
+    {
+        if (action is KantUniversalizationAction.ConfirmWeighRule or KantUniversalizationAction.ConfirmUrgentRule)
+            return HoverTipFactory.FromRelicExcludingItself<KantCityGateRule>().ToArray();
+        return Array.Empty<IHoverTip>();
     }
 
     private KantUniversalizationState? TryRestoreState()
@@ -194,7 +242,7 @@ public sealed class KantUniversalization : EventModel
     private static string PageKey(KantUniversalizationState state)
     {
         string key = KantUniversalizationFlow.DescriptionKey(state);
-        return state.ActIndex == 2 && key is "INVITATION" or "RESULT_KEPT" ? key + "_EARLY" : key;
+        return !state.IsRedesigned && state.ActIndex == 2 && key is "INVITATION" or "RESULT_KEPT" ? key + "_EARLY" : key;
     }
 
     private MegaCrit.Sts2.Core.Localization.LocString PageDescription(KantUniversalizationState state) =>

@@ -101,5 +101,70 @@ internal static class KantUniversalizationChecks
             "Kant requires 021.");
         Check(!KantUniversalizationTriggerPolicy.ShouldInsert(context with { CompletionEdgeEligible = false }),
             "Kant requires an eligible 022.");
+        RunRedesignedEnc229Checks();
+    }
+
+    private static void RunRedesignedEnc229Checks()
+    {
+        // 1. KantCityGateRuleState (Weigh & Urgent)
+        var s = new KantCityGateRuleState();
+        Check(!s.ObserveWeighCardPlayed(1), "1st card has no previous card.");
+        Check(s.ObserveWeighCardPlayed(1), "2nd card same cost -> draw 1 (1/2).");
+        Check(!s.ObserveWeighCardPlayed(2), "Different cost -> no draw.");
+        Check(s.ObserveWeighCardPlayed(2), "Same cost 2 -> draw 1 (2/2).");
+        Check(!s.ObserveWeighCardPlayed(2), "3rd same-cost match capped at 2 per turn.");
+        s.BeginTurn();
+        Check(!s.ObserveWeighCardPlayed(2) && s.ObserveWeighCardPlayed(2), "Next turn resets cap and previous cost.");
+
+        s.BeginCombat();
+        Check(!s.TryClaimUrgentHighCostPlay(true, 1), "Cost < 2 cannot trigger Urgent.");
+        Check(!s.TryClaimUrgentHighCostPlay(false, 2), "Power card cannot trigger Urgent.");
+        Check(s.TryClaimUrgentHighCostPlay(true, 2), "1st >=2-cost Attack/Skill claims Urgent.");
+        Check(!s.TryClaimUrgentHighCostPlay(true, 3), "2nd >=2-cost card in same turn does not retrigger.");
+        s.BeginTurn();
+        Check(s.TryClaimUrgentHighCostPlay(true, 2), "Next turn resets Urgent.");
+
+        // 2. All 3 redesigned entries x 3 exits
+        WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
+        foreach (KantRedesignedEntryKind kind in new[]
+            { KantRedesignedEntryKind.Act2GateRule, KantRedesignedEntryKind.Act3GateRule, KantRedesignedEntryKind.Act3GranaryIou })
+        {
+            foreach (var (first, second, expectRule, expectVariant) in new[]
+            {
+                (KantUniversalizationAction.ChooseWeighBranch, KantUniversalizationAction.ConfirmWeighRule, true, KantCityGateRuleVariant.Weigh),
+                (KantUniversalizationAction.ChooseUrgentBranch, KantUniversalizationAction.ConfirmUrgentRule, true, KantCityGateRuleVariant.Urgent),
+                (KantUniversalizationAction.ChooseDeclineBranch, KantUniversalizationAction.BidFarewellRedesigned, false, KantCityGateRuleVariant.Weigh),
+            })
+            {
+                WesternJourneyState journey = graph.Start("PLATO__FREEDOM_AND_INSTITUTIONS__CORE");
+                var run = new PhilosophyRunState
+                {
+                    WesternJourney = journey,
+                    KantUniversalization = KantUniversalizationState.CreateRedesigned($"KANT:ENC229:{kind}", kind),
+                };
+                run = Commit(run, graph, first);
+                run = Commit(run, graph, second);
+                var st = run.KantUniversalization!;
+                Check(st.IsRedesigned && st.Closed && st.GrantsGateRule == expectRule
+                    && (!expectRule || st.GrantedRuleVariant == expectVariant)
+                    && st.OpensRawls == (kind == KantRedesignedEntryKind.Act2GateRule && expectRule),
+                    $"ENC-229 {kind}/{second} flags must match.");
+            }
+        }
+
+        // 3. Bilingual checks
+        foreach (string lang in new[] { "eng", "zhs" })
+        {
+            using var ev = System.Text.Json.JsonDocument.Parse(File.ReadAllText($"content/STS2Philosophers/localization/{lang}/events.json"));
+            foreach (string prefix in new[] { "ACT2_GATE", "ACT3_GATE", "ACT3_GRANARY" })
+            foreach (string suffix in new[] { "A", "B", "C", "D" })
+                Check(ev.RootElement.TryGetProperty($"KANT_UNIVERSALIZATION.pages.{prefix}_{suffix}.description", out var v)
+                    && !string.IsNullOrWhiteSpace(v.GetString()), $"{lang} missing {prefix}_{suffix}.");
+
+            using var rel = System.Text.Json.JsonDocument.Parse(File.ReadAllText($"content/STS2Philosophers/localization/{lang}/relics.json"));
+            foreach (string k in new[] { "title", "description", "flavor", "weigh.suffix", "weigh.body", "urgent.suffix", "urgent.body", "urgent.selectionPrompt" })
+                Check(rel.RootElement.TryGetProperty($"KANT_CITY_GATE_RULE.{k}", out var v) && !string.IsNullOrWhiteSpace(v.GetString()),
+                    $"{lang} missing KANT_CITY_GATE_RULE.{k}.");
+        }
     }
 }

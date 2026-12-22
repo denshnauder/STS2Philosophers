@@ -177,5 +177,13 @@
   "ARENDT_BLANK_SEAT.flavor": "Whenever people dare make a promise before one another, they raise an island that no wind can scatter.",
   "SPINOZA_CLEAR_LENS.title": "Clear Lens",
   "SPINOZA_CLEAR_LENS.description": "At the start of each turn, upgrade all cards in your hand for this combat. The first time each turn you play an upgraded card, gain 1 Energy, draw 2 cards, and gain 8 Block.",
-  "SPINOZA_CLEAR_LENS.flavor": "When you turn passive confusion into clear understanding, you cease to be the slave of emotion. To understand necessity is freedom."
+  "SPINOZA_CLEAR_LENS.flavor": "When you turn passive confusion into clear understanding, you cease to be the slave of emotion. To understand necessity is freedom.",
+  "KANT_CITY_GATE_RULE.title": "City Gate Rule{RuleTitleSuffix}",
+  "KANT_CITY_GATE_RULE.description": "{RuleEffectBody}",
+  "KANT_CITY_GATE_RULE.flavor": "So long as the rule dares speak the same words to every cart, they can only act fairly.",
+  "KANT_CITY_GATE_RULE.weigh.suffix": " (Weigh)",
+  "KANT_CITY_GATE_RULE.weigh.body": "At the start of each turn, gain 1 Energy. You are immune to Weak and Frail. Each turn, when you play a card with the same Energy cost as the previous card played, draw 1 card (up to 2 times per turn).",
+  "KANT_CITY_GATE_RULE.urgent.suffix": " (Urgent)",
+  "KANT_CITY_GATE_RULE.urgent.body": "The first time each turn you play an Attack or Skill costing 2 or more Energy, you may discard 1 card from your hand to play that card an extra time.",
+  "KANT_CITY_GATE_RULE.urgent.selectionPrompt": "Choose up to 1 card to discard to replay this card"
 }

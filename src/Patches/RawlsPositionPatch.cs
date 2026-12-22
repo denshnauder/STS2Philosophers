@@ -39,6 +39,22 @@ internal static class RawlsPositionPatch
         if (saved is { Closed: true }) return null;
         RawlsPosition? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+
+        // ENC-229: Act 3 fixed handover to Rawls after redesigned Act 2 Kant B/C (holding KantCityGateRule).
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && journey is not null
+            && shared.KantUniversalization is { IsRedesigned: true, OpensRawls: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<KantCityGateRule>()) is not null)
+        {
+            var kantRawls = saved ?? RawlsPositionState.Create(
+                $"RAWLS_POSITION:{run.Rng.Seed}:3", RawlsPositionState.KantRequiredEdgeId);
+            if (!kantRawls.IsUsable()) return null;
+            shared.RawlsPosition = kantRawls;
+            Log.Info("[STS2Philosophers] Presenting Rawls at Act 3 fixed boundary after Act 2 Kant Gate Rule.");
+            return canonical;
+        }
+
         string? required = saved?.RequiredEdgeId
             ?? RequiredEdges.FirstOrDefault(edge => journey?.CompletedEdgeIds.Contains(edge) == true);
         if (required is null || journey is null) return null;

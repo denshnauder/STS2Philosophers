@@ -175,6 +175,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckHobbesAndMasterKeyAsync();
             await CheckArendtAndBlankSeatAsync();
             await CheckSpinozaClearLensAsync();
+            await CheckKantAndCityGateRuleAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -1811,5 +1812,135 @@ internal static class UnifiedQuestionPoolNativeChecks
         Check(combatFixture.PlayerState.Energy == e1 && combatFixture.Player.Creature.Block == b1
             && combatFixture.PlayerState.Hand.Cards.Count == h1,
             "2nd upgraded play in same turn must NOT retrigger SpinozaClearLens.");
+    }
+
+    private static async Task CheckKantAndCityGateRuleAsync()
+    {
+        ModelDb.Inject(typeof(KantUniversalization));
+        ModelDb.Inject(typeof(KantCityGateRule));
+        ModelDb.Inject(typeof(MontesquieuThreeCabinetCharter));
+        ModelDb.Inject(typeof(RawlsPosition));
+        object graph = Call("WesternRouteGraph", "LoadEmbedded")!;
+
+        // 1. Act 1 early Montesquieu (Interlock) -> Act 2 fixed Kant (Act2GateRule) -> B/C opens Act 3 fixed Rawls, D does NOT.
+        foreach (bool accept in new[] { true, false })
+        {
+            var (fixture, run, _, _, _) = BuildRun(typeof(PlatoCivicSeal), 1, 2);
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object journey = Get(shared, "WesternJourney");
+            object mEarly = Call("MontesquieuBalanceState", "CreateActOneQuestion", "MONTESQUIEU_BALANCE:KANT:1")!;
+            Check((bool)Call("MontesquieuBalanceFlow", "TryPrepare", mEarly, Enum.Parse(T("MontesquieuBalanceAction"), "BalanceFactions"))!
+                && (bool)Call("MontesquieuBalanceFlow", "TryCommitPending", mEarly, journey, graph)!
+                && (bool)Call("MontesquieuBalanceFlow", "TryPrepare", mEarly, Enum.Parse(T("MontesquieuBalanceAction"), "Leave"))!
+                && (bool)Call("MontesquieuBalanceFlow", "TryCommitPending", mEarly, journey, graph)!,
+                "Early Montesquieu commits cleanly.");
+            Put(shared, "MontesquieuBalance", mEarly);
+
+            var charter = (MontesquieuThreeCabinetCharter)ModelDb.Relic<MontesquieuThreeCabinetCharter>().ToMutable();
+            charter.Owner = fixture.Player;
+            Put(charter, "CharterVariantPayload", "interlock");
+            var relics = (List<RelicModel>)fixture.Player.Relics;
+            relics.Clear();
+            relics.Add(charter);
+
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepAct2 = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepAct2)!
+                && prepAct2[1] is EventRoom { CanonicalEvent: KantUniversalization },
+                "Act 2 fixed after early Montesquieu Interlock must open KantUniversalization.");
+            object kant = Get(shared, "KantUniversalization");
+            Check((bool)Get(kant, "IsRedesigned") && Get(kant, "EntryKind").ToString() == "Act2GateRule",
+                "Kant Act 2 must use Act2GateRule redesigned entry.");
+
+            string first = accept ? "ChooseWeighBranch" : "ChooseDeclineBranch";
+            string second = accept ? "ConfirmWeighRule" : "BidFarewellRedesigned";
+            Check((bool)Call("KantUniversalizationFlow", "TryPrepare", kant, Enum.Parse(T("KantUniversalizationAction"), first))!
+                && (bool)Call("KantUniversalizationFlow", "TryCommitPending", kant, journey, graph)!
+                && (bool)Call("KantUniversalizationFlow", "TryPrepare", kant, Enum.Parse(T("KantUniversalizationAction"), second))!
+                && (bool)Call("KantUniversalizationFlow", "TryCommitPending", kant, journey, graph)!,
+                "Kant Act 2 commits cleanly.");
+            if (accept)
+            {
+                var rule = (KantCityGateRule)ModelDb.Relic<KantCityGateRule>().ToMutable();
+                rule.Owner = fixture.Player;
+                rule.RuleVariantPayload = "weigh";
+                relics.Clear();
+                relics.Add(rule);
+            }
+
+            Set(run, "_currentActIndex", 2);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepAct3 = [run, null];
+            bool openedAct3 = (bool)Call("ActFixedEntryHost", "TryPrepare", prepAct3)!;
+            if (accept)
+                Check(openedAct3 && prepAct3[1] is EventRoom { CanonicalEvent: RawlsPosition },
+                    "Act 2 Kant accept + KantCityGateRule must open RawlsPosition at Act 3 fixed.");
+            else
+                Check(!openedAct3 || prepAct3[1] is not EventRoom { CanonicalEvent: RawlsPosition },
+                    "Act 2 Kant decline must NOT open RawlsPosition at Act 3 fixed.");
+        }
+
+        // 2. KantCityGateRule (Weigh) native combat check:
+        //    - Turn start +1 Energy
+        //    - Immune to WeakPower & FrailPower
+        //    - Same-cost consecutive plays draw 1 up to 2 times per turn
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(PlatoCivicSeal), 1])!;
+            var combatFixture = (NativeRuntimeFixture)tuple[0]!;
+            var turnType = typeof(CombatManager).Assembly.GetType("MegaCrit.Sts2.Core.Combat.CombatTurnState")!;
+            var turn = Activator.CreateInstance(turnType, combatFixture.Combat)!;
+            Set(turn, "IsInProgress", true);
+            Set(CombatManager.Instance, "_turnState", turn);
+            var weigh = (KantCityGateRule)ModelDb.Relic<KantCityGateRule>().ToMutable();
+            weigh.Owner = combatFixture.Player;
+            weigh.RuleVariantPayload = "weigh";
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(weigh);
+            await combatFixture.Begin();
+            await weigh.BeforeCombatStart();
+
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.WeakPower));
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.FrailPower));
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+
+            // Turn start +1 Energy
+            int e0 = combatFixture.PlayerState.Energy;
+            await weigh.AfterPlayerTurnStart(ctx, combatFixture.Player);
+            Check(combatFixture.PlayerState.Energy == e0 + 1, "KantCityGateRule (Weigh) must grant +1 Energy at turn start.");
+
+            // Immune to Weak and Frail
+            Check(weigh.TryModifyPowerAmountReceived(ModelDb.Power<MegaCrit.Sts2.Core.Models.Powers.WeakPower>(),
+                    combatFixture.Player.Creature, 2m, null, out decimal weakMod) && weakMod == 0m,
+                "KantCityGateRule (Weigh) must grant immunity to Weak.");
+            Check(weigh.TryModifyPowerAmountReceived(ModelDb.Power<MegaCrit.Sts2.Core.Models.Powers.FrailPower>(),
+                    combatFixture.Player.Creature, 2m, null, out decimal frailMod) && frailMod == 0m,
+                "KantCityGateRule (Weigh) must grant immunity to Frail.");
+
+            // Consecutive same-cost draws capped at 2 per turn
+            for (int i = 0; i < 4; i++)
+            {
+                CardModel dc = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+                combatFixture.PlayerState.DrawPile.AddInternal(dc, silent: true);
+            }
+            CardPlay MakeCostPlay(int cost) => new()
+            {
+                Player = combatFixture.Player,
+                Card = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player),
+                IsAutoPlay = false, Target = null, ResultPile = PileType.Discard, PlayIndex = 0, PlayCount = 1,
+                Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo { EnergySpent = cost, EnergyValue = cost, StarsSpent = 0, StarValue = 0 },
+            };
+            int h0 = combatFixture.PlayerState.Hand.Cards.Count;
+            await weigh.AfterCardPlayed(ctx, MakeCostPlay(1)); // 1st -> 0
+            Check(combatFixture.PlayerState.Hand.Cards.Count == h0, "1st play draws 0.");
+            await weigh.AfterCardPlayed(ctx, MakeCostPlay(1)); // 2nd same -> +1 (1/2)
+            Check(combatFixture.PlayerState.Hand.Cards.Count == h0 + 1, "2nd same-cost play draws 1.");
+            await weigh.AfterCardPlayed(ctx, MakeCostPlay(1)); // 3rd same -> +1 (2/2)
+            Check(combatFixture.PlayerState.Hand.Cards.Count == h0 + 2, "3rd same-cost play draws 1 (cap 2).");
+            await weigh.AfterCardPlayed(ctx, MakeCostPlay(1)); // 4th same -> 0 (capped!)
+            Check(combatFixture.PlayerState.Hand.Cards.Count == h0 + 2, "4th same-cost play must be capped at 2 draws/turn.");
+        }
     }
 }

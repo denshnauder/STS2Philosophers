@@ -48,6 +48,7 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, HobbesNightWatchMasterKey>();
         ModHelper.AddModelToPool<EventRelicPool, ArendtBlankSeat>();
         ModHelper.AddModelToPool<EventRelicPool, SpinozaClearLens>();
+        ModHelper.AddModelToPool<EventRelicPool, KantCityGateRule>();
         ModHelper.AddModelToPool<EventRelicPool, DescartesThinkingLens>();
         ModHelper.AddModelToPool<EventRelicPool, AristotleCategoryTablet>();
         ModHelper.AddModelToPool<EventRelicPool, RousseauUncarvedStone>();
