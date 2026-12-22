@@ -3409,5 +3409,21 @@
   "AUGUSTINE_PROMISE.pages.SHARED_BARBICAN_WATCH.options.CONFIRM_SHARED_LABOR.description": "",
   "AUGUSTINE_PROMISE.pages.SHELVED_LEDGER.description": "你合上誓册推回什长手边，只说守门查验本是戍卒分内之责，掌印人既不替他们写担保，也不去瓮城陪班。\n\n什长与几名守卫面面相觑，只得勉强接过钥匙。到了后半夜，瓮城外稍有风吹草动，守卫便宁可假装耳聋也不敢再往门缝外看上一眼。\n\n奥古斯丁吹熄了案头那支快要燃尽的短烛，默默转身走入夜色。",
   "AUGUSTINE_PROMISE.pages.SHELVED_LEDGER.options.BID_FAREWELL.title": "辞别奥古斯丁",
-  "AUGUSTINE_PROMISE.pages.SHELVED_LEDGER.options.BID_FAREWELL.description": ""
+  "AUGUSTINE_PROMISE.pages.SHELVED_LEDGER.options.BID_FAREWELL.description": "",
+  "LUTHER_SIGNED_CARE.pages.INDULGENCE_PLACARDS.description": "自从你在奥古斯丁面前立下“有约必担”的誓词后，管文书的录事便动起了歪脑筋。这天你走过内廊，见柱子上新挂出一排盖着你副印的《免责木牌》——录事正收着守卫的酒钱，笑眯眯地发牌：“掌印大人发过宏愿，凡城防有失、夜巡有漏，皆由大人一力担保！诸位只要花两文钱领一块大人的担保牌挂在腰间，今夜哪怕在垛口打个盹，也算在大人替你们赎过的账里！”\n\n几个原本兢兢业业的老守卫看着那些花钱买牌的后生，气得把长枪往地上一顿：“要是挂块木牌就能替人守夜，我们这些顶风站岗的倒成了傻子！”\n\n路德大步走到廊柱前，一手按住那排叮当作响的木牌，另一手拎着小铁锤，转头看向你：“瞧瞧这桩好买卖！你当初一句替众人兜底的豪言，到今天就变成了叫人花两文钱买个心安的赎罪木牌。没人能靠别人袖子里的一纸空文替自己站岗，也没人能许下连自己两只手都够不着的大诺。你是要亲手把这排哄人的木牌砸了、只认自己真能挑得动的那一担，还是任由你的名字挂在柱子上给人当护身符卖？”\n\n录事捧着一盒待盖印的免责牌，老守卫们按着枪杆，等你发话。",
+  "LUTHER_SIGNED_CARE.pages.INDULGENCE_PLACARDS.options.SMASH_PLACARDS.title": "敲碎廊柱上的免责牌退还酒钱，改钉只对亲手所验负责的实约",
+  "LUTHER_SIGNED_CARE.pages.INDULGENCE_PLACARDS.options.SMASH_PLACARDS.description": "",
+  "LUTHER_SIGNED_CARE.pages.INDULGENCE_PLACARDS.options.KEEP_GUARANTEE_NAME.title": "禁录事私卖木牌，但保留廊柱上你为各岗兜底的担保署名",
+  "LUTHER_SIGNED_CARE.pages.INDULGENCE_PLACARDS.options.KEEP_GUARANTEE_NAME.description": "",
+  "LUTHER_SIGNED_CARE.pages.INDULGENCE_PLACARDS.options.LEAVE_PLACARDS_UNCHANGED.title": "不摘木牌也不究酒钱，叫众人各自散去当差",
+  "LUTHER_SIGNED_CARE.pages.INDULGENCE_PLACARDS.options.LEAVE_PLACARDS_UNCHANGED.description": "",
+  "LUTHER_SIGNED_CARE.pages.ERASED_EMPTY_VOW.description": "你接过路德手里的铁锤，当众将廊柱上那排《免责木牌》尽数敲碎，把录事收来的铜钱退回各人手里，并在柱上重钉一条简短的实约：废除一切凭印免责的空头担保；掌印人只对自己亲手核验的器物与自己同守的那一班夜哨负全责，其余各岗疏失，一概由当值者亲自领罚。\n\n买牌偷懒的后生脸色发白，连忙提枪赶回垛口；老守卫们见柱上再无花钱免罚的捷径，也重新挺直了腰杆。\n\n路德把铁锤收回腰间，看着满地碎木牌点了点头：“把那些替天大包大揽的虚话刨掉，剩下的这一小块实木，才真正吃得住钉子。”",
+  "LUTHER_SIGNED_CARE.pages.ERASED_EMPTY_VOW.options.ESTABLISH_REAL_VOW.title": "立实约",
+  "LUTHER_SIGNED_CARE.pages.ERASED_EMPTY_VOW.options.ESTABLISH_REAL_VOW.description": "获得【划去的署名】：失去当前路线遗物。每回合开始时，可选择至多1张手牌消耗；若如此做，获得1点能量并抽1张牌",
+  "LUTHER_SIGNED_CARE.pages.KEEP_SIGNATURE_PENDING.description": "你收缴了录事私收的酒钱，却没有摘下廊柱上那块写着你名字的担保木牌，只当众重申：掌印人既已立约担保，名字便绝不抹去；往后凡遇大风夜，你仍旧按原约替各岗兜底，但严禁录事再拿你的印文向守卫私卖免责牌。\n\n老守卫们见你的署名和承诺依旧留在柱上，纷纷松了口气，把木牌端端正正挂回原处。\n\n路德看了一眼那块留着你大名的木牌，把铁锤插回腰间：“你倒是敢把自己的名字留在柱子上。只盼将来真到了连你那双手也兜不住的险境时，你还记得今天这句承诺要怎么兑现。”",
+  "LUTHER_SIGNED_CARE.pages.KEEP_SIGNATURE_PENDING.options.CONFIRM_KEEP_SIGNATURE.title": "保留署名",
+  "LUTHER_SIGNED_CARE.pages.KEEP_SIGNATURE_PENDING.options.CONFIRM_KEEP_SIGNATURE.description": "",
+  "LUTHER_SIGNED_CARE.pages.UNCHANGED_PLACARDS.description": "你既没有摘下那块免责牌，也没有深究录事收酒钱换签的事，只说城防大局要紧，小小木牌不必小题大做，叫众人各自散去当差。\n\n录事暗自松了口气，等人群散开，又悄悄把桌上的空白木牌收进袖中。几名原本老实巡墙的年轻守卫见状，也开始摸向腰间的铜钱。\n\n路德冷冷地扫了一眼那张堆满铜钱的方桌，一言不发地大步离去。",
+  "LUTHER_SIGNED_CARE.pages.UNCHANGED_PLACARDS.options.BID_FAREWELL.title": "辞别路德",
+  "LUTHER_SIGNED_CARE.pages.UNCHANGED_PLACARDS.options.BID_FAREWELL.description": ""
 }

@@ -164,5 +164,9 @@
   "AUGUSTINE_PROMISE_WAX.title": "Promise Wax",
   "AUGUSTINE_PROMISE_WAX.description": "At the start of each combat, choose 1 card in hand to seal into the wax and gain 12 Block. At the start of next turn, add that card to your hand, upgrade it for this combat, and set its cost to 0 for this turn.",
   "AUGUSTINE_PROMISE_WAX.flavor": "When a word of promise steps forward to shield the vulnerable from the first wind, faithfulness becomes a sturdier wall than brick.",
-  "AUGUSTINE_PROMISE_WAX.selectionPrompt": "Choose 1 card in hand to seal into the wax"
+  "AUGUSTINE_PROMISE_WAX.selectionPrompt": "Choose 1 card in hand to seal into the wax",
+  "LUTHER_CROSSED_SIGNATURE.title": "Crossed Signature",
+  "LUTHER_CROSSED_SIGNATURE.description": "At the start of each turn, you may choose up to 1 card in hand to Exhaust. If you do, gain 1 Energy and draw 1 card.",
+  "LUTHER_CROSSED_SIGNATURE.flavor": "Plane away the hollow boasts that promise the sky, and this small block of solid timber can finally hold a nail.",
+  "LUTHER_CROSSED_SIGNATURE.selectionPrompt": "Choose up to 1 card in hand to Exhaust"
 }

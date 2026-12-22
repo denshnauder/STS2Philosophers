@@ -30,9 +30,11 @@ internal static class LutherSignedCarePatch
         catch (Exception exception) { Log.Error($"[STS2Philosophers] Luther event unavailable: {exception}"); return null; }
         if (run.VisitedEventIds.Contains(canonical.Id)) return null;
 
-        var candidate = shared.LutherSignedCare ?? LutherSignedCareState.Create(
+        var candidate = shared.LutherSignedCare ?? LutherSignedCareState.CreateRedesigned(
             $"LUTHER_SIGNED_CARE:{run.Rng.Seed}:2", predecessor.InstanceId);
-        if (!candidate.IsUsable()) return null;
+        if (!candidate.IsUsable() || shared.WesternJourney is null
+            || !LutherSignedCareFlow.IsRouteConsistent(candidate, shared.WesternJourney, predecessor))
+            return null;
         shared.LutherSignedCare = candidate;
         return canonical;
     }
@@ -44,8 +46,6 @@ internal static class LutherSignedCarePatch
         if (!NativeQuestionNodeEvents.IsEntry(run)
             || !PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null) return null;
         var player = run.Players[0];
-        if (player.GetRelicById(ModelDb.GetId<PlatoCivicSeal>()) is not PlatoCivicSeal { CanOfferNativeQuestion: true } carrier
-            || shared.CurrentDoctrine?.DoctrineId != carrier.Id.Entry) return null;
         var journey = shared.WesternJourney;
         var predecessor = shared.AugustinePromise;
         var saved = shared.LutherSignedCare;
@@ -54,6 +54,16 @@ internal static class LutherSignedCarePatch
         try { canonical = ModelDb.Event<LutherSignedCare>(); }
         catch (Exception exception) { Log.Error($"[STS2Philosophers] Luther event unavailable: {exception}"); return null; }
         if (run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved.IsRedesigned)
+        {
+            if (FixedEntryScope.Active || run.CurrentActIndex != 1
+                || journey is null || predecessor is null
+                || !LutherSignedCareFlow.IsRouteConsistent(saved, journey, predecessor))
+                return null;
+            return canonical;
+        }
+        if (player.GetRelicById(ModelDb.GetId<PlatoCivicSeal>()) is not PlatoCivicSeal { CanOfferNativeQuestion: true } carrier
+            || shared.CurrentDoctrine?.DoctrineId != carrier.Id.Entry) return null;
         var context = new LutherSignedCareTriggerContext(
             manager.IsInProgress, NativeQuestionNodeEvents.IsEntry(run), run.Players.Count == 1, run.CurrentActIndex,
             NativeQuestionNodeEvents.IsEntry(run),

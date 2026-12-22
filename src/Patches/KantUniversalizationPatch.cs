@@ -37,6 +37,25 @@ internal static class KantUniversalizationPatch
         // The handover only places the room when it fills the slot this boundary
         // is opening; an earlier or later act's edge is just visible, not this
         // room's.
+        // ENC-227: Act 3 fixed handover to Kant after redesigned Luther Page B (holding LutherCrossedSignature).
+        bool fromLutherCrossedSignature = FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && shared.LutherSignedCare is { IsRedesigned: true, Closed: true, SwitchedToKant: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<LutherCrossedSignature>()) is not null;
+        if (fromLutherCrossedSignature)
+        {
+            if (saved is { Closed: true }) return null;
+            var lutherCandidate = saved ?? KantUniversalizationState.CreateAt(
+                $"KANT_UNIVERSALIZATION:{run.Rng.Seed}:3", 3, "WESTERN_EDGE_047");
+            lutherCandidate.RoutePlaced = true;
+            if (lutherCandidate.RouteSourceNodeId.Length == 0)
+                lutherCandidate.RouteSourceNodeId = LutherSignedCareState.TargetNodeId;
+            if (journey is null || !lutherCandidate.IsUsable()) return null;
+            shared.KantUniversalization = lutherCandidate;
+            Log.Info("[STS2Philosophers] Presenting Kant at Act 3 fixed boundary after Luther Crossed Signature.");
+            return canonical;
+        }
+
         // Checks and Justice (分职) return-to-Kant branch:
         // If the player declined Montesquieu (Act 1 or Act 2), then declined/left Aristotle
         // civic inquiry in Act 2 while retaining the Division Civic Seal, Act 3 fixed hands

@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -15,12 +16,13 @@ public sealed class LutherSignedCare : EventModel
     private bool _blocked;
 
     public override MegaCrit.Sts2.Core.Localization.LocString InitialDescription =>
-        L10NLookup($"{LocalizationRoot}.pages.INVITATION.description");
+        L10NLookup($"{LocalizationRoot}.pages.INDULGENCE_PLACARDS.description");
 
     public override IEnumerable<MegaCrit.Sts2.Core.Localization.LocString> GameInfoOptions =>
     [
-        L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.ACCEPT"),
-        L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.DECLINE"),
+        L10NLookup($"{LocalizationRoot}.pages.INDULGENCE_PLACARDS.options.SMASH_PLACARDS"),
+        L10NLookup($"{LocalizationRoot}.pages.INDULGENCE_PLACARDS.options.KEEP_GUARANTEE_NAME"),
+        L10NLookup($"{LocalizationRoot}.pages.INDULGENCE_PLACARDS.options.LEAVE_PLACARDS_UNCHANGED"),
     ];
 
     protected override IReadOnlyList<EventOption> GenerateInitialOptions() => LockedOptions();
@@ -60,10 +62,15 @@ public sealed class LutherSignedCare : EventModel
                 return;
             }
             if (state.PendingAction != LutherSignedCareAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved LutherSignedCare choice remains blocked for recovery.");
+                return;
+            }
+            if (state.SwitchedToKant && !await EnsureCrossedSignatureGrantedAsync())
+            {
+                Block("LutherSignedCare could not verify Crossed Signature replacement on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -98,7 +105,7 @@ public sealed class LutherSignedCare : EventModel
                 Block($"LutherSignedCare prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"LutherSignedCare choice could not commit: {action}.");
                 return;
@@ -112,6 +119,29 @@ public sealed class LutherSignedCare : EventModel
         }
         catch (Exception exception) { Block($"LutherSignedCare choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
+    }
+
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, LutherSignedCareState state)
+    {
+        if (!CommitPending(shared, state)) return false;
+        if (state.SwitchedToKant && !await EnsureCrossedSignatureGrantedAsync()) return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureCrossedSignatureGrantedAsync()
+    {
+        if (Owner is null) return false;
+        RelicModel? routeRelic = Owner.Relics.FirstOrDefault(r => r is AugustinePromiseWax or PlatoCivicSeal);
+        if (Owner.Relics.OfType<LutherCrossedSignature>().Any())
+        {
+            if (routeRelic is not null)
+                await RelicCmd.Remove(routeRelic);
+            return true;
+        }
+        if (routeRelic is not null)
+            await RelicCmd.Remove(routeRelic);
+        await RelicCmd.Obtain<LutherCrossedSignature>(Owner);
+        return Owner.Relics.OfType<LutherCrossedSignature>().Any();
     }
 
     private static bool CommitPending(PhilosophyRunState shared, LutherSignedCareState state) =>
@@ -142,8 +172,15 @@ public sealed class LutherSignedCare : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{LutherSignedCareFlow.StageKey(stage)}.options.{LutherSignedCareFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                OptionHoverTips(action)))
             .ToArray();
+    }
+
+    private static IReadOnlyList<IHoverTip> OptionHoverTips(LutherSignedCareAction action)
+    {
+        if (action == LutherSignedCareAction.EstablishRealVow)
+            return HoverTipFactory.FromRelicExcludingItself<LutherCrossedSignature>().ToArray();
+        return Array.Empty<IHoverTip>();
     }
 
     private LutherSignedCareState? TryRestoreState()

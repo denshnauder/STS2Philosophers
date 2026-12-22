@@ -67,7 +67,58 @@ internal static class LutherSignedCareChecks
         }
         TriggerGates();
         Localization();
-        Console.WriteLine("Luther checks passed: sixteen saved paths, no aid/no switch, original declaration, actual predecessor, opportunity/021 exclusion and old bonus eligibility; native trigger gates and bilingual event/choice resources.");
+        RunRedesignedEnc227Checks();
+        Console.WriteLine("Luther checks passed: sixteen legacy paths, ENC-227 Act 2 redesigned paths, Crossed Signature state, no aid/no switch, original declaration, actual predecessor, opportunity/021 exclusion and old bonus eligibility; native trigger gates and bilingual event/choice resources.");
+    }
+
+    private static void RunRedesignedEnc227Checks()
+    {
+        // 1. LutherCrossedSignatureState
+        var sig = new LutherCrossedSignatureState();
+        Check(sig.TryClaimTurnStart() && !sig.TryClaimTurnStart(), "ENC-227: turn start claims once per turn.");
+        sig.BeginTurn();
+        Check(sig.TryClaimTurnStart(), "ENC-227: next turn resets turn-start claim.");
+        sig.BeginCombat();
+        Check(sig.TryClaimTurnStart(), "ENC-227: next combat resets turn-start claim.");
+
+        // 2. Redesigned Act 2 '?' three branches (B -> Kant, C/D -> Aquinas)
+        var graph = WesternRouteGraph.LoadEmbedded();
+        foreach (var (first, second, expectKant) in new[]
+        {
+            (LutherSignedCareAction.SmashPlacards, LutherSignedCareAction.EstablishRealVow, true),
+            (LutherSignedCareAction.KeepGuaranteeName, LutherSignedCareAction.ConfirmKeepSignature, false),
+            (LutherSignedCareAction.LeavePlacardsUnchanged, LutherSignedCareAction.BidFarewell, false),
+        })
+        {
+            var journey = graph.Start("PLATO__FREEDOM_AND_INSTITUTIONS__CORE");
+            var aug = AugustinePromiseState.CreateRedesigned("AUGUSTINE:ENC227:2");
+            Check(AugustinePromiseFlow.TryPrepare(aug, AugustinePromiseAction.StampPublicGuarantee)
+                && AugustinePromiseFlow.TryCommitPending(aug, journey, graph)
+                && AugustinePromiseFlow.TryPrepare(aug, AugustinePromiseAction.ConfirmPublicGuarantee)
+                && AugustinePromiseFlow.TryCommitPending(aug, journey, graph),
+                "Augustine B commits cleanly.");
+            var shared = Reload(new PhilosophyRunState
+            {
+                WesternJourney = journey,
+                AugustinePromise = aug,
+                LutherSignedCare = LutherSignedCareState.CreateRedesigned("LUTHER:ENC227:2", aug.InstanceId),
+            });
+            shared = Commit(shared, graph, first);
+            shared = Commit(shared, graph, second);
+            Check(shared.LutherSignedCare!.IsRedesigned && shared.LutherSignedCare.Closed
+                && shared.LutherSignedCare.SwitchedToKant == expectKant,
+                $"ENC-227 branch {second} SwitchedToKant={expectKant}.");
+        }
+
+        // 3. Relic localization checks
+        foreach (string language in new[] { "zhs", "eng" })
+        {
+            using var relics = JsonDocument.Parse(File.ReadAllText($"content/STS2Philosophers/localization/{language}/relics.json"));
+            foreach (string key in new[] { "title", "description", "flavor", "selectionPrompt" })
+                Check(relics.RootElement.TryGetProperty($"LUTHER_CROSSED_SIGNATURE.{key}", out var v)
+                    && !string.IsNullOrWhiteSpace(v.GetString()),
+                    $"Missing LUTHER_CROSSED_SIGNATURE.{key} in {language}/relics.json.");
+        }
     }
     private static void TriggerGates()
     {

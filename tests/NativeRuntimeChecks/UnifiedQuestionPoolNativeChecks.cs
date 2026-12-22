@@ -171,6 +171,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckVoltaireAndBannedPamphletAsync();
             await CheckMarcusAureliusAndCampaignJournalAsync();
             await CheckAugustineAndPromiseWaxAsync();
+            await CheckLutherAndCrossedSignatureAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -1365,6 +1366,151 @@ internal static class UnifiedQuestionPoolNativeChecks
             await restoredWax.AfterPlayerTurnStart(ctx, combatFixture.Player);
             Check(combatFixture.PlayerState.Hand.Cards.Count == 1,
                 "Reloaded wax must NOT duplicate return on Turn 3.");
+        }
+    }
+
+    private static async Task CheckLutherAndCrossedSignatureAsync()
+    {
+        ModelDb.Inject(typeof(LutherSignedCare));
+        ModelDb.Inject(typeof(LutherCrossedSignature));
+        ModelDb.Inject(typeof(AugustinePromise));
+        ModelDb.Inject(typeof(AugustinePromiseWax));
+        ModelDb.Inject(typeof(KantUniversalization));
+        ModelDb.Inject(typeof(AquinasBridgeNotice));
+        object graph = Call("WesternRouteGraph", "LoadEmbedded")!;
+
+        // 1. From Augustine B (Wax) & Augustine C (Division Seal):
+        //    - Luther Page B -> swaps to LutherCrossedSignature, Act 3 fixed opens KantUniversalization (NOT Aquinas).
+        //    - Luther Page C / D -> keeps original relic, Act 3 fixed opens AquinasBridgeNotice (NOT Kant).
+        foreach (bool fromWax in new[] { true, false })
+        foreach (string branch in new[] { "real_vow", "keep_sig", "farewell" })
+        {
+            var (fixture, run, _, _, _) = BuildRun(typeof(PlatoCivicSeal), 1, 2);
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object journey = Get(shared, "WesternJourney");
+            object aug = Call("AugustinePromiseState", "CreateRedesigned", $"AUGUSTINE_PROMISE:{run.Rng.Seed}:2")!;
+            string augFirst = fromWax ? "StampPublicGuarantee" : "JoinBarbicanLabor";
+            string augSecond = fromWax ? "ConfirmPublicGuarantee" : "ConfirmSharedLabor";
+            Check((bool)Call("AugustinePromiseFlow", "TryPrepare", aug, Enum.Parse(T("AugustinePromiseAction"), augFirst))!
+                && (bool)Call("AugustinePromiseFlow", "TryCommitPending", aug, journey, graph)!
+                && (bool)Call("AugustinePromiseFlow", "TryPrepare", aug, Enum.Parse(T("AugustinePromiseAction"), augSecond))!
+                && (bool)Call("AugustinePromiseFlow", "TryCommitPending", aug, journey, graph)!,
+                "Augustine predecessor commits cleanly.");
+            Put(shared, "AugustinePromise", aug);
+
+            var relics = (List<RelicModel>)fixture.Player.Relics;
+            if (fromWax)
+            {
+                var wax = (AugustinePromiseWax)ModelDb.Relic<AugustinePromiseWax>().ToMutable();
+                wax.Owner = fixture.Player;
+                relics.Clear();
+                relics.Add(wax);
+            }
+
+            SetPoolSelector(total => total - 1);
+            Check(run.Act.PullNextEvent(run) is LutherSignedCare,
+                $"Act 2 '?' after Augustine {(fromWax ? "B" : "C")} must draw LutherSignedCare.");
+            SetPoolSelector(null);
+
+            object luther = Get(shared, "LutherSignedCare");
+            Check((bool)Get(luther, "IsRedesigned"), "Luther state must be Version 2 redesigned.");
+            string firstAct = branch switch
+            {
+                "real_vow" => "SmashPlacards",
+                "keep_sig" => "KeepGuaranteeName",
+                _ => "LeavePlacardsUnchanged",
+            };
+            string secondAct = branch switch
+            {
+                "real_vow" => "EstablishRealVow",
+                "keep_sig" => "ConfirmKeepSignature",
+                _ => "BidFarewell",
+            };
+            Check((bool)Call("LutherSignedCareFlow", "TryPrepare", luther, Enum.Parse(T("LutherSignedCareAction"), firstAct))!
+                && (bool)Call("LutherSignedCareFlow", "TryCommitPending", luther, journey, aug, graph)!
+                && (bool)Call("LutherSignedCareFlow", "TryPrepare", luther, Enum.Parse(T("LutherSignedCareAction"), secondAct))!
+                && (bool)Call("LutherSignedCareFlow", "TryCommitPending", luther, journey, aug, graph)!,
+                $"Luther branch {branch} commits cleanly.");
+
+            if (branch == "real_vow")
+            {
+                var sig = (LutherCrossedSignature)ModelDb.Relic<LutherCrossedSignature>().ToMutable();
+                sig.Owner = fixture.Player;
+                relics.Clear();
+                relics.Add(sig);
+            }
+
+            // Act 3 fixed handover
+            Set(run, "_currentActIndex", 2);
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepAct3 = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepAct3)!,
+                $"Act 3 fixed after Luther {branch} must open a room.");
+            if (branch == "real_vow")
+            {
+                Check(prepAct3[1] is EventRoom { CanonicalEvent: KantUniversalization },
+                    "Luther Page B (Crossed Signature) must hand Act 3 fixed to KantUniversalization.");
+            }
+            else
+            {
+                Check(prepAct3[1] is EventRoom { CanonicalEvent: AquinasBridgeNotice },
+                    $"Luther {branch} must return Act 3 fixed to AquinasBridgeNotice.");
+            }
+        }
+
+        // 2. LutherCrossedSignature native combat check:
+        //    - Choosing 1 card in hand -> exhausts it, +1 Energy, draw 1 card
+        //    - Skipping selection -> 0 exhaust, +0 Energy, +0 Draw
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(PlatoCivicSeal), 1])!;
+            var combatFixture = (NativeRuntimeFixture)tuple[0]!;
+            var turnType = typeof(CombatManager).Assembly.GetType("MegaCrit.Sts2.Core.Combat.CombatTurnState")!;
+            var turn = Activator.CreateInstance(turnType, combatFixture.Combat)!;
+            Set(turn, "IsInProgress", true);
+            Set(CombatManager.Instance, "_turnState", turn);
+            var sig = (LutherCrossedSignature)ModelDb.Relic<LutherCrossedSignature>().ToMutable();
+            sig.Owner = combatFixture.Player;
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(sig);
+            await combatFixture.Begin();
+            await sig.BeforeCombatStart();
+
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad));
+            CardModel strike = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardModel defend = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            CardModel draw1 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            combatFixture.PlayerState.Hand.AddInternal(strike, silent: true);
+            combatFixture.PlayerState.Hand.AddInternal(defend, silent: true);
+            combatFixture.PlayerState.DrawPile.AddInternal(draw1, silent: true);
+
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+            MethodInfo handleTurnStart = typeof(LutherCrossedSignature).GetMethod("HandleTurnStartAsync", Methods)!;
+
+            // Turn 1: choose Strike to exhaust -> exhausted, +1 Energy, draw 1 card
+            int energy0 = combatFixture.PlayerState.Energy;
+            int exhaust0 = combatFixture.PlayerState.ExhaustPile.Cards.Count;
+            await (Task)handleTurnStart.Invoke(sig, [ctx, strike, false])!;
+            Check(combatFixture.PlayerState.ExhaustPile.Cards.Contains(strike)
+                && combatFixture.PlayerState.ExhaustPile.Cards.Count == exhaust0 + 1,
+                "Chosen card must be exhausted.");
+            Check(combatFixture.PlayerState.Energy == energy0 + 1,
+                "Exhausting a card must grant +1 Energy.");
+            Check(combatFixture.PlayerState.Hand.Cards.Contains(draw1),
+                "Exhausting a card must draw 1 card.");
+
+            // Turn 2: skip selection -> 0 exhaust, +0 Energy, +0 Draw
+            await sig.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            int energy1 = combatFixture.PlayerState.Energy;
+            int exhaust1 = combatFixture.PlayerState.ExhaustPile.Cards.Count;
+            int hand1 = combatFixture.PlayerState.Hand.Cards.Count;
+            await (Task)handleTurnStart.Invoke(sig, [ctx, null, true])!;
+            Check(combatFixture.PlayerState.Energy == energy1
+                && combatFixture.PlayerState.ExhaustPile.Cards.Count == exhaust1
+                && combatFixture.PlayerState.Hand.Cards.Count == hand1,
+                "Skipping optional exhaust must grant 0 Energy and 0 Draw.");
         }
     }
 }

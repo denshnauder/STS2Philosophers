@@ -1,14 +1,33 @@
 using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
-internal enum LutherSignedCareStage { Invitation, Declaration, Need, Service, ResultSwitched, ResultKept, ResultDeclined }
-internal enum LutherSignedCareAction { None, Accept, Decline, ReadText, CheckScope, SignAll, RefuseAndHelp, LimitAndHelp, KeepSignature, CarryWater, CarryBedding, Leave }
+internal enum LutherSignedCareStage
+{
+    Invitation, Declaration, Need, Service, ResultSwitched, ResultKept, ResultDeclined,
+    // ENC-227 redesigned Act 2 '?' pages (Version == 2).
+    IndulgencePlacards,
+    ErasedEmptyVow,
+    KeepSignaturePending,
+    UnchangedPlacards,
+}
+internal enum LutherSignedCareAction
+{
+    None, Accept, Decline, ReadText, CheckScope, SignAll, RefuseAndHelp, LimitAndHelp, KeepSignature, CarryWater, CarryBedding, Leave,
+    // ENC-227 redesigned Act 2 '?' actions (Version == 2).
+    SmashPlacards,
+    KeepGuaranteeName,
+    LeavePlacardsUnchanged,
+    EstablishRealVow,
+    ConfirmKeepSignature,
+    BidFarewell,
+}
 internal enum LutherDeclaration { None, Read, Checked, Signed }
 internal enum LutherResponse { None, Refused, Limited, Kept }
 internal enum LutherAid { None, Water, Bedding }
 
 internal sealed class LutherSignedCareState : IJsonOnDeserialized
 {
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "AUGUSTINE_OF_HIPPO__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string TargetNodeId = "MARTIN_LUTHER__SELF_AND_OTHER__CORE";
     public const string EdgeId = "WESTERN_EDGE_047";
@@ -25,12 +44,28 @@ internal sealed class LutherSignedCareState : IJsonOnDeserialized
     public bool QuestionReserved { get; set; }
     public bool EdgeCommitted { get; set; }
     public bool Closed { get => _closed ?? false; set => _closed = value; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool SwitchedToKant => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(LutherSignedCareAction.EstablishRealVow);
+
     public static LutherSignedCareState Create(string id, string augustineId) => new()
     {
         Version = 1, InstanceId = id, AugustineInstanceId = augustineId,
         Stage = LutherSignedCareStage.Invitation, PendingAction = LutherSignedCareAction.None,
         ConfirmedActions = [], Closed = false,
     };
+
+    public static LutherSignedCareState CreateRedesigned(string id, string augustineId) => new()
+    {
+        Version = RedesignedVersion, InstanceId = id, AugustineInstanceId = augustineId,
+        Stage = LutherSignedCareStage.IndulgencePlacards, PendingAction = LutherSignedCareAction.None,
+        ConfirmedActions = [], Closed = false,
+    };
+
     public void NormalizeAfterLoad()
     {
         InstanceId ??= string.Empty; AugustineInstanceId ??= string.Empty;
@@ -39,6 +74,7 @@ internal sealed class LutherSignedCareState : IJsonOnDeserialized
     void IJsonOnDeserialized.OnDeserialized() => NormalizeAfterLoad();
     public bool IsUsable()
     {
+        if (Version == RedesignedVersion) return IsUsableRedesigned();
         if (Version != 1 || string.IsNullOrWhiteSpace(InstanceId) || string.IsNullOrWhiteSpace(AugustineInstanceId)
             || !_closed.HasValue || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || ConfirmedActions is null || ConfirmedActions.Count > 5) return false;
@@ -53,6 +89,22 @@ internal sealed class LutherSignedCareState : IJsonOnDeserialized
             && Closed == replay.Closed && (PendingAction == LutherSignedCareAction.None
                 || !Closed && LutherSignedCareFlow.Options(Stage).Contains(PendingAction));
     }
+
+    private bool IsUsableRedesigned()
+    {
+        if (string.IsNullOrWhiteSpace(InstanceId) || string.IsNullOrWhiteSpace(AugustineInstanceId)
+            || !_closed.HasValue || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+            || ConfirmedActions is null || ConfirmedActions.Count > 2) return false;
+        var replay = CreateRedesigned(InstanceId, AugustineInstanceId);
+        foreach (var action in ConfirmedActions)
+        {
+            if (replay.Closed || !LutherSignedCareFlow.Options(replay.Stage).Contains(action)) return false;
+            LutherSignedCareFlow.Apply(replay, action);
+        }
+        return Stage == replay.Stage && EdgeCommitted == replay.EdgeCommitted && Closed == replay.Closed
+            && (PendingAction == LutherSignedCareAction.None
+                || !Closed && LutherSignedCareFlow.Options(Stage).Contains(PendingAction));
+    }
 }
 internal static class LutherSignedCareFlow
 {
@@ -63,6 +115,12 @@ internal static class LutherSignedCareFlow
         LutherSignedCareStage.Need => [LutherSignedCareAction.RefuseAndHelp, LutherSignedCareAction.LimitAndHelp, LutherSignedCareAction.KeepSignature],
         LutherSignedCareStage.Service => [LutherSignedCareAction.CarryWater, LutherSignedCareAction.CarryBedding],
         >= LutherSignedCareStage.ResultSwitched and <= LutherSignedCareStage.ResultDeclined => [LutherSignedCareAction.Leave],
+        // ENC-227 redesigned Act 2 '?' options.
+        LutherSignedCareStage.IndulgencePlacards =>
+            [LutherSignedCareAction.SmashPlacards, LutherSignedCareAction.KeepGuaranteeName, LutherSignedCareAction.LeavePlacardsUnchanged],
+        LutherSignedCareStage.ErasedEmptyVow => [LutherSignedCareAction.EstablishRealVow],
+        LutherSignedCareStage.KeepSignaturePending => [LutherSignedCareAction.ConfirmKeepSignature],
+        LutherSignedCareStage.UnchangedPlacards => [LutherSignedCareAction.BidFarewell],
         _ => [],
     };
     internal static void Apply(LutherSignedCareState s, LutherSignedCareAction action)
@@ -80,13 +138,26 @@ internal static class LutherSignedCareFlow
             case LutherSignedCareAction.CarryWater: s.Aid = LutherAid.Water; s.EdgeCommitted = true; s.Stage = LutherSignedCareStage.ResultSwitched; break;
             case LutherSignedCareAction.CarryBedding: s.Aid = LutherAid.Bedding; s.EdgeCommitted = true; s.Stage = LutherSignedCareStage.ResultSwitched; break;
             case LutherSignedCareAction.Leave: s.Closed = true; break;
+            // ENC-227 redesigned transitions.
+            case LutherSignedCareAction.SmashPlacards: s.Stage = LutherSignedCareStage.ErasedEmptyVow; break;
+            case LutherSignedCareAction.KeepGuaranteeName: s.Stage = LutherSignedCareStage.KeepSignaturePending; break;
+            case LutherSignedCareAction.LeavePlacardsUnchanged: s.Stage = LutherSignedCareStage.UnchangedPlacards; break;
+            case LutherSignedCareAction.EstablishRealVow: s.EdgeCommitted = true; s.Closed = true; break;
+            case LutherSignedCareAction.ConfirmKeepSignature: s.Closed = true; break;
+            case LutherSignedCareAction.BidFarewell: s.Closed = true; break;
         }
         s.ConfirmedActions.Add(action); s.PendingAction = LutherSignedCareAction.None;
     }
     public static bool IsRouteConsistent(LutherSignedCareState s, WesternJourneyState journey, AugustinePromiseState predecessor)
     {
-        if (!s.IsUsable() || !predecessor.IsUsable() || !predecessor.Closed || !predecessor.EdgeCommitted
-            || s.AugustineInstanceId != predecessor.InstanceId || predecessor.Work is not (AugustineWork.Public or AugustineWork.Private)
+        if (!s.IsUsable() || !predecessor.IsUsable() || !predecessor.Closed || s.AugustineInstanceId != predecessor.InstanceId)
+            return false;
+        if (s.IsRedesigned)
+        {
+            return predecessor.IsRedesigned && predecessor.GrantsSuccessor && !journey.RetainedEnding;
+        }
+        if (!predecessor.EdgeCommitted
+            || predecessor.Work is not (AugustineWork.Public or AugustineWork.Private)
             || !journey.CompletedEdgeIds.Contains("WESTERN_EDGE_019") || !journey.CompletedEdgeIds.Contains("WESTERN_EDGE_020")
             || journey.CompletedEdgeIds.Contains("WESTERN_EDGE_021") || !journey.ResolvedQuestionActs.Contains(1)
             || journey.DeclinedFixedActs.Contains(2) || !journey.SeenThinkerIds.Contains("AUGUSTINE_OF_HIPPO")
@@ -105,6 +176,18 @@ internal static class LutherSignedCareFlow
     {
         if (!IsRouteConsistent(s, journey, predecessor) || s.Closed || s.PendingAction == LutherSignedCareAction.None) return false;
         var action = s.PendingAction;
+        if (s.IsRedesigned)
+        {
+            if (action == LutherSignedCareAction.EstablishRealVow)
+            {
+                if (!journey.ResolvedQuestionActs.Contains(2))
+                    graph.TryReserveQuestion(journey, 2);
+                if (!journey.CompletedEdgeIds.Contains(LutherSignedCareState.EdgeId))
+                    graph.TryCompleteReservedQuestion(journey, LutherSignedCareState.EdgeId);
+            }
+            Apply(s, action);
+            return IsRouteConsistent(s, journey, predecessor);
+        }
         if (action == LutherSignedCareAction.Accept && !graph.TryReserveQuestion(journey, 2)) return false;
         if (action is LutherSignedCareAction.CarryWater or LutherSignedCareAction.CarryBedding
             && !graph.TryCompleteReservedQuestion(journey, LutherSignedCareState.EdgeId)) return false;

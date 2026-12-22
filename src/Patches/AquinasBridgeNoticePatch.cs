@@ -28,6 +28,7 @@ internal static class AquinasBridgeNoticePatch
         bool fromAugustinePromise = FixedEntryScope.Active
             && run.CurrentActIndex == 2
             && shared.AugustinePromise is { IsRedesigned: true, Closed: true, GrantsSuccessor: true } aug
+            && shared.LutherSignedCare is not { IsRedesigned: true, Closed: true, SwitchedToKant: true }
             && (aug.GrantsWax
                 ? player?.GetRelicById(ModelDb.GetId<AugustinePromiseWax>()) is not null
                 : player?.GetRelicById(ModelDb.GetId<PlatoCivicSeal>()) is PlatoCivicSeal divSeal
