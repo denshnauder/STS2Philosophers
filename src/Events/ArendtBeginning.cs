@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -6,12 +7,6 @@ using MegaCrit.Sts2.Core.Runs;
 
 namespace STS2Philosophers;
 
-// Arendt's act-three fixed room. After the disaster every traveller repairs their
-// own vehicle and nobody takes up the question of the next road. Finishing the
-// tools alone earns supplies; inviting others can only begin something if they
-// answer on their own; signing the standing order keeps the old arrangement and
-// its exclusions. A silent invitation is recorded as an attempt, never as a
-// victory and never as a reroll.
 public sealed class ArendtBeginning : EventModel
 {
     private const string LocalizationRoot = "ARENDT_BEGINNING";
@@ -20,10 +15,15 @@ public sealed class ArendtBeginning : EventModel
     private bool _blocked;
 
     public override MegaCrit.Sts2.Core.Localization.LocString InitialDescription =>
-        L10NLookup($"{LocalizationRoot}.pages.INVITATION.description");
+        L10NLookup($"{LocalizationRoot}.pages.STEPS_ROUND_SEAT_MILL.description");
 
     public override IEnumerable<MegaCrit.Sts2.Core.Localization.LocString> GameInfoOptions =>
-        new[] { L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.OBSERVE_WAYPOINT") };
+        new[]
+        {
+            L10NLookup($"{LocalizationRoot}.pages.STEPS_ROUND_SEAT.options.STAMP_CO_REPAIR_PACT"),
+            L10NLookup($"{LocalizationRoot}.pages.STEPS_ROUND_SEAT.options.SIGN_QUARTERMASTER_ORDERS"),
+            L10NLookup($"{LocalizationRoot}.pages.STEPS_ROUND_SEAT.options.DEFER_TO_COUNCIL"),
+        };
 
     protected override IReadOnlyList<EventOption> GenerateInitialOptions() => LockedOptions();
 
@@ -59,9 +59,13 @@ public sealed class ArendtBeginning : EventModel
                 Block("ArendtBeginning entry persistence is unknown."); return;
             }
             if (state.PendingAction != ArendtBeginningAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved ArendtBeginning choice remains blocked for recovery."); return;
+            }
+            if (state.GrantsBlankSeat && !await EnsureBlankSeatGrantedAsync())
+            {
+                Block("ArendtBeginning could not verify Blank Seat replacement on resume."); return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -93,7 +97,7 @@ public sealed class ArendtBeginning : EventModel
             {
                 Block($"ArendtBeginning prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"ArendtBeginning choice could not commit: {action}."); return;
             }
@@ -105,6 +109,29 @@ public sealed class ArendtBeginning : EventModel
         }
         catch (Exception exception) { Block($"ArendtBeginning choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
+    }
+
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, ArendtBeginningState state)
+    {
+        if (!CommitPending(shared, state)) return false;
+        if (state.GrantsBlankSeat && !await EnsureBlankSeatGrantedAsync()) return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureBlankSeatGrantedAsync()
+    {
+        if (Owner is null) return false;
+        RelicModel? routeRelic = Owner.Relics.FirstOrDefault(r => r is MillFurnaceOrderStub or RousseauUncarvedStone);
+        if (Owner.Relics.OfType<ArendtBlankSeat>().Any())
+        {
+            if (routeRelic is not null)
+                await RelicCmd.Remove(routeRelic);
+            return true;
+        }
+        if (routeRelic is not null)
+            await RelicCmd.Remove(routeRelic);
+        await RelicCmd.Obtain<ArendtBlankSeat>(Owner);
+        return Owner.Relics.OfType<ArendtBlankSeat>().Any();
     }
 
     private static bool CommitPending(PhilosophyRunState shared, ArendtBeginningState state) =>
@@ -137,8 +164,15 @@ public sealed class ArendtBeginning : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{ArendtBeginningFlow.StageKey(stage)}.options.{ArendtBeginningFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                OptionHoverTips(action)))
             .ToArray();
+    }
+
+    private static IReadOnlyList<IHoverTip> OptionHoverTips(ArendtBeginningAction action)
+    {
+        if (action == ArendtBeginningAction.LaunchPublicInitiative)
+            return HoverTipFactory.FromRelicExcludingItself<ArendtBlankSeat>().ToArray();
+        return Array.Empty<IHoverTip>();
     }
 
     private ArendtBeginningState? TryRestoreState()

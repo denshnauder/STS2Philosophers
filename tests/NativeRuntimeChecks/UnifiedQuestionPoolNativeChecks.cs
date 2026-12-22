@@ -173,6 +173,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckAugustineAndPromiseWaxAsync();
             await CheckLutherAndCrossedSignatureAsync();
             await CheckHobbesAndMasterKeyAsync();
+            await CheckArendtAndBlankSeatAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -1603,6 +1604,137 @@ internal static class UnifiedQuestionPoolNativeChecks
             int blockT2 = combatFixture.Player.Creature.Block;
             await key.BeforeFlush(ctx, combatFixture.Player);
             Check(combatFixture.Player.Creature.Block == blockT2, "Playing 2 cards must grant 0 end-turn Block.");
+        }
+    }
+
+    private static async Task CheckArendtAndBlankSeatAsync()
+    {
+        ModelDb.Inject(typeof(ArendtBeginning));
+        ModelDb.Inject(typeof(ArendtBlankSeat));
+        ModelDb.Inject(typeof(MillFurnaceOrderStub));
+        ModelDb.Inject(typeof(RousseauUncarvedStone));
+        object graph = Call("WesternRouteGraph", "LoadEmbedded")!;
+
+        // 1. Both Act 3 fixed openings (Mill-Smith + MillFurnaceOrderStub, and Foucault + RousseauUncarvedStone)
+        foreach (bool foucault in new[] { false, true })
+        {
+            var (fixture, run, _, _, _) = BuildRun(typeof(PlatoCivicSeal), 2, 2);
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object journey = Get(shared, "WesternJourney");
+            var relics = (List<RelicModel>)fixture.Player.Relics;
+            relics.Clear();
+            if (foucault)
+            {
+                var stone = (RousseauUncarvedStone)ModelDb.Relic<RousseauUncarvedStone>().ToMutable();
+                stone.Owner = fixture.Player;
+                relics.Add(stone);
+                ((HashSet<string>)Get(journey, "CompletedEdgeIds")).Add("WESTERN_EDGE_181");
+            }
+            else
+            {
+                var stub = (MillFurnaceOrderStub)ModelDb.Relic<MillFurnaceOrderStub>().ToMutable();
+                stub.Owner = fixture.Player;
+                relics.Add(stub);
+                object mill = Call("MillHarmState", "CreateRedesignedAt", $"MILL_HARM:{run.Rng.Seed}:2", 2, "WESTERN_EDGE_055", "JOHN_STUART_MILL__FREEDOM_AND_INSTITUTIONS__CORE", "ADAM_SMITH__FREEDOM_AND_INSTITUTIONS__CORE")!;
+                Put(mill, "Stage", Enum.Parse(T("MillHarmStage"), "PublicAction"));
+                Put(mill, "Closed", true);
+                var millActions = (System.Collections.IList)Get(mill, "ConfirmedActions");
+                millActions.Add(Enum.Parse(T("MillHarmAction"), "OpenPublicAction"));
+                millActions.Add(Enum.Parse(T("MillHarmAction"), "ConfirmPublicAction"));
+                Put(shared, "MillHarm", mill);
+            }
+
+            Set(run, "_currentRooms", new List<AbstractRoom>());
+            object?[] prepAct3 = [run, null];
+            Check((bool)Call("ActFixedEntryHost", "TryPrepare", prepAct3)!
+                && prepAct3[1] is EventRoom { CanonicalEvent: ArendtBeginning },
+                $"Act 3 fixed must open ArendtBeginning ({(foucault ? "Foucault" : "MillSmith")}).");
+            object arendt = Get(shared, "ArendtBeginning");
+            Check((bool)Get(arendt, "IsRedesigned")
+                && Get(arendt, "OpeningSource").ToString() == (foucault ? "Foucault" : "MillSmith"),
+                "Arendt must record exact redesigned opening source.");
+        }
+
+        // 2. ArendtBlankSeat native combat check:
+        //    - Strike + Strike+ (same name, different upgrade) + Defend -> only 2 distinct names, NO 3rd reward
+        //    - 3rd distinct card (Bash) -> +1 Energy, draw 2, +10 Block
+        //    - 5th distinct card -> upgrades all upgradable cards in hand for this combat
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(PlatoCivicSeal), 1])!;
+            var combatFixture = (NativeRuntimeFixture)tuple[0]!;
+            var turnType = typeof(CombatManager).Assembly.GetType("MegaCrit.Sts2.Core.Combat.CombatTurnState")!;
+            var turn = Activator.CreateInstance(turnType, combatFixture.Combat)!;
+            Set(turn, "IsInProgress", true);
+            Set(CombatManager.Instance, "_turnState", turn);
+            var seat = (ArendtBlankSeat)ModelDb.Relic<ArendtBlankSeat>().ToMutable();
+            seat.Owner = combatFixture.Player;
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(seat);
+            await combatFixture.Begin();
+            await seat.BeforeCombatStart();
+
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad));
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash));
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.PommelStrike));
+            ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.ShrugItOff));
+
+            CardModel MakeCard(Type cardType) => combatFixture.Combat.CreateCard(
+                ModelDb.GetById<CardModel>(ModelDb.GetId(cardType)), combatFixture.Player);
+
+            CardModel c1 = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            CardModel c1Up = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            MegaCrit.Sts2.Core.Commands.CardCmd.Upgrade(c1Up);
+            CardModel c2 = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad));
+            CardModel c3 = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash));
+            CardModel c4 = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.PommelStrike));
+            CardModel c5 = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.ShrugItOff));
+            CardModel handCardA = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            CardModel handCardB = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad));
+            CardModel drawA = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad));
+            CardModel drawB = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+            combatFixture.PlayerState.Hand.AddInternal(handCardA, silent: true);
+            combatFixture.PlayerState.Hand.AddInternal(handCardB, silent: true);
+            combatFixture.PlayerState.DrawPile.AddInternal(drawA, silent: true);
+            combatFixture.PlayerState.DrawPile.AddInternal(drawB, silent: true);
+
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+            CardPlay MakePlay(CardModel c) => new()
+            {
+                Player = combatFixture.Player, Card = c, IsAutoPlay = false, Target = null,
+                ResultPile = PileType.Discard, PlayIndex = 0, PlayCount = 1,
+                Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+            };
+
+            int e0 = combatFixture.PlayerState.Energy;
+            int b0 = combatFixture.Player.Creature.Block;
+            int h0 = combatFixture.PlayerState.Hand.Cards.Count;
+
+            await seat.AfterCardPlayed(ctx, MakePlay(c1));
+            await seat.AfterCardPlayed(ctx, MakePlay(c1Up)); // same name, upgraded -> must NOT count as 2nd!
+            await seat.AfterCardPlayed(ctx, MakePlay(c2));   // 2nd distinct
+            Check(combatFixture.PlayerState.Energy == e0 && combatFixture.Player.Creature.Block == b0
+                && combatFixture.PlayerState.Hand.Cards.Count == h0,
+                "Strike + Strike+ + Defend is only 2 distinct names; must NOT trigger 3rd-card reward.");
+
+            // 3rd distinct card -> +1 Energy, draw 2, +10 Block
+            await seat.AfterCardPlayed(ctx, MakePlay(c3));
+            Check(combatFixture.PlayerState.Energy == e0 + 1
+                && combatFixture.Player.Creature.Block == b0 + 10
+                && combatFixture.PlayerState.Hand.Cards.Count == h0 + 2,
+                "3rd distinct card must grant +1 Energy, draw 2 cards, and gain 10 Block.");
+
+            // 4th distinct card -> no hand upgrade yet
+            await seat.AfterCardPlayed(ctx, MakePlay(c4));
+            Check(!handCardA.IsUpgraded && !handCardB.IsUpgraded,
+                "4th distinct card must NOT upgrade hand yet.");
+
+            // 5th distinct card -> upgrades all cards in hand for this combat!
+            await seat.AfterCardPlayed(ctx, MakePlay(c5));
+            Check(handCardA.IsUpgraded && handCardB.IsUpgraded,
+                "5th distinct card must upgrade all upgradable cards in hand for this combat.");
         }
     }
 }

@@ -32,6 +32,34 @@ internal static class ArendtBeginningPatch
         ArendtBeginningState? saved = shared.ArendtBeginning;
         ArendtBeginning? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+
+        // ENC-226: Act 3 fixed redesigned openings:
+        //   1) Mill (Act 2 Smith line turned to public action) + holding MillFurnaceOrderStub
+        //   2) Foucault (turned to public action, including via Benjamin) + holding RousseauUncarvedStone
+        if (FixedEntryScope.Active && run.CurrentActIndex == 2 && journey is not null)
+        {
+            var player = run.Players[0];
+            bool fromMillPublicAction = shared.MillHarm is { IsRedesigned: true, Closed: true, ActIndex: 2, Stage: MillHarmStage.PublicAction } mill
+                && mill.ConfirmedActions.Contains(MillHarmAction.ConfirmPublicAction)
+                && player.GetRelicById(ModelDb.GetId<MillFurnaceOrderStub>()) is not null;
+            bool fromFoucaultPublicAction = !fromMillPublicAction
+                && (journey.CompletedEdgeIds.Contains(ArendtBeginningState.FoucaultRequiredEdgeId)
+                    || journey.CompletedEdgeIds.Contains(ArendtBeginningState.FoucaultCompletionEdgeId))
+                && player.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null;
+            if (fromMillPublicAction || fromFoucaultPublicAction)
+            {
+                if (saved is { Closed: true }) return null;
+                ArendtOpeningSource source = fromFoucaultPublicAction
+                    ? ArendtOpeningSource.Foucault : ArendtOpeningSource.MillSmith;
+                var fixedCandidate = saved ?? ArendtBeginningState.CreateRedesigned(
+                    $"ARENDT_BEGINNING:{run.Rng.Seed}:3", source);
+                if (!ArendtBeginningFlow.IsRouteConsistent(fixedCandidate, journey)) return null;
+                shared.ArendtBeginning = fixedCandidate;
+                Log.Info($"[STS2Philosophers] Presenting redesigned Arendt at Act 3 fixed boundary ({source}).");
+                return canonical;
+            }
+        }
+
         string? required = saved?.RequiredEdgeId
             ?? RequiredEdges.FirstOrDefault(edge => journey?.CompletedEdgeIds.Contains(edge) == true);
         if (required is null || journey is null) return null;
