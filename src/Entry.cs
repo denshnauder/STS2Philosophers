@@ -50,6 +50,7 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, SpinozaClearLens>();
         ModHelper.AddModelToPool<EventRelicPool, KantCityGateRule>();
         ModHelper.AddModelToPool<EventRelicPool, AquinasSideGateKey>();
+        ModHelper.AddModelToPool<EventRelicPool, RawlsVeilCloth>();
         ModHelper.AddModelToPool<EventRelicPool, DescartesThinkingLens>();
         ModHelper.AddModelToPool<EventRelicPool, AristotleCategoryTablet>();
         ModHelper.AddModelToPool<EventRelicPool, RousseauUncarvedStone>();

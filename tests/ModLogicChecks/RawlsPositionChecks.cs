@@ -110,5 +110,143 @@ internal static class RawlsPositionChecks
         Check(RawlsPositionState.Create("RAWLS_POSITION:TEST:3", "WESTERN_EDGE_999").RequiredEdgeId
             == RawlsPositionState.KantRequiredEdgeId,
             "An unknown line falls back to the Kant edge and is then rejected by the route check.");
+
+        // ENC-231: Redesigned Version 2 flows (Kant & Mill openings, 4 pages, optional Veil Cloth)
+        RunRedesignedChecks(graph);
+        RunVeilClothStateChecks();
+    }
+
+    private static void RunRedesignedChecks(WesternRouteGraph graph)
+    {
+        // Kant opening -> Page A -> Page B -> GuaranteeMinimum (grants Veil Cloth)
+        WesternJourneyState kantJourney = graph.Start(WollstonecraftAdmissionState.SourceNodeId);
+        kantJourney.CurrentNodeId = "IMMANUEL_KANT__FREEDOM_AND_INSTITUTIONS__CORE";
+        kantJourney.LastFixedAct = 2;
+        kantJourney.RouteId = "CHECKS_AND_JUSTICE";
+        kantJourney.RouteRules = true;
+        ((HashSet<string>)kantJourney.CompletedEdgeIds).Add(RawlsPositionState.KantRequiredEdgeId);
+
+        PhilosophyRunState kantRun = new()
+        {
+            WesternJourney = kantJourney,
+            RawlsPosition = RawlsPositionState.CreateRedesigned(
+                "RAWLS_POSITION:KANT:3", RawlsPositionState.KantRequiredEdgeId, RawlsOpeningSource.KantInstitutions),
+        };
+        Check(kantRun.RawlsPosition.IsRedesigned && kantRun.RawlsPosition.IsUsable(),
+            "Redesigned Kant opening must be usable.");
+        Check(RawlsPositionFlow.DescriptionKey(kantRun.RawlsPosition) == "BLIND_RATION_SACKS_KANT",
+            "Kant opening must show Kant Page A description.");
+        Check(RawlsPositionFlow.Options(kantRun.RawlsPosition.Stage).SequenceEqual([
+                RawlsPositionAction.ChooseColdestParapet,
+                RawlsPositionAction.ChooseDifferenceProviso,
+                RawlsPositionAction.ChooseOpenDraw,
+            ]),
+            "Redesigned Page A must expose exactly B/C/D options.");
+
+        kantRun = Commit(kantRun, graph, RawlsPositionAction.ChooseColdestParapet);
+        Check(kantRun.RawlsPosition!.Stage == RawlsPositionStage.ColdestParapetFirst && !kantRun.RawlsPosition.Closed,
+            "Choosing B enters ColdestParapetFirst.");
+        Check(RawlsPositionFlow.Options(kantRun.RawlsPosition.Stage).SequenceEqual([
+                RawlsPositionAction.GuaranteeMinimum,
+                RawlsPositionAction.FarewellRedesigned,
+            ]),
+            "Page B must expose GuaranteeMinimum and FarewellRedesigned.");
+
+        kantRun = Commit(kantRun, graph, RawlsPositionAction.GuaranteeMinimum);
+        Check(kantRun.RawlsPosition!.Closed && kantRun.RawlsPosition.GrantsVeilCloth && kantRun.RawlsPosition.EdgeCommitted,
+            "GuaranteeMinimum closes Rawls and grants Veil Cloth.");
+
+        // Page B -> FarewellRedesigned (no Veil Cloth)
+        PhilosophyRunState farewellB = new()
+        {
+            WesternJourney = graph.Start(WollstonecraftAdmissionState.SourceNodeId),
+            RawlsPosition = RawlsPositionState.CreateRedesigned(
+                "RAWLS_POSITION:FAREWELLB:3", RawlsPositionState.KantRequiredEdgeId, RawlsOpeningSource.KantInstitutions),
+        };
+        farewellB = Commit(farewellB, graph, RawlsPositionAction.ChooseColdestParapet);
+        farewellB = Commit(farewellB, graph, RawlsPositionAction.FarewellRedesigned);
+        Check(farewellB.RawlsPosition!.Closed && !farewellB.RawlsPosition.GrantsVeilCloth && farewellB.RawlsPosition.FixedDeclined,
+            "Farewell from Page B closes Rawls without granting Veil Cloth.");
+
+        // Mill opening -> Page A -> Page C -> RecordDistributionDifference (no Veil Cloth)
+        WesternJourneyState millJourney = graph.Start(WollstonecraftAdmissionState.SourceNodeId);
+        millJourney.CurrentNodeId = "JOHN_STUART_MILL__FREEDOM_AND_INSTITUTIONS__CORE";
+        millJourney.LastFixedAct = 2;
+        millJourney.RouteId = "CONSEQUENCE_AND_FREEDOM";
+        ((HashSet<string>)millJourney.CompletedEdgeIds).Add(RawlsPositionState.EarlyMillRequiredEdgeId);
+
+        PhilosophyRunState millRun = new()
+        {
+            WesternJourney = millJourney,
+            RawlsPosition = RawlsPositionState.CreateRedesigned(
+                "RAWLS_POSITION:MILL:3", RawlsPositionState.EarlyMillRequiredEdgeId, RawlsOpeningSource.MillBentham),
+        };
+        Check(RawlsPositionFlow.DescriptionKey(millRun.RawlsPosition) == "BLIND_RATION_SACKS_MILL",
+            "Mill opening must show Mill Page A description.");
+        millRun = Commit(millRun, graph, RawlsPositionAction.ChooseDifferenceProviso);
+        Check(millRun.RawlsPosition!.Stage == RawlsPositionStage.DifferenceProviso,
+            "Choosing C enters DifferenceProviso.");
+        millRun = Commit(millRun, graph, RawlsPositionAction.RecordDistributionDifference);
+        Check(millRun.RawlsPosition!.Closed && !millRun.RawlsPosition.GrantsVeilCloth && millRun.RawlsPosition.EdgeCommitted,
+            "Page C closes Rawls without granting Veil Cloth.");
+
+        // Page A -> Page D -> FarewellRedesigned (no Veil Cloth)
+        PhilosophyRunState openDraw = new()
+        {
+            WesternJourney = graph.Start(WollstonecraftAdmissionState.SourceNodeId),
+            RawlsPosition = RawlsPositionState.CreateRedesigned(
+                "RAWLS_POSITION:OPENDRAW:3", RawlsPositionState.KantRequiredEdgeId, RawlsOpeningSource.KantInstitutions),
+        };
+        openDraw = Commit(openDraw, graph, RawlsPositionAction.ChooseOpenDraw);
+        Check(openDraw.RawlsPosition!.Stage == RawlsPositionStage.OpenDrawRations,
+            "Choosing D enters OpenDrawRations.");
+        openDraw = Commit(openDraw, graph, RawlsPositionAction.FarewellRedesigned);
+        Check(openDraw.RawlsPosition!.Closed && !openDraw.RawlsPosition.GrantsVeilCloth && openDraw.RawlsPosition.FixedDeclined,
+            "Page D closes Rawls without granting Veil Cloth.");
+    }
+
+    private static void RunVeilClothStateChecks()
+    {
+        var cloth = new RawlsVeilClothState();
+        cloth.BeginCombat();
+
+        // Skip designation -> ResolvePostDraw returns None
+        Check(cloth.ResolvePostDraw(wasDrawnNormally: false, costsX: false) == RawlsVeilResolution.None,
+            "Skipping designation must resolve to None.");
+
+        // Miss -> MissAddToHandAndBlock (no free play)
+        cloth.BeginTurn();
+        Check(cloth.TryRecordDesignation(), "Designation must succeed once per turn.");
+        Check(!cloth.TryRecordDesignation(), "Second designation in same turn must fail.");
+        Check(cloth.ResolvePostDraw(wasDrawnNormally: false, costsX: false) == RawlsVeilResolution.MissAddToHandAndBlock,
+            "Missing designated card must trigger MissAddToHandAndBlock.");
+        Check(!cloth.FreePlayPendingThisTurn && !cloth.TryConsumeFreePlay(),
+            "Miss must not arm free play.");
+
+        // Hit non-X -> HitFreeFirstPlay -> consumed once -> cannot consume twice -> reset at end of turn
+        cloth.BeginTurn();
+        Check(cloth.TryRecordDesignation(), "New turn allows designation.");
+        Check(cloth.ResolvePostDraw(wasDrawnNormally: true, costsX: false) == RawlsVeilResolution.HitFreeFirstPlay,
+            "Drawing designated non-X card must arm HitFreeFirstPlay.");
+        Check(cloth.FreePlayPendingThisTurn && cloth.TryConsumeFreePlay(),
+            "First play of designated card consumes free play.");
+        Check(!cloth.FreePlayPendingThisTurn && !cloth.TryConsumeFreePlay(),
+            "Second play of designated card in same turn is not free.");
+
+        // Hit X-cost -> HitXCostNoDiscount
+        cloth.BeginTurn();
+        Check(cloth.TryRecordDesignation(), "New turn allows X-cost designation.");
+        Check(cloth.ResolvePostDraw(wasDrawnNormally: true, costsX: true) == RawlsVeilResolution.HitXCostNoDiscount,
+            "Drawing designated X-cost card must not discount cost.");
+        Check(!cloth.FreePlayPendingThisTurn, "X-cost card must never arm free play.");
+
+        // Unplayed free card resets at EndTurn
+        cloth.BeginTurn();
+        cloth.TryRecordDesignation();
+        cloth.ResolvePostDraw(wasDrawnNormally: true, costsX: false);
+        Check(cloth.FreePlayPendingThisTurn, "Free play armed before EndTurn.");
+        cloth.EndTurn();
+        Check(!cloth.FreePlayPendingThisTurn && !cloth.HasDesignatedThisTurn,
+            "EndTurn must clear unplayed free play and turn state.");
     }
 }

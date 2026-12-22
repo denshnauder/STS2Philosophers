@@ -193,5 +193,9 @@
   "AQUINAS_SIDE_GATE_KEY.public_revision.body": "每回合你首次打出一张技能牌时，获得1点能量并抽1张牌；若该牌具有消耗词条，改为将它的1张升级副本洗入抽牌堆。",
   "AQUINAS_SIDE_GATE_KEY.one_time.suffix": "（仅此一次）",
   "AQUINAS_SIDE_GATE_KEY.one_time.body": "每场战斗开始时获得1点能量并额外抽2张牌；每回合你首次打出攻击牌时，可从弃牌堆或消耗堆中选择1张牌加入手中，且本回合耗能减1（每场战斗至多触发3次）。",
-  "AQUINAS_SIDE_GATE_KEY.one_time.selectionPrompt": "可从弃牌堆或消耗堆中选择1张牌加入手中（本回合耗能减1）"
+  "AQUINAS_SIDE_GATE_KEY.one_time.selectionPrompt": "可从弃牌堆或消耗堆中选择1张牌加入手中（本回合耗能减1）",
+  "RAWLS_VEIL_CLOTH.title": "遮名布",
+  "RAWLS_VEIL_CLOTH.description": "每回合开始抽牌前，可在抽牌堆中指定1张保底牌；照常抽牌后，若没抽到它，将它加入手中并获得8点格挡；若抽到它，本回合你首次打出它时耗能变为0（X费除外）。",
+  "RAWLS_VEIL_CLOTH.flavor": "当谁也不知道自己会站在哪一处风口时，每个人替最冷的那个人留出的余地，恰恰就是替自己留出的公道。",
+  "RAWLS_VEIL_CLOTH.selectionPrompt": "可在抽牌堆中指定1张保底牌"
 }

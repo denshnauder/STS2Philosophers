@@ -8,10 +8,11 @@ using MegaCrit.Sts2.Core.Runs;
 
 namespace STS2Philosophers;
 
-// Rawls's act-three fixed room. The player drafts a travel-subsidy rule before
-// learning which standing they hold at this waypoint; the standing was fixed
-// when the room opened, so a reload cannot redraw it. Reopening the scheme for
-// everyone costs gold and is never a private re-roll.
+// Rawls's act-three fixed room.
+// Version 2 (ENC-231): Blind ration distribution with two independent openings
+// (Kant Act 2 Gate Rule vs Mill from Bentham with Balance Weight) and optional
+// 【遮名布】 (RawlsVeilCloth) on Page B.
+// Version 1: Legacy travel-subsidy rule scene preserved for old saves.
 public sealed class RawlsPosition : EventModel
 {
     private const string LocalizationRoot = "RAWLS_POSITION";
@@ -20,14 +21,14 @@ public sealed class RawlsPosition : EventModel
     private bool _blocked;
 
     public override MegaCrit.Sts2.Core.Localization.LocString InitialDescription =>
-        L10NLookup($"{LocalizationRoot}.pages.INVITATION.description");
+        L10NLookup($"{LocalizationRoot}.pages.BLIND_RATION_SACKS_KANT.description");
 
     public override IEnumerable<MegaCrit.Sts2.Core.Localization.LocString> GameInfoOptions =>
         new[]
         {
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.DRAFT_MINIMUM"),
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.DRAFT_TOTAL_DISCOUNT"),
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.DRAFT_LOTTERY"),
+            L10NLookup($"{LocalizationRoot}.pages.BLIND_RATION_SACKS.options.CHOOSE_COLDEST_PARAPET"),
+            L10NLookup($"{LocalizationRoot}.pages.BLIND_RATION_SACKS.options.CHOOSE_DIFFERENCE_PROVISO"),
+            L10NLookup($"{LocalizationRoot}.pages.BLIND_RATION_SACKS.options.CHOOSE_OPEN_DRAW"),
         };
 
     protected override IReadOnlyList<EventOption> GenerateInitialOptions() => LockedOptions();
@@ -64,9 +65,13 @@ public sealed class RawlsPosition : EventModel
                 Block("RawlsPosition entry persistence is unknown."); return;
             }
             if (state.PendingAction != RawlsPositionAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved RawlsPosition choice remains blocked for recovery."); return;
+            }
+            if (state.GrantsVeilCloth && !await EnsureVeilClothGrantedAsync(state))
+            {
+                Block("RawlsPosition could not verify Veil Cloth replacement on resume."); return;
             }
             if (!await ApplyAmendCostAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -99,7 +104,7 @@ public sealed class RawlsPosition : EventModel
             {
                 Block($"RawlsPosition prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"RawlsPosition choice could not commit: {action}."); return;
             }
@@ -114,9 +119,39 @@ public sealed class RawlsPosition : EventModel
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, RawlsPositionState state) =>
-        ReferenceEquals(shared.RawlsPosition, state) && shared.WesternJourney is { } journey
-        && RawlsPositionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, RawlsPositionState state)
+    {
+        if (!ReferenceEquals(shared.RawlsPosition, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsVeil = state.IsRedesigned && state.PendingAction == RawlsPositionAction.GuaranteeMinimum;
+        if (!RawlsPositionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsVeil && !await EnsureVeilClothGrantedAsync(state))
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureVeilClothGrantedAsync(RawlsPositionState state)
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<RawlsVeilCloth>()) is not null)
+            return true;
+
+        RelicModel? toRemove = state.OpeningSource switch
+        {
+            RawlsOpeningSource.KantInstitutions => Owner.GetRelicById(ModelDb.GetId<KantCityGateRule>()),
+            RawlsOpeningSource.MillBentham => Owner.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()),
+            _ => null,
+        };
+        toRemove ??= Owner.GetRelicById(ModelDb.GetId<KantCityGateRule>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+
+        RawlsVeilCloth cloth = (RawlsVeilCloth)ModelDb.Relic<RawlsVeilCloth>().ToMutable();
+        await RelicCmd.Obtain(cloth, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<RawlsVeilCloth>()) is not null;
+    }
 
     private static int ActiveActIndex(RunState run) =>
         PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) && shared?.RawlsPosition is { } state
@@ -127,7 +162,7 @@ public sealed class RawlsPosition : EventModel
 
     private async Task<bool> ApplyAmendCostAsync(RunState run, PhilosophyRunState shared, RawlsPositionState state)
     {
-        if (state.Stage != RawlsPositionStage.ResultAmended) return true;
+        if (state.IsRedesigned || state.Stage != RawlsPositionStage.ResultAmended) return true;
         EventGoldCostOutcome outcome = await EventGoldCostProtocol.ApplyAsync(
             state,
             () => Owner is null ? null : (decimal?)Owner.Gold,
@@ -162,7 +197,7 @@ public sealed class RawlsPosition : EventModel
         RawlsPositionStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
         // Reopening the scheme for everyone is only offered when the player can
-        // pay for it; it is never a private re-roll of the published rule.
+        // pay for it (legacy Version 1).
         bool canAmend = stage != RawlsPositionStage.RuleFrozen
             || Owner is null || Owner.Gold >= RawlsPositionState.AmendGoldCost;
         return RawlsPositionFlow.Options(stage)
@@ -170,8 +205,24 @@ public sealed class RawlsPosition : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{RawlsPositionFlow.StageKey(stage)}.options.{RawlsPositionFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(RawlsPositionAction action)
+    {
+        if (action == RawlsPositionAction.GuaranteeMinimum)
+        {
+            try
+            {
+                return HoverTipFactory.FromRelic<RawlsVeilCloth>();
+            }
+            catch
+            {
+                return Array.Empty<IHoverTip>();
+            }
+        }
+        return Array.Empty<IHoverTip>();
     }
 
     private RawlsPositionState? TryRestoreState()

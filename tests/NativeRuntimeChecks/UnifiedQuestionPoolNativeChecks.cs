@@ -177,6 +177,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckSpinozaClearLensAsync();
             await CheckKantAndCityGateRuleAsync();
             await CheckAquinasAndSideGateKeyAsync();
+            await CheckRawlsAndVeilClothAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -2074,6 +2075,239 @@ internal static class UnifiedQuestionPoolNativeChecks
             await key.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
             Check(!await (Task<bool>)retrieveMethod.Invoke(key, [ctx, MakeAtkPlay(), fourthCard, false])!,
                 "4th retrieve in same combat must be blocked by 3-use cap.");
+        }
+    }
+
+    private static async Task CheckRawlsAndVeilClothAsync()
+    {
+        ModelDb.Inject(typeof(KantCityGateRule));
+        ModelDb.Inject(typeof(SocratesBalanceWeight));
+        ModelDb.Inject(typeof(MontesquieuThreeCabinetCharter));
+        ModelDb.Inject(typeof(RawlsVeilCloth));
+        ModelDb.Inject(typeof(RawlsPosition));
+
+        var fixedScopeField = T("FixedEntryScope").GetField("Active", Methods)
+            ?? T("FixedEntryScope").GetField("<Active>k__BackingField", Methods);
+        var fixedScopeProp = T("FixedEntryScope").GetProperty("Active", Methods);
+        void SetFixedScope(bool active)
+        {
+            if (fixedScopeProp?.CanWrite == true) fixedScopeProp.SetValue(null, active);
+            else if (fixedScopeField is not null) fixedScopeField.SetValue(null, active);
+        }
+
+        // 1. Kant Act 2 Weigh + KantCityGateRule -> Act 3 fixed Rawls (KantInstitutions opening)
+        //    Page A -> Page B -> GuaranteeMinimum swaps KantCityGateRule -> RawlsVeilCloth.
+        {
+            var (fixture, run, _, _, _) = BuildRun(typeof(PlatoCivicSeal), actIndex: 2, vanillaCount: 1, seed: "231001");
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            KantCityGateRule gateRule = (KantCityGateRule)ModelDb.Relic<KantCityGateRule>().ToMutable();
+            Put(gateRule, "RuleVariantPayload", "weigh");
+            Set(gateRule, "Owner", fixture.Player);
+            Set(fixture.Player, "_relics", new List<RelicModel> { gateRule });
+
+            object kantState = Call("KantUniversalizationState", "CreateRedesigned",
+                $"KANT_UNIVERSALIZATION:{run.Rng.Seed}:2", Enum.Parse(T("KantRedesignedEntryKind"), "Act2GateRule"))!;
+            Call("KantUniversalizationFlow", "Apply", kantState, Enum.Parse(T("KantUniversalizationAction"), "ChooseWeighBranch"));
+            Call("KantUniversalizationFlow", "Apply", kantState, Enum.Parse(T("KantUniversalizationAction"), "ConfirmWeighRule"));
+            Put(shared, "KantUniversalization", kantState);
+
+            SetFixedScope(true);
+            try
+            {
+                EventModel? picked = (EventModel?)Call("RawlsPositionPatch", "TrySelectNative", run);
+                Check(picked is RawlsPosition, "Act 2 Kant Weigh + KantCityGateRule must open Act 3 fixed Rawls.");
+                object rawlsState = Get(shared, "RawlsPosition")!;
+                Check((bool)Get(rawlsState, "IsRedesigned")!
+                    && Get(rawlsState, "OpeningSource")!.ToString() == "KantInstitutions"
+                    && (string)Call("RawlsPositionFlow", "DescriptionKey", rawlsState)! == "BLIND_RATION_SACKS_KANT",
+                    "Kant opening must create redesigned Rawls with BLIND_RATION_SACKS_KANT.");
+
+                // Simulate B -> GuaranteeMinimum relic swap (idempotent on re-call)
+                var rawlsEvent = (RawlsPosition)ModelDb.Event<RawlsPosition>().ToMutable();
+                Set(rawlsEvent, "Owner", fixture.Player);
+                var ensureMethod = typeof(RawlsPosition).GetMethod("EnsureVeilClothGrantedAsync", Methods)!;
+                Check(await (Task<bool>)ensureMethod.Invoke(rawlsEvent, [rawlsState])!,
+                    "EnsureVeilClothGrantedAsync must succeed on Kant route.");
+                Check(fixture.Player.GetRelicById(ModelDb.GetId<RawlsVeilCloth>()) is not null
+                    && fixture.Player.GetRelicById(ModelDb.GetId<KantCityGateRule>()) is null,
+                    "GuaranteeMinimum must replace KantCityGateRule with RawlsVeilCloth.");
+                Check(await (Task<bool>)ensureMethod.Invoke(rawlsEvent, [rawlsState])!
+                    && fixture.Player.Relics.Count(r => r is RawlsVeilCloth) == 1,
+                    "EnsureVeilClothGrantedAsync must be idempotent on reload.");
+            }
+            finally { SetFixedScope(false); }
+        }
+
+        // 2. Kant Act 2 Urgent + KantCityGateRule also opens Rawls; MontesquieuThreeCabinetCharter must NOT!
+        {
+            var (fixture, run, _, _, _) = BuildRun(typeof(PlatoCivicSeal), actIndex: 2, vanillaCount: 1, seed: "231002");
+            object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
+            object kantState = Call("KantUniversalizationState", "CreateRedesigned",
+                $"KANT_UNIVERSALIZATION:{run.Rng.Seed}:2", Enum.Parse(T("KantRedesignedEntryKind"), "Act2GateRule"))!;
+            Call("KantUniversalizationFlow", "Apply", kantState, Enum.Parse(T("KantUniversalizationAction"), "ChooseUrgentBranch"));
+            Call("KantUniversalizationFlow", "Apply", kantState, Enum.Parse(T("KantUniversalizationAction"), "ConfirmUrgentRule"));
+            Put(shared, "KantUniversalization", kantState);
+
+            // Wrong relic: MontesquieuThreeCabinetCharter must NOT open redesigned Rawls
+            MontesquieuThreeCabinetCharter charter = (MontesquieuThreeCabinetCharter)ModelDb.Relic<MontesquieuThreeCabinetCharter>().ToMutable();
+            Set(charter, "Owner", fixture.Player);
+            Set(fixture.Player, "_relics", new List<RelicModel> { charter });
+
+            SetFixedScope(true);
+            try
+            {
+                Check(Call("RawlsPositionPatch", "TrySelectNative", run) is null,
+                    "MontesquieuThreeCabinetCharter must not open redesigned Rawls without KantCityGateRule.");
+
+                // Swap in Urgent KantCityGateRule -> opens Rawls!
+                KantCityGateRule urgentRule = (KantCityGateRule)ModelDb.Relic<KantCityGateRule>().ToMutable();
+                Put(urgentRule, "RuleVariantPayload", "urgent");
+                Set(urgentRule, "Owner", fixture.Player);
+                Set(fixture.Player, "_relics", new List<RelicModel> { urgentRule });
+                EventModel? picked = (EventModel?)Call("RawlsPositionPatch", "TrySelectNative", run);
+                Check(picked is RawlsPosition, "Act 2 Kant Urgent + KantCityGateRule must open Act 3 fixed Rawls.");
+            }
+            finally { SetFixedScope(false); }
+        }
+
+        // 3. Mill (from Bentham) + SocratesBalanceWeight -> Act 3 fixed Rawls (MillBentham opening)
+        //    GuaranteeMinimum swaps SocratesBalanceWeight -> RawlsVeilCloth.
+        {
+            var (fixture, run, _, _, _) = BuildRun(typeof(PlatoCivicSeal), actIndex: 2, vanillaCount: 1, seed: "231003");
+            object shared = ConfigurePlatoRoute(run, fixture, "CONSEQUENCE_AND_FREEDOM", "division");
+            object journey = Get(shared, "WesternJourney")!;
+            Put(journey, "CurrentNodeId", "JOHN_STUART_MILL__FREEDOM_AND_INSTITUTIONS__CORE");
+            Put(journey, "LastFixedAct", 2);
+            ((HashSet<string>)Get(journey, "CompletedEdgeIds")!).Add("WESTERN_EDGE_066");
+
+            SocratesBalanceWeight weight = (SocratesBalanceWeight)ModelDb.Relic<SocratesBalanceWeight>().ToMutable();
+            Set(weight, "Owner", fixture.Player);
+            Set(fixture.Player, "_relics", new List<RelicModel> { weight });
+
+            SetFixedScope(true);
+            try
+            {
+                EventModel? picked = (EventModel?)Call("RawlsPositionPatch", "TrySelectNative", run);
+                Check(picked is RawlsPosition, "Mill from Bentham + SocratesBalanceWeight must open Act 3 fixed Rawls.");
+                object rawlsState = Get(shared, "RawlsPosition")!;
+                Check((bool)Get(rawlsState, "IsRedesigned")!
+                    && Get(rawlsState, "OpeningSource")!.ToString() == "MillBentham"
+                    && (string)Call("RawlsPositionFlow", "DescriptionKey", rawlsState)! == "BLIND_RATION_SACKS_MILL",
+                    "Mill opening must create redesigned Rawls with BLIND_RATION_SACKS_MILL.");
+
+                var rawlsEvent = (RawlsPosition)ModelDb.Event<RawlsPosition>().ToMutable();
+                Set(rawlsEvent, "Owner", fixture.Player);
+                var ensureMethod = typeof(RawlsPosition).GetMethod("EnsureVeilClothGrantedAsync", Methods)!;
+                Check(await (Task<bool>)ensureMethod.Invoke(rawlsEvent, [rawlsState])!,
+                    "EnsureVeilClothGrantedAsync must succeed on Mill route.");
+                Check(fixture.Player.GetRelicById(ModelDb.GetId<RawlsVeilCloth>()) is not null
+                    && fixture.Player.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is null,
+                    "GuaranteeMinimum on Mill route must replace SocratesBalanceWeight with RawlsVeilCloth.");
+            }
+            finally { SetFixedScope(false); }
+        }
+
+        // 4. RawlsVeilCloth native combat mechanics:
+        //    skip, miss with same-name copy drawn (exact instance check) -> add to hand + 8 Block,
+        //    hit non-X -> 0 cost on first play only -> consumed after AfterCardPlayed,
+        //    hit X-cost -> no discount, and end-of-turn restores unplayed cost.
+        {
+            var combatFixture = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            RawlsVeilCloth cloth = (RawlsVeilCloth)ModelDb.Relic<RawlsVeilCloth>().ToMutable();
+            Set(cloth, "Owner", combatFixture.Player);
+            Set(combatFixture.Player, "_relics", new List<RelicModel> { cloth });
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
+
+            var designateMethod = typeof(RawlsVeilCloth).GetMethod("DesignateGuaranteeCardAsync", Methods)!;
+            var resolveMethod = typeof(RawlsVeilCloth).GetMethod("ResolveGuaranteeAfterDrawAsync", Methods)!;
+            async Task<string> ResolveNameAsync()
+            {
+                Task t = (Task)resolveMethod.Invoke(cloth, [ctx, combatFixture.Player])!;
+                await t;
+                return t.GetType().GetProperty("Result")!.GetValue(t)!.ToString()!;
+            }
+
+            await cloth.BeforeCombatStart();
+
+            CardModel strikeA = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardModel strikeB = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardModel bash = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), combatFixture.Player);
+            CardModel whirlwind = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Whirlwind))), combatFixture.Player);
+
+            // Turn 1: Skip designation -> no block, no card moved
+            combatFixture.PlayerState.DrawPile.AddInternal(strikeA, silent: true);
+            await cloth.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            Check(await (Task<CardModel?>)designateMethod.Invoke(cloth, [ctx, combatFixture.Player, null, true])! is null,
+                "Skipping designation must return null.");
+            int blockBeforeSkip = combatFixture.Player.Creature.Block;
+            string skipRes = await ResolveNameAsync();
+            Check(skipRes == "None" && combatFixture.Player.Creature.Block == blockBeforeSkip,
+                "Skipped turn must do nothing after draw.");
+
+            // Turn 2: Designate strikeA; normal draw draws strikeB (same name, different instance!) -> MISS!
+            // strikeA must be added to hand and player gains 8 Block.
+            combatFixture.PlayerState.DrawPile.AddInternal(strikeB, silent: true);
+            await cloth.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            CardModel? pickedA = await (Task<CardModel?>)designateMethod.Invoke(cloth, [ctx, combatFixture.Player, strikeA, false])!;
+            Check(ReferenceEquals(pickedA, strikeA), "Designation must track exact strikeA instance.");
+            // Simulate normal draw drawing strikeB (not strikeA)
+            combatFixture.PlayerState.Hand.AddInternal(strikeB, silent: true);
+            int blockBeforeMiss = combatFixture.Player.Creature.Block;
+            string missRes = await ResolveNameAsync();
+            Check(missRes == "MissAddToHandAndBlock",
+                "Drawing same-name strikeB while strikeA stays in draw pile must count as a miss.");
+            Check(combatFixture.PlayerState.Hand.Cards.Any(c => ReferenceEquals(c, strikeA)),
+                "Missed designated strikeA must be added to hand.");
+            Check(combatFixture.Player.Creature.Block == blockBeforeMiss + 8,
+                $"Missed designated card must grant 8 Block (got {combatFixture.Player.Creature.Block - blockBeforeMiss}).");
+
+            // Turn 3: Designate 2-cost Bash; normal draw draws Bash -> 0 cost on first play, restored after first play!
+            combatFixture.PlayerState.DrawPile.AddInternal(bash, silent: true);
+            await cloth.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            Check(ReferenceEquals(await (Task<CardModel?>)designateMethod.Invoke(cloth, [ctx, combatFixture.Player, bash, false])!, bash),
+                "Designation of Bash must succeed.");
+            combatFixture.PlayerState.Hand.AddInternal(bash, silent: true);
+            string hitRes = await ResolveNameAsync();
+            Check(hitRes == "HitFreeFirstPlay",
+                "Drawing designated non-X Bash must trigger HitFreeFirstPlay.");
+            Check(cloth.TryModifyEnergyCostInCombat(bash, 2m, out decimal freeCost) && freeCost == 0m,
+                "First play of designated Bash must have cost 0.");
+            var bashPlay = new CardPlay
+            {
+                Card = bash,
+                Player = combatFixture.Player,
+                Target = combatFixture.Enemy,
+                ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false,
+                PlayIndex = 0,
+                PlayCount = 1,
+            };
+            await cloth.AfterCardPlayed(ctx, bashPlay);
+            Check(!cloth.TryModifyEnergyCostInCombat(bash, 2m, out _),
+                "After playing designated Bash once, its 0-cost discount must be consumed.");
+
+            // Turn 4: Designate X-cost Whirlwind; normal draw draws Whirlwind -> NO discount!
+            combatFixture.PlayerState.DrawPile.AddInternal(whirlwind, silent: true);
+            await cloth.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            Check(ReferenceEquals(await (Task<CardModel?>)designateMethod.Invoke(cloth, [ctx, combatFixture.Player, whirlwind, false])!, whirlwind),
+                "Designation of X-cost Whirlwind must succeed.");
+            combatFixture.PlayerState.Hand.AddInternal(whirlwind, silent: true);
+            string xRes = await ResolveNameAsync();
+            Check(xRes == "HitXCostNoDiscount" && !cloth.TryModifyEnergyCostInCombat(whirlwind, 0m, out _),
+                "X-cost Whirlwind must be excluded from 0-cost discount.");
+
+            // Turn 5: Designate Bash, draw it (0-cost armed), do NOT play it -> AfterSideTurnEnd restores cost!
+            combatFixture.PlayerState.DrawPile.AddInternal(bash, silent: true);
+            await cloth.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            await (Task<CardModel?>)designateMethod.Invoke(cloth, [ctx, combatFixture.Player, bash, false])!;
+            combatFixture.PlayerState.Hand.AddInternal(bash, silent: true);
+            await ResolveNameAsync();
+            Check(cloth.TryModifyEnergyCostInCombat(bash, 2m, out decimal armedCost) && armedCost == 0m,
+                "Bash must be 0-cost before turn ends.");
+            await cloth.AfterSideTurnEnd(ctx, CombatSide.Player, [combatFixture.Player.Creature]);
+            Check(!cloth.TryModifyEnergyCostInCombat(bash, 2m, out _),
+                "Unplayed designated card's 0-cost must restore at end of turn.");
         }
     }
 }

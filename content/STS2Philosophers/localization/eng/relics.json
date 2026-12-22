@@ -193,5 +193,9 @@
   "AQUINAS_SIDE_GATE_KEY.public_revision.body": "The first time each turn you play a Skill, gain 1 Energy and draw 1 card; if that Skill has Exhaust, instead shuffle an upgraded copy of it into your draw pile.",
   "AQUINAS_SIDE_GATE_KEY.one_time.suffix": " (One-Time Exception)",
   "AQUINAS_SIDE_GATE_KEY.one_time.body": "At the start of each combat, gain 1 Energy and draw 2 extra cards. The first time each turn you play an Attack, you may choose 1 card from your discard or exhaust pile to add to your hand, reducing its cost by 1 this turn (up to 3 times per combat).",
-  "AQUINAS_SIDE_GATE_KEY.one_time.selectionPrompt": "Choose up to 1 card from discard or exhaust pile to add to hand (-1 cost this turn)"
+  "AQUINAS_SIDE_GATE_KEY.one_time.selectionPrompt": "Choose up to 1 card from discard or exhaust pile to add to hand (-1 cost this turn)",
+  "RAWLS_VEIL_CLOTH.title": "Veil Cloth",
+  "RAWLS_VEIL_CLOTH.description": "At the start of each turn before drawing cards, you may designate 1 guarantee card in your draw pile. After drawing normally, if you did not draw it, add it to your hand and gain 8 Block; if you did draw it, the first time you play it this turn its Energy cost becomes 0 (excluding X-cost cards).",
+  "RAWLS_VEIL_CLOTH.flavor": "When no one knows which cold post they will stand, the margin left for the coldest guard is fairness left for oneself.",
+  "RAWLS_VEIL_CLOTH.selectionPrompt": "Designate up to 1 guarantee card in your draw pile"
 }

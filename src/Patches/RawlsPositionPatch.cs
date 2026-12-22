@@ -6,10 +6,10 @@ namespace STS2Philosophers;
 
 internal static class RawlsPositionPatch
 {
-    // Rawls is the act-three fixed room on two lines: after Kant's institutions
-    // (172 -> 173) and after the early Bentham turn's act-two Mill (066 -> 170).
-    // The default Mill line ends at Mill itself (169 -> 170); 169 is kept only to
-    // restore saves written before that line stopped creating a fourth fixed room.
+    // Rawls is the act-three fixed room on two independent lines:
+    // 1. After redesigned Act 2 Kant (holding KantCityGateRule, Weigh or Urgent).
+    // 2. After Mill from Bentham (holding SocratesBalanceWeight).
+    // Legacy 172/066/169 entries remain for restoring old Version 1 saves.
     private static readonly string[] RequiredEdges =
         [RawlsPositionState.KantRequiredEdgeId, RawlsPositionState.EarlyMillRequiredEdgeId,
             RawlsPositionState.MillRequiredEdgeId];
@@ -40,21 +40,48 @@ internal static class RawlsPositionPatch
         RawlsPosition? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
 
-        // ENC-229: Act 3 fixed handover to Rawls after redesigned Act 2 Kant B/C (holding KantCityGateRule).
+        // ENC-231 Entry 1: Act 3 fixed handover to redesigned Rawls after Act 2 Kant B/C (holding KantCityGateRule).
         if (FixedEntryScope.Active
             && run.CurrentActIndex == 2
             && journey is not null
             && shared.KantUniversalization is { IsRedesigned: true, OpensRawls: true }
             && run.Players[0].GetRelicById(ModelDb.GetId<KantCityGateRule>()) is not null)
         {
-            var kantRawls = saved ?? RawlsPositionState.Create(
-                $"RAWLS_POSITION:{run.Rng.Seed}:3", RawlsPositionState.KantRequiredEdgeId);
-            if (!kantRawls.IsUsable()) return null;
+            var kantRawls = saved ?? RawlsPositionState.CreateRedesigned(
+                $"RAWLS_POSITION:{run.Rng.Seed}:3",
+                RawlsPositionState.KantRequiredEdgeId,
+                RawlsOpeningSource.KantInstitutions);
+            if (!RawlsPositionFlow.IsRouteConsistent(kantRawls, journey)) return null;
             shared.RawlsPosition = kantRawls;
-            Log.Info("[STS2Philosophers] Presenting Rawls at Act 3 fixed boundary after Act 2 Kant Gate Rule.");
+            Log.Info("[STS2Philosophers] Presenting redesigned Rawls (Kant opening) at Act 3 fixed boundary.");
             return canonical;
         }
 
+        // ENC-231 Entry 2: Act 3 fixed handover to redesigned Rawls after Mill (from Bentham, holding SocratesBalanceWeight).
+        string? millRequiredEdge = journey is null ? null
+            : journey.CompletedEdgeIds.Contains(RawlsPositionState.EarlyMillRequiredEdgeId)
+                ? RawlsPositionState.EarlyMillRequiredEdgeId
+                : journey.CompletedEdgeIds.Contains(RawlsPositionState.MillRequiredEdgeId)
+                    ? RawlsPositionState.MillRequiredEdgeId
+                    : null;
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && journey is not null
+            && millRequiredEdge is not null
+            && run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not null
+            && (shared.MillHarm is null || shared.MillHarm is { Closed: true, EdgeCommitted: true }))
+        {
+            var millRawls = saved ?? RawlsPositionState.CreateRedesigned(
+                $"RAWLS_POSITION:{run.Rng.Seed}:3",
+                millRequiredEdge,
+                RawlsOpeningSource.MillBentham);
+            if (!RawlsPositionFlow.IsRouteConsistent(millRawls, journey)) return null;
+            shared.RawlsPosition = millRawls;
+            Log.Info("[STS2Philosophers] Presenting redesigned Rawls (Mill opening) at Act 3 fixed boundary.");
+            return canonical;
+        }
+
+        // Legacy Version 1 fallback for pre-redesign saves.
         string? required = saved?.RequiredEdgeId
             ?? RequiredEdges.FirstOrDefault(edge => journey?.CompletedEdgeIds.Contains(edge) == true);
         if (required is null || journey is null) return null;
