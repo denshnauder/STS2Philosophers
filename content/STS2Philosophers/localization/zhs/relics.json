@@ -185,5 +185,13 @@
   "KANT_CITY_GATE_RULE.weigh.body": "每回合开始时获得1点能量；你免疫虚弱与脆弱，且每回合你打出的牌若与上一张牌耗能相同，抽1张牌（每回合至多2次）。",
   "KANT_CITY_GATE_RULE.urgent.suffix": "（急差）",
   "KANT_CITY_GATE_RULE.urgent.body": "每回合你首次打出一张耗能至少为2的攻击牌或技能牌时，可弃置1张手牌，使该牌额外打出一次。",
-  "KANT_CITY_GATE_RULE.urgent.selectionPrompt": "可选择弃置1张手牌以额外打出该牌一次"
+  "KANT_CITY_GATE_RULE.urgent.selectionPrompt": "可选择弃置1张手牌以额外打出该牌一次",
+  "AQUINAS_SIDE_GATE_KEY.title": "侧门铜钥{KeyTitleSuffix}",
+  "AQUINAS_SIDE_GATE_KEY.description": "{KeyEffectBody}",
+  "AQUINAS_SIDE_GATE_KEY.flavor": "危急突至，不泥于字面而径从立法者的善意，这不是违法，而是成全了法。",
+  "AQUINAS_SIDE_GATE_KEY.public_revision.suffix": "（公开修订）",
+  "AQUINAS_SIDE_GATE_KEY.public_revision.body": "每回合你首次打出一张技能牌时，获得1点能量并抽1张牌；若该牌具有消耗词条，改为将它的1张升级副本洗入抽牌堆。",
+  "AQUINAS_SIDE_GATE_KEY.one_time.suffix": "（仅此一次）",
+  "AQUINAS_SIDE_GATE_KEY.one_time.body": "每场战斗开始时获得1点能量并额外抽2张牌；每回合你首次打出攻击牌时，可从弃牌堆或消耗堆中选择1张牌加入手中，且本回合耗能减1（每场战斗至多触发3次）。",
+  "AQUINAS_SIDE_GATE_KEY.one_time.selectionPrompt": "可从弃牌堆或消耗堆中选择1张牌加入手中（本回合耗能减1）"
 }

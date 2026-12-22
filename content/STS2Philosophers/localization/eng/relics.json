@@ -185,5 +185,13 @@
   "KANT_CITY_GATE_RULE.weigh.body": "At the start of each turn, gain 1 Energy. You are immune to Weak and Frail. Each turn, when you play a card with the same Energy cost as the previous card played, draw 1 card (up to 2 times per turn).",
   "KANT_CITY_GATE_RULE.urgent.suffix": " (Urgent)",
   "KANT_CITY_GATE_RULE.urgent.body": "The first time each turn you play an Attack or Skill costing 2 or more Energy, you may discard 1 card from your hand to play that card an extra time.",
-  "KANT_CITY_GATE_RULE.urgent.selectionPrompt": "Choose up to 1 card to discard to replay this card"
+  "KANT_CITY_GATE_RULE.urgent.selectionPrompt": "Choose up to 1 card to discard to replay this card",
+  "AQUINAS_SIDE_GATE_KEY.title": "Side Gate Brass Key{KeyTitleSuffix}",
+  "AQUINAS_SIDE_GATE_KEY.description": "{KeyEffectBody}",
+  "AQUINAS_SIDE_GATE_KEY.flavor": "In sudden peril, following the lawgiver's good intent fulfills the law rather than breaking it.",
+  "AQUINAS_SIDE_GATE_KEY.public_revision.suffix": " (Public Revision)",
+  "AQUINAS_SIDE_GATE_KEY.public_revision.body": "The first time each turn you play a Skill, gain 1 Energy and draw 1 card; if that Skill has Exhaust, instead shuffle an upgraded copy of it into your draw pile.",
+  "AQUINAS_SIDE_GATE_KEY.one_time.suffix": " (One-Time Exception)",
+  "AQUINAS_SIDE_GATE_KEY.one_time.body": "At the start of each combat, gain 1 Energy and draw 2 extra cards. The first time each turn you play an Attack, you may choose 1 card from your discard or exhaust pile to add to your hand, reducing its cost by 1 this turn (up to 3 times per combat).",
+  "AQUINAS_SIDE_GATE_KEY.one_time.selectionPrompt": "Choose up to 1 card from discard or exhaust pile to add to hand (-1 cost this turn)"
 }

@@ -176,6 +176,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckArendtAndBlankSeatAsync();
             await CheckSpinozaClearLensAsync();
             await CheckKantAndCityGateRuleAsync();
+            await CheckAquinasAndSideGateKeyAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -1941,6 +1942,138 @@ internal static class UnifiedQuestionPoolNativeChecks
             Check(combatFixture.PlayerState.Hand.Cards.Count == h0 + 2, "3rd same-cost play draws 1 (cap 2).");
             await weigh.AfterCardPlayed(ctx, MakeCostPlay(1)); // 4th same -> 0 (capped!)
             Check(combatFixture.PlayerState.Hand.Cards.Count == h0 + 2, "4th same-cost play must be capped at 2 draws/turn.");
+        }
+    }
+
+    private static async Task CheckAquinasAndSideGateKeyAsync()
+    {
+        ModelDb.Inject(typeof(AquinasSideGateKey));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.TrueGrit));
+
+        // 1. PublicRevision (公开修订): normal Skill -> +1 Energy & draw 1; Exhaust Skill -> upgraded copy shuffled into DrawPile (no energy/draw).
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(PlatoCivicSeal), 1])!;
+            var combatFixture = (NativeRuntimeFixture)tuple[0]!;
+            var turnType = typeof(CombatManager).Assembly.GetType("MegaCrit.Sts2.Core.Combat.CombatTurnState")!;
+            var turn = Activator.CreateInstance(turnType, combatFixture.Combat)!;
+            Set(turn, "IsInProgress", true);
+            Set(CombatManager.Instance, "_turnState", turn);
+            var key = (AquinasSideGateKey)ModelDb.Relic<AquinasSideGateKey>().ToMutable();
+            key.Owner = combatFixture.Player;
+            key.KeyVariantPayload = "public_revision";
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(key);
+            await combatFixture.Begin();
+            await key.BeforeCombatStart();
+
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+            CardModel normalSkill = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            CardModel exhaustSkill = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            exhaustSkill.AddKeyword(CardKeyword.Exhaust);
+            CardModel draw1 = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            combatFixture.PlayerState.DrawPile.AddInternal(draw1, silent: true);
+
+            CardPlay MakePlay(CardModel c) => new()
+            {
+                Player = combatFixture.Player, Card = c, IsAutoPlay = false, Target = null,
+                ResultPile = PileType.Discard, PlayIndex = 0, PlayCount = 1,
+                Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+            };
+
+            // Turn 1: normal Skill -> +1 Energy, draw 1
+            int e0 = combatFixture.PlayerState.Energy;
+            int h0 = combatFixture.PlayerState.Hand.Cards.Count;
+            await key.AfterCardPlayed(ctx, MakePlay(normalSkill));
+            Check(combatFixture.PlayerState.Energy == e0 + 1 && combatFixture.PlayerState.Hand.Cards.Count == h0 + 1,
+                "PublicRevision normal first Skill must grant +1 Energy and draw 1.");
+
+            // Turn 2: Exhaust Skill -> +0 Energy, +0 Draw, upgraded copy shuffled into DrawPile!
+            await key.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            int e1 = combatFixture.PlayerState.Energy;
+            int h1 = combatFixture.PlayerState.Hand.Cards.Count;
+            int d1 = combatFixture.PlayerState.DrawPile.Cards.Count;
+            await key.AfterCardPlayed(ctx, MakePlay(exhaustSkill));
+            Check(combatFixture.PlayerState.Energy == e1 && combatFixture.PlayerState.Hand.Cards.Count == h1,
+                "PublicRevision Exhaust Skill must NOT grant Energy or Draw.");
+            Check(combatFixture.PlayerState.DrawPile.Cards.Count == d1 + 1
+                && combatFixture.PlayerState.DrawPile.Cards.Any(c => c.IsUpgraded && c.Id == exhaustSkill.Id),
+                "PublicRevision Exhaust Skill must shuffle an upgraded copy into DrawPile.");
+        }
+
+        // 2. OneTimeException (仅此一次): combat start +1 Energy & draw 2; first Attack per turn retrieves from Discard/Exhaust with -1 cost this turn (max 3/combat).
+        {
+            var tuple = (ITuple)typeof(NativeQuestionNodeChecks).GetMethod("Fixture", Methods)!
+                .Invoke(null, [typeof(PlatoCivicSeal), 1])!;
+            var combatFixture = (NativeRuntimeFixture)tuple[0]!;
+            var turnType = typeof(CombatManager).Assembly.GetType("MegaCrit.Sts2.Core.Combat.CombatTurnState")!;
+            var turn = Activator.CreateInstance(turnType, combatFixture.Combat)!;
+            Set(turn, "IsInProgress", true);
+            Set(CombatManager.Instance, "_turnState", turn);
+            var key = (AquinasSideGateKey)ModelDb.Relic<AquinasSideGateKey>().ToMutable();
+            key.Owner = combatFixture.Player;
+            key.KeyVariantPayload = "one_time";
+            var relics = (List<RelicModel>)combatFixture.Player.Relics;
+            relics.Clear();
+            relics.Add(key);
+            await combatFixture.Begin();
+            await key.BeforeCombatStart();
+
+            var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext();
+            for (int i = 0; i < 3; i++)
+                combatFixture.PlayerState.DrawPile.AddInternal(combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player), silent: true);
+
+            // Combat opening: +1 Energy & draw 2
+            int e0 = combatFixture.PlayerState.Energy;
+            int h0 = combatFixture.PlayerState.Hand.Cards.Count;
+            await key.AfterPlayerTurnStart(ctx, combatFixture.Player);
+            Check(combatFixture.PlayerState.Energy == e0 + 1 && combatFixture.PlayerState.Hand.Cards.Count == h0 + 2,
+                "OneTimeException combat opening must grant +1 Energy and draw 2.");
+
+            // Retrieve up to 3 times across 3 turns (from Discard & Exhaust), 4th blocked!
+            MethodInfo retrieveMethod = typeof(AquinasSideGateKey).GetMethod("HandleOneTimeFirstAttackAsync", Methods)!;
+            CardModel atk = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardPlay MakeAtkPlay() => new()
+            {
+                Player = combatFixture.Player, Card = atk, IsAutoPlay = false, Target = null,
+                ResultPile = PileType.Discard, PlayIndex = 0, PlayCount = 1,
+                Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+            };
+
+            CardModel fromDiscard = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardModel fromExhaust = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            CardModel thirdCard = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), combatFixture.Player);
+            CardModel fourthCard = combatFixture.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), combatFixture.Player);
+            combatFixture.PlayerState.DiscardPile.AddInternal(fromDiscard, silent: true);
+            combatFixture.PlayerState.ExhaustPile.AddInternal(fromExhaust, silent: true);
+            combatFixture.PlayerState.DiscardPile.AddInternal(thirdCard, silent: true);
+            combatFixture.PlayerState.DiscardPile.AddInternal(fourthCard, silent: true);
+
+            // Turn 1: retrieve from DiscardPile, cost -1 this turn
+            Check(await (Task<bool>)retrieveMethod.Invoke(key, [ctx, MakeAtkPlay(), fromDiscard, false])!,
+                "1st retrieve from DiscardPile must succeed.");
+            Check(combatFixture.PlayerState.Hand.Cards.Contains(fromDiscard)
+                && key.TryModifyEnergyCostInCombat(fromDiscard, 2m, out decimal discCost) && discCost == 1m,
+                "Retrieved card must enter hand with -1 cost this turn.");
+
+            // Turn 2: discount cleared on fromDiscard, retrieve from ExhaustPile (2/3)
+            await key.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            Check(!key.TryModifyEnergyCostInCombat(fromDiscard, 2m, out _), "Discount must clear on next turn.");
+            Check(await (Task<bool>)retrieveMethod.Invoke(key, [ctx, MakeAtkPlay(), fromExhaust, false])!,
+                "2nd retrieve from ExhaustPile must succeed.");
+
+            // Turn 3: 3rd retrieve (3/3)
+            await key.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            Check(await (Task<bool>)retrieveMethod.Invoke(key, [ctx, MakeAtkPlay(), thirdCard, false])!,
+                "3rd retrieve must succeed.");
+
+            // Turn 4: 4th retrieve blocked by 3/combat cap!
+            await key.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
+            Check(!await (Task<bool>)retrieveMethod.Invoke(key, [ctx, MakeAtkPlay(), fourthCard, false])!,
+                "4th retrieve in same combat must be blocked by 3-use cap.");
         }
     }
 }

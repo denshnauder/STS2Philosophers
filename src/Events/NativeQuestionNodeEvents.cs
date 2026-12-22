@@ -143,7 +143,7 @@ internal static class NativeQuestionNodeEvents
         or MontesquieuThreeCabinetCharter or SmithSpectatorLedger or ZenoBoltSubKey or MillFurnaceOrderStub
         or AristotleRotationLedger or VoltaireBannedPamphlet or MarcusCampaignJournal or AugustinePromiseWax
         or LutherCrossedSignature or HobbesNightWatchMasterKey or ArendtBlankSeat or SpinozaClearLens
-        or KantCityGateRule
+        or KantCityGateRule or AquinasSideGateKey
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;

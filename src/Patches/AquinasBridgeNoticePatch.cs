@@ -20,11 +20,22 @@ internal static class AquinasBridgeNoticePatch
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         var player = run.Players.Count == 1 ? run.Players[0] : null;
+        // ENC-230: Two redesigned Act 3 fixed entries (NightRaidGate vs VaultOldSword).
         bool fromAristotleRotation = FixedEntryScope.Active
             && run.CurrentActIndex == 2
             && shared.AristotleCivicInquiry is { IsRedesigned: true, Closed: true, Stage: AristotleCivicInquiryStage.RotationBranch }
             && player?.GetRelicById(ModelDb.GetId<AristotleRotationLedger>()) is AristotleRotationLedger rotLedger
             && rotLedger.ResolveVariant() == AristotleLedgerVariant.Rotation;
+        if (fromAristotleRotation)
+        {
+            if (saved is { Closed: true }) return null;
+            var rotCandidate = saved ?? AquinasBridgeNoticeState.CreateRedesigned(
+                $"AQUINAS_BRIDGE_NOTICE:{run.Rng.Seed}:3", AquinasRedesignedEntryKind.NightRaidGate);
+            if (journey is null || !AquinasBridgeNoticeFlow.IsRouteConsistent(rotCandidate, journey)) return null;
+            shared.AquinasBridgeNotice = rotCandidate;
+            Log.Info("[STS2Philosophers] Presenting redesigned Aquinas (Night Raid Gate) at Act 3 fixed boundary after Aristotle Rotation.");
+            return canonical;
+        }
         bool fromAugustinePromise = FixedEntryScope.Active
             && run.CurrentActIndex == 2
             && shared.AugustinePromise is { IsRedesigned: true, Closed: true, GrantsSuccessor: true } aug
@@ -36,17 +47,16 @@ internal static class AquinasBridgeNoticePatch
         if (fromAugustinePromise)
         {
             if (saved is { Closed: true }) return null;
-            var augCandidate = saved ?? AquinasBridgeNoticeState.Create(
-                $"AQUINAS_BRIDGE_NOTICE:{run.Rng.Seed}:3");
-            if (journey is null || !augCandidate.IsUsable()) return null;
+            var augCandidate = saved ?? AquinasBridgeNoticeState.CreateRedesigned(
+                $"AQUINAS_BRIDGE_NOTICE:{run.Rng.Seed}:3", AquinasRedesignedEntryKind.VaultOldSword);
+            if (journey is null || !AquinasBridgeNoticeFlow.IsRouteConsistent(augCandidate, journey)) return null;
             shared.AquinasBridgeNotice = augCandidate;
-            Log.Info("[STS2Philosophers] Presenting Aquinas at Act 3 fixed boundary after redesigned Augustine.");
+            Log.Info("[STS2Philosophers] Presenting redesigned Aquinas (Vault Old Sword) at Act 3 fixed boundary after Augustine.");
             return canonical;
         }
-        bool eligible = fromAristotleRotation
-            || (journey is not null && WesternRouteGraph.LoadEmbedded()
-                .GetEligibleEdges(journey, "Fixed")
-                .Any(edge => edge.EdgeId == AquinasBridgeNoticeState.CompletionEdgeId));
+        bool eligible = journey is not null && WesternRouteGraph.LoadEmbedded()
+            .GetEligibleEdges(journey, "Fixed")
+            .Any(edge => edge.EdgeId == AquinasBridgeNoticeState.CompletionEdgeId);
         AquinasBridgeNoticeTriggerContext context = new(
             manager.IsInProgress, NativeQuestionNodeEvents.IsEntry(run), run.Players.Count == 1,
             run.CurrentActIndex,

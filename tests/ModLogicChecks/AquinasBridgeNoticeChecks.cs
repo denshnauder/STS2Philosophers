@@ -115,7 +115,8 @@ internal static class AquinasBridgeNoticeChecks
             using JsonDocument events = JsonDocument.Parse(File.ReadAllText(
                 $"content/STS2Philosophers/localization/{language}/events.json"));
             Check(events.RootElement.TryGetProperty("AQUINAS_BRIDGE_NOTICE.title", out _), "Aquinas title is bilingual.");
-            foreach (AquinasBridgeNoticeStage stage in Enum.GetValues<AquinasBridgeNoticeStage>())
+            foreach (AquinasBridgeNoticeStage stage in Enum.GetValues<AquinasBridgeNoticeStage>()
+                .Where(s => s <= AquinasBridgeNoticeStage.ResultDeclined))
             {
                 foreach (AquinasAudit audit in stage == AquinasBridgeNoticeStage.BrokenBridge
                     ? new[] { AquinasAudit.Authority, AquinasAudit.Publication } : new[] { AquinasAudit.None })
@@ -136,6 +137,67 @@ internal static class AquinasBridgeNoticeChecks
                 Check(relics.RootElement.TryGetProperty($"PLATO_CIVIC_SEAL.aquinas.{rule}.{suffix}", out _),
                     "Aquinas combat practice has bilingual tooltips.");
         }
-        Console.WriteLine("Aquinas bridge notice checks passed: seven saved paths, 016/045 and rival 017 gates, first-card receipts and bilingual copy.");
+        RunRedesignedEnc230Checks();
+        Console.WriteLine("Aquinas bridge notice checks passed: seven legacy paths, ENC-230 Night Raid & Vault Sword paths, Side Gate Key state, 016/045 and rival 017 gates, first-card receipts and bilingual copy.");
+    }
+
+    private static void RunRedesignedEnc230Checks()
+    {
+        // 1. AquinasSideGateKeyState
+        var key = new AquinasSideGateKeyState();
+        Check(!key.TryClaimFirstSkillThisTurn(false) && key.TryClaimFirstSkillThisTurn(true)
+            && !key.TryClaimFirstSkillThisTurn(true), "PublicRevision claims first Skill once per turn.");
+        Check(key.TryClaimOneTimeOpening() && !key.TryClaimOneTimeOpening(), "OneTime opening claims once per combat.");
+        for (int i = 0; i < 3; i++)
+        {
+            key.BeginTurn();
+            Check(key.TryClaimFirstAttackForRetrieve(true) && key.TryRecordRetrieve(), $"Retrieve {i + 1}/3 succeeds.");
+        }
+        key.BeginTurn();
+        Check(!key.TryClaimFirstAttackForRetrieve(true), "4th retrieve in same combat blocked by 3-use cap.");
+        key.BeginCombat();
+        Check(key.TryClaimOneTimeOpening() && key.TryClaimFirstAttackForRetrieve(true), "Next combat resets cap.");
+
+        // 2. Both redesigned entries (NightRaidGate & VaultOldSword) x 3 exits
+        WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
+        foreach (AquinasRedesignedEntryKind kind in new[]
+            { AquinasRedesignedEntryKind.NightRaidGate, AquinasRedesignedEntryKind.VaultOldSword })
+        {
+            foreach (var (first, second, expectKey, expectVariant) in new[]
+            {
+                (AquinasBridgeNoticeAction.ChoosePublicRevision, AquinasBridgeNoticeAction.ConfirmPublicRevision, true, AquinasSideGateKeyVariant.PublicRevision),
+                (AquinasBridgeNoticeAction.ChooseOneTimeException, AquinasBridgeNoticeAction.ConfirmOneTimeException, true, AquinasSideGateKeyVariant.OneTimeException),
+                (AquinasBridgeNoticeAction.ChooseDeclineRedesigned, AquinasBridgeNoticeAction.BidFarewellRedesigned, false, AquinasSideGateKeyVariant.PublicRevision),
+            })
+            {
+                WesternJourneyState journey = graph.Start("PLATO__FREEDOM_AND_INSTITUTIONS__CORE");
+                var run = new PhilosophyRunState
+                {
+                    WesternJourney = journey,
+                    AquinasBridgeNotice = AquinasBridgeNoticeState.CreateRedesigned($"AQUINAS:ENC230:{kind}", kind),
+                };
+                run = Commit(run, graph, first);
+                run = Commit(run, graph, second);
+                var st = run.AquinasBridgeNotice!;
+                Check(st.IsRedesigned && st.Closed && st.GrantsSideGateKey == expectKey
+                    && (!expectKey || st.GrantedKeyVariant == expectVariant),
+                    $"ENC-230 {kind}/{second} flags must match.");
+            }
+        }
+
+        // 3. Bilingual checks
+        foreach (string lang in new[] { "eng", "zhs" })
+        {
+            using JsonDocument ev = JsonDocument.Parse(File.ReadAllText($"content/STS2Philosophers/localization/{lang}/events.json"));
+            foreach (string prefix in new[] { "NIGHT_RAID", "VAULT_SWORD" })
+            foreach (string suffix in new[] { "A", "B", "C", "D" })
+                Check(ev.RootElement.TryGetProperty($"AQUINAS_BRIDGE_NOTICE.pages.{prefix}_{suffix}.description", out var v)
+                    && !string.IsNullOrWhiteSpace(v.GetString()), $"{lang} missing {prefix}_{suffix}.");
+
+            using JsonDocument rel = JsonDocument.Parse(File.ReadAllText($"content/STS2Philosophers/localization/{lang}/relics.json"));
+            foreach (string k in new[] { "title", "description", "flavor", "public_revision.suffix", "public_revision.body", "one_time.suffix", "one_time.body", "one_time.selectionPrompt" })
+                Check(rel.RootElement.TryGetProperty($"AQUINAS_SIDE_GATE_KEY.{k}", out var v) && !string.IsNullOrWhiteSpace(v.GetString()),
+                    $"{lang} missing AQUINAS_SIDE_GATE_KEY.{k}.");
+        }
     }
 }

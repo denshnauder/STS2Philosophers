@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -15,17 +16,16 @@ public sealed class AquinasBridgeNotice : EventModel
     private bool _blocked;
 
     public override MegaCrit.Sts2.Core.Localization.LocString InitialDescription =>
-        L10NLookup($"{LocalizationRoot}.pages.INVITATION.description");
+        L10NLookup($"{LocalizationRoot}.pages.NIGHT_RAID_A.description");
 
     public override IEnumerable<MegaCrit.Sts2.Core.Localization.LocString> GameInfoOptions =>
         new[]
         {
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.ACCEPT_INVITATION"),
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.DECLINE_INVITATION"),
+            L10NLookup($"{LocalizationRoot}.pages.NIGHT_RAID_A.options.CHOOSE_PUBLIC_REVISION"),
+            L10NLookup($"{LocalizationRoot}.pages.NIGHT_RAID_A.options.CHOOSE_ONE_TIME_EXCEPTION"),
+            L10NLookup($"{LocalizationRoot}.pages.NIGHT_RAID_A.options.CHOOSE_DECLINE_REDESIGNED"),
         };
 
-    // A disabled option keeps the native event open while its awaited start hook
-    // confirms the saved room and any pending choice before exposing actions.
     protected override IReadOnlyList<EventOption> GenerateInitialOptions() => LockedOptions();
 
     protected override void SetInitialEventState(bool isPreFinished)
@@ -63,10 +63,15 @@ public sealed class AquinasBridgeNotice : EventModel
                 return;
             }
             if (state.PendingAction != AquinasBridgeNoticeAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved AquinasBridgeNotice choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsSideGateKey && !await EnsureSideGateKeyGrantedAsync(state.GrantedKeyVariant))
+            {
+                Block("AquinasBridgeNotice could not verify Side Gate Key replacement on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -84,7 +89,6 @@ public sealed class AquinasBridgeNotice : EventModel
     private async Task Choose(AquinasBridgeNoticeState expectedState, string expectedInstanceId,
         AquinasBridgeNoticeStage expectedStage, int expectedActionCount, AquinasBridgeNoticeAction action)
     {
-        // Reject an obsolete button before acquiring a gate or touching native run state.
         if (expectedState.InstanceId != expectedInstanceId || expectedState.Stage != expectedStage
             || expectedState.ConfirmedActions.Count != expectedActionCount) return;
         if (!_ready || _blocked || Interlocked.Exchange(ref _resolving, 1) != 0) return;
@@ -108,7 +112,7 @@ public sealed class AquinasBridgeNotice : EventModel
                 Block($"AquinasBridgeNotice prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"AquinasBridgeNotice choice could not commit: {action}.");
                 return;
@@ -128,6 +132,37 @@ public sealed class AquinasBridgeNotice : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, AquinasBridgeNoticeState state)
+    {
+        if (!CommitPending(shared, state)) return false;
+        if (state.GrantsSideGateKey && !await EnsureSideGateKeyGrantedAsync(state.GrantedKeyVariant)) return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureSideGateKeyGrantedAsync(AquinasSideGateKeyVariant variant)
+    {
+        if (Owner is null) return false;
+        string encoded = AquinasSideGateKeyState.EncodeVariant(variant);
+        RelicModel? routeRelic = Owner.Relics.FirstOrDefault(r =>
+            r is AristotleRotationLedger or AugustinePromiseWax or PlatoCivicSeal);
+        if (Owner.Relics.OfType<AquinasSideGateKey>().FirstOrDefault() is { } existing)
+        {
+            existing.KeyVariantPayload = encoded;
+            if (routeRelic is not null)
+                await RelicCmd.Remove(routeRelic);
+            return true;
+        }
+        if (routeRelic is not null)
+            await RelicCmd.Remove(routeRelic);
+        await RelicCmd.Obtain<AquinasSideGateKey>(Owner);
+        if (Owner.Relics.OfType<AquinasSideGateKey>().FirstOrDefault() is { } obtained)
+        {
+            obtained.KeyVariantPayload = encoded;
+            return true;
+        }
+        return false;
     }
 
     private static bool CommitPending(PhilosophyRunState shared, AquinasBridgeNoticeState state) =>
@@ -151,12 +186,22 @@ public sealed class AquinasBridgeNotice : EventModel
         string instanceId = state.InstanceId;
         AquinasBridgeNoticeStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
+        string pageKey = state.IsRedesigned
+            ? AquinasBridgeNoticeFlow.DescriptionKey(state)
+            : AquinasBridgeNoticeFlow.StageKey(stage);
         return AquinasBridgeNoticeFlow.Options(stage)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
-                $"{LocalizationRoot}.pages.{AquinasBridgeNoticeFlow.StageKey(stage)}.options.{AquinasBridgeNoticeFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                $"{LocalizationRoot}.pages.{pageKey}.options.{AquinasBridgeNoticeFlow.ActionKey(action)}",
+                OptionHoverTips(action)))
             .ToArray();
+    }
+
+    private static IReadOnlyList<IHoverTip> OptionHoverTips(AquinasBridgeNoticeAction action)
+    {
+        if (action is AquinasBridgeNoticeAction.ConfirmPublicRevision or AquinasBridgeNoticeAction.ConfirmOneTimeException)
+            return HoverTipFactory.FromRelicExcludingItself<AquinasSideGateKey>().ToArray();
+        return Array.Empty<IHoverTip>();
     }
 
     private AquinasBridgeNoticeState? TryRestoreState()

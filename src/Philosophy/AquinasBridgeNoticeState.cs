@@ -1,22 +1,38 @@
+using System.Text.Json.Serialization;
+
 namespace STS2Philosophers;
 
 internal enum AquinasBridgeNoticeStage
 {
     Invitation, Audit, BrokenBridge, ResultPublished, ResultEmergency, ResultKept, ResultDeclined,
+    // ENC-230 redesigned Act 3 fixed pages (Version == 2).
+    RedesignedOpening,
+    RedesignedPublicRevision,
+    RedesignedOneTimeException,
+    RedesignedDeclined,
 }
 
 internal enum AquinasBridgeNoticeAction
 {
     None, AcceptInvitation, DeclineInvitation, AuditAuthority, AuditPublication,
     PublishCorrection, VerifyException, KeepOldRule, Leave,
+    // ENC-230 redesigned Act 3 fixed actions (Version == 2).
+    ChoosePublicRevision,
+    ChooseOneTimeException,
+    ChooseDeclineRedesigned,
+    ConfirmPublicRevision,
+    ConfirmOneTimeException,
+    BidFarewellRedesigned,
 }
 
 internal enum AquinasAudit { None, Authority, Publication }
 internal enum AquinasRule { None, Published, Emergency, Kept, Declined }
+internal enum AquinasRedesignedEntryKind { None, NightRaidGate, VaultOldSword }
 
 internal sealed class AquinasBridgeNoticeState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "ARISTOTLE__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string AdoptedNodeId = "THOMAS_AQUINAS__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_016";
@@ -29,11 +45,41 @@ internal sealed class AquinasBridgeNoticeState
     public List<AquinasBridgeNoticeAction> ConfirmedActions { get; set; } = [];
     public AquinasAudit Audit { get; set; }
     public AquinasRule Rule { get; set; }
+    public AquinasRedesignedEntryKind EntryKind { get; set; } = AquinasRedesignedEntryKind.None;
     public bool FixedSlotResolved { get; set; }
     public bool EdgeCommitted { get; set; }
     public bool Closed { get; set; }
 
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsSideGateKey => IsRedesigned && Closed && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(AquinasBridgeNoticeAction.ConfirmPublicRevision)
+            || ConfirmedActions.Contains(AquinasBridgeNoticeAction.ConfirmOneTimeException));
+
+    [JsonIgnore]
+    public AquinasSideGateKeyVariant GrantedKeyVariant =>
+        ConfirmedActions is not null && ConfirmedActions.Contains(AquinasBridgeNoticeAction.ConfirmOneTimeException)
+            ? AquinasSideGateKeyVariant.OneTimeException
+            : AquinasSideGateKeyVariant.PublicRevision;
+
     public static AquinasBridgeNoticeState Create(string id) => new() { InstanceId = id };
+
+    public static AquinasBridgeNoticeState CreateRedesigned(string id, AquinasRedesignedEntryKind entryKind) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = id,
+        EntryKind = entryKind,
+        Stage = AquinasBridgeNoticeStage.RedesignedOpening,
+        PendingAction = AquinasBridgeNoticeAction.None,
+        ConfirmedActions = [],
+        Audit = AquinasAudit.None,
+        Rule = AquinasRule.None,
+        FixedSlotResolved = false,
+        EdgeCommitted = false,
+        Closed = false,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -43,6 +89,7 @@ internal sealed class AquinasBridgeNoticeState
 
     public bool IsUsable()
     {
+        if (Version == RedesignedVersion) return IsUsableRedesigned();
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || ConfirmedActions is null || ConfirmedActions.Count > 4
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
@@ -98,10 +145,46 @@ internal sealed class AquinasBridgeNoticeState
             && (Stage != AquinasBridgeNoticeStage.ResultDeclined || Audit == AquinasAudit.None)
             && (!Closed || result);
     }
+
+    private bool IsUsableRedesigned()
+    {
+        if (string.IsNullOrWhiteSpace(InstanceId)
+            || EntryKind == AquinasRedesignedEntryKind.None || !Enum.IsDefined(EntryKind)
+            || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+            || ConfirmedActions is null || ConfirmedActions.Count > 2
+            || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+            || Closed && PendingAction != AquinasBridgeNoticeAction.None
+            || PendingAction != AquinasBridgeNoticeAction.None
+                && !AquinasBridgeNoticeFlow.Options(Stage).Contains(PendingAction)) return false;
+        AquinasBridgeNoticeStage replay = AquinasBridgeNoticeStage.RedesignedOpening;
+        bool closed = false;
+        bool adopted = false;
+        foreach (AquinasBridgeNoticeAction action in ConfirmedActions)
+        {
+            if (closed || !AquinasBridgeNoticeFlow.Options(replay).Contains(action)) return false;
+            replay = AquinasBridgeNoticeFlow.NextRedesigned(replay, action);
+            if (action is AquinasBridgeNoticeAction.ConfirmPublicRevision
+                or AquinasBridgeNoticeAction.ConfirmOneTimeException
+                or AquinasBridgeNoticeAction.BidFarewellRedesigned)
+            {
+                closed = true;
+                adopted = action is AquinasBridgeNoticeAction.ConfirmPublicRevision or AquinasBridgeNoticeAction.ConfirmOneTimeException;
+            }
+        }
+        return replay == Stage && closed == Closed && FixedSlotResolved == closed && EdgeCommitted == adopted;
+    }
 }
 
 internal static class AquinasBridgeNoticeFlow
 {
+    public static AquinasBridgeNoticeStage NextRedesigned(AquinasBridgeNoticeStage stage, AquinasBridgeNoticeAction action) => (stage, action) switch
+    {
+        (AquinasBridgeNoticeStage.RedesignedOpening, AquinasBridgeNoticeAction.ChoosePublicRevision) => AquinasBridgeNoticeStage.RedesignedPublicRevision,
+        (AquinasBridgeNoticeStage.RedesignedOpening, AquinasBridgeNoticeAction.ChooseOneTimeException) => AquinasBridgeNoticeStage.RedesignedOneTimeException,
+        (AquinasBridgeNoticeStage.RedesignedOpening, AquinasBridgeNoticeAction.ChooseDeclineRedesigned) => AquinasBridgeNoticeStage.RedesignedDeclined,
+        _ => stage,
+    };
+
     public static IReadOnlyList<AquinasBridgeNoticeAction> Options(AquinasBridgeNoticeStage stage) => stage switch
     {
         AquinasBridgeNoticeStage.Invitation => [AquinasBridgeNoticeAction.AcceptInvitation,
@@ -112,13 +195,21 @@ internal static class AquinasBridgeNoticeFlow
             AquinasBridgeNoticeAction.VerifyException, AquinasBridgeNoticeAction.KeepOldRule],
         >= AquinasBridgeNoticeStage.ResultPublished and <= AquinasBridgeNoticeStage.ResultDeclined =>
             [AquinasBridgeNoticeAction.Leave],
+        // ENC-230 redesigned Act 3 fixed options.
+        AquinasBridgeNoticeStage.RedesignedOpening =>
+            [AquinasBridgeNoticeAction.ChoosePublicRevision, AquinasBridgeNoticeAction.ChooseOneTimeException, AquinasBridgeNoticeAction.ChooseDeclineRedesigned],
+        AquinasBridgeNoticeStage.RedesignedPublicRevision => [AquinasBridgeNoticeAction.ConfirmPublicRevision],
+        AquinasBridgeNoticeStage.RedesignedOneTimeException => [AquinasBridgeNoticeAction.ConfirmOneTimeException],
+        AquinasBridgeNoticeStage.RedesignedDeclined => [AquinasBridgeNoticeAction.BidFarewellRedesigned],
         _ => [],
     };
 
     public static bool IsRouteConsistent(AquinasBridgeNoticeState state, WesternJourneyState journey)
     {
-        if (!state.IsUsable() || !journey.CompletedEdgeIds.Contains(AquinasBridgeNoticeState.RequiredEdgeId)
-            || journey.RetainedEnding || journey.CompletedEdgeIds.Contains("WESTERN_EDGE_017")) return false;
+        if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
+        if (!journey.CompletedEdgeIds.Contains(AquinasBridgeNoticeState.RequiredEdgeId)
+            || journey.CompletedEdgeIds.Contains("WESTERN_EDGE_017")) return false;
         if (!state.FixedSlotResolved)
             return journey.LastFixedAct >= 2 && journey.CurrentNodeId == AquinasBridgeNoticeState.SourceNodeId
                 && !journey.DeclinedFixedActs.Contains(3)
@@ -145,6 +236,34 @@ internal static class AquinasBridgeNoticeFlow
         if (!IsRouteConsistent(state, journey) || state.PendingAction == AquinasBridgeNoticeAction.None)
             return false;
         AquinasBridgeNoticeAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            bool adoptsRedesigned = action is AquinasBridgeNoticeAction.ConfirmPublicRevision or AquinasBridgeNoticeAction.ConfirmOneTimeException;
+            bool declinesRedesigned = action == AquinasBridgeNoticeAction.BidFarewellRedesigned;
+            if (adoptsRedesigned)
+            {
+                if (!journey.CompletedEdgeIds.Contains(AquinasBridgeNoticeState.CompletionEdgeId))
+                    graph.TryApply(journey, AquinasBridgeNoticeState.CompletionEdgeId);
+                if (journey.LastFixedAct < 3) journey.LastFixedAct = 3;
+                state.Rule = action == AquinasBridgeNoticeAction.ConfirmPublicRevision
+                    ? AquinasRule.Published : AquinasRule.Emergency;
+            }
+            else if (declinesRedesigned)
+            {
+                if (!journey.DeclinedFixedActs.Contains(3))
+                    graph.TryDecline(journey, "Fixed", 3);
+                if (journey.LastFixedAct < 3) journey.LastFixedAct = 3;
+                state.Rule = AquinasRule.Declined;
+            }
+            state.Stage = NextRedesigned(state.Stage, action);
+            state.Closed = adoptsRedesigned || declinesRedesigned;
+            state.FixedSlotResolved |= state.Closed;
+            state.EdgeCommitted |= adoptsRedesigned;
+            state.ConfirmedActions.Add(action);
+            state.PendingAction = AquinasBridgeNoticeAction.None;
+            return IsRouteConsistent(state, journey);
+        }
+
         bool adopts = action is AquinasBridgeNoticeAction.PublishCorrection or AquinasBridgeNoticeAction.VerifyException;
         bool declines = action is AquinasBridgeNoticeAction.DeclineInvitation or AquinasBridgeNoticeAction.KeepOldRule;
         if (adopts && !graph.TryApply(journey, AquinasBridgeNoticeState.CompletionEdgeId)
@@ -174,12 +293,33 @@ internal static class AquinasBridgeNoticeFlow
         return IsRouteConsistent(state, journey);
     }
 
+    public static string EntryPrefix(AquinasRedesignedEntryKind kind) => kind switch
+    {
+        AquinasRedesignedEntryKind.NightRaidGate => "NIGHT_RAID",
+        AquinasRedesignedEntryKind.VaultOldSword => "VAULT_SWORD",
+        _ => "NIGHT_RAID",
+    };
+
     public static string StageKey(AquinasBridgeNoticeStage stage) => UpperSnake(stage.ToString());
     public static string ActionKey(AquinasBridgeNoticeAction action) => UpperSnake(action.ToString());
-    public static string DescriptionKey(AquinasBridgeNoticeState state) =>
-        state.Stage == AquinasBridgeNoticeStage.BrokenBridge
+    public static string DescriptionKey(AquinasBridgeNoticeState state)
+    {
+        if (state.IsRedesigned)
+        {
+            string prefix = EntryPrefix(state.EntryKind);
+            return state.Stage switch
+            {
+                AquinasBridgeNoticeStage.RedesignedOpening => $"{prefix}_A",
+                AquinasBridgeNoticeStage.RedesignedPublicRevision => $"{prefix}_B",
+                AquinasBridgeNoticeStage.RedesignedOneTimeException => $"{prefix}_C",
+                AquinasBridgeNoticeStage.RedesignedDeclined => $"{prefix}_D",
+                _ => $"{prefix}_A",
+            };
+        }
+        return state.Stage == AquinasBridgeNoticeStage.BrokenBridge
             ? $"BROKEN_BRIDGE_{UpperSnake(state.Audit.ToString())}"
             : StageKey(state.Stage);
+    }
     private static string UpperSnake(string value) => string.Concat(value.SelectMany((character, index) =>
         index > 0 && char.IsUpper(character) ? new[] { '_', character } : new[] { char.ToUpperInvariant(character) }));
 }

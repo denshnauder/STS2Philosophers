@@ -407,7 +407,7 @@ public sealed class PlatoCivicSeal : WesternPracticeRelic
             || !ReferenceEquals(run.Players[0], Owner) || !IsSoleDoctrine
             || !PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             || shared?.WesternJourney is not { } journey
-            || shared.AquinasBridgeNotice is not { EdgeCommitted: true, Closed: true } state
+            || shared.AquinasBridgeNotice is not { EdgeCommitted: true, Closed: true, IsRedesigned: false } state
             || state.Rule is not (AquinasRule.Published or AquinasRule.Emergency)
             || !AquinasBridgeNoticeFlow.IsRouteConsistent(state, journey)) return false;
         rule = state.Rule;
