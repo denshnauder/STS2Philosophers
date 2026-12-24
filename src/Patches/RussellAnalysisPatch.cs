@@ -28,6 +28,39 @@ internal static class RussellAnalysisPatch
         RussellAnalysisState? saved = shared.RussellAnalysis;
         RussellAnalysis? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-233: Redesigned Act 2 fixed Russell (after Act 1 Frege B) & Act 3 fixed Russell (after Act 2 Frege B/C or Ockham).
+        if (FixedEntryScope.Active && journey is not null && shared.FregeSense is { IsRedesigned: true, Closed: true, Adopted: true } frege)
+        {
+            var player = run.Players[0];
+            if (run.CurrentActIndex == 1 && frege.ActIndex == 1
+                && player.GetRelicById(ModelDb.GetId<FregeTwinStarTag>()) is not null)
+            {
+                var act2 = saved ?? RussellAnalysisState.CreateRedesignedAt($"RUSSELL_ANALYSIS:{run.Rng.Seed}:2", 2);
+                if (!RussellAnalysisFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.RussellAnalysis = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Russell.");
+                return canonical;
+            }
+            if (run.CurrentActIndex == 2 && frege.ActIndex == 2)
+            {
+                bool hasEligibleRelic = player.GetRelicById(ModelDb.GetId<FregeTwinStarTag>()) is not null
+                    || player.GetRelicById(ModelDb.GetId<OckhamNameScraper>()) is not null
+                    || player.GetRelicById(ModelDb.GetId<GorgiasSealedWaxStamp>()) is not null
+                    || player.Relics.OfType<AristotleCategoryTablet>()
+                        .Any(relic => relic.ResolveVariant() == AristotleTabletVariant.Reference);
+                if (!hasEligibleRelic) return null;
+                var act3 = saved ?? RussellAnalysisState.CreateRedesignedAt($"RUSSELL_ANALYSIS:{run.Rng.Seed}:3", 3);
+                if (!RussellAnalysisFlow.IsRouteConsistent(act3, journey)) return null;
+                shared.RussellAnalysis = act3;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Russell.");
+                return canonical;
+            }
+            return null;
+        }
+        if (shared.FregeSense is { IsRedesigned: true }) return null;
+
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes
@@ -64,7 +97,7 @@ internal static class RussellAnalysisPatch
         }
         if (journey is null || !RussellAnalysisFlow.IsRouteConsistent(candidate, journey)) return null;
         shared.RussellAnalysis = candidate;
-        Log.Info("[STS2Philosophers] Presenting Mill's harm question.");
+        Log.Info("[STS2Philosophers] Presenting Russell's analysis room.");
         return canonical;
     }
 

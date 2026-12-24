@@ -1,9 +1,9 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
-using MegaCrit.Sts2.Core.Rooms;
 
 namespace STS2Philosophers;
 
@@ -24,8 +24,6 @@ public sealed class GorgiasSpeechInquiry : EventModel
             L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.DECLINE_INVITATION"),
         };
 
-    // A disabled option keeps the native event open while its awaited start hook
-    // confirms the saved room and any pending choice before exposing actions.
     protected override IReadOnlyList<EventOption> GenerateInitialOptions() => LockedOptions();
 
     protected override void SetInitialEventState(bool isPreFinished)
@@ -63,11 +61,21 @@ public sealed class GorgiasSpeechInquiry : EventModel
                 return;
             }
             if (state.PendingAction != GorgiasSpeechInquiryAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved GorgiasSpeechInquiry choice remains blocked for recovery.");
                 return;
+            }
+            if (state.GrantsWaxStamp && !await EnsureWaxStampGrantedAsync())
+            {
+                Block("GorgiasSpeechInquiry could not verify Wax Stamp replacement on resume.");
+                return;
+            }
+            if (state.GrantsFactHeal && !state.FactHealGranted)
+            {
+                await EnsureFactHealGrantedAsync(state);
+                await RouteEventMapBoundary.PersistEventAsync(run, shared);
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -84,7 +92,6 @@ public sealed class GorgiasSpeechInquiry : EventModel
     private async Task Choose(GorgiasSpeechInquiryState expectedState, string expectedInstanceId,
         GorgiasSpeechInquiryStage expectedStage, int expectedActionCount, GorgiasSpeechInquiryAction action)
     {
-        // Reject an obsolete button before acquiring a gate or touching native run state.
         if (expectedState.InstanceId != expectedInstanceId || expectedState.Stage != expectedStage
             || expectedState.ConfirmedActions.Count != expectedActionCount) return;
         if (!_ready || _blocked || Interlocked.Exchange(ref _resolving, 1) != 0) return;
@@ -108,7 +115,7 @@ public sealed class GorgiasSpeechInquiry : EventModel
                 Block($"GorgiasSpeechInquiry prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"GorgiasSpeechInquiry choice could not commit: {action}.");
                 return;
@@ -130,9 +137,40 @@ public sealed class GorgiasSpeechInquiry : EventModel
         }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, GorgiasSpeechInquiryState state) =>
-        ReferenceEquals(shared.GorgiasSpeechInquiry, state) && shared.WesternJourney is { } journey
-        && GorgiasSpeechInquiryFlow.TryCommitPending(state, journey);
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, GorgiasSpeechInquiryState state)
+    {
+        if (!ReferenceEquals(shared.GorgiasSpeechInquiry, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsWaxStamp = state.IsRedesigned && state.PendingAction == GorgiasSpeechInquiryAction.SaveBoundaryRecord;
+        bool grantsHeal = state.IsRedesigned && state.PendingAction == GorgiasSpeechInquiryAction.ConfirmFactHeal;
+        if (!GorgiasSpeechInquiryFlow.TryCommitPending(state, journey))
+            return false;
+        if (grantsWaxStamp && !await EnsureWaxStampGrantedAsync())
+            return false;
+        if (grantsHeal)
+            await EnsureFactHealGrantedAsync(state);
+        return true;
+    }
+
+    private async Task<bool> EnsureWaxStampGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<GorgiasSealedWaxStamp>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<AristotleCategoryTablet>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        GorgiasSealedWaxStamp stamp = (GorgiasSealedWaxStamp)ModelDb.Relic<GorgiasSealedWaxStamp>().ToMutable();
+        await RelicCmd.Obtain(stamp, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<GorgiasSealedWaxStamp>()) is not null;
+    }
+
+    private async Task EnsureFactHealGrantedAsync(GorgiasSpeechInquiryState state)
+    {
+        if (Owner is null || state.FactHealGranted) return;
+        state.FactHealGranted = true;
+        await CreatureCmd.Heal(Owner.Creature, GorgiasSpeechInquiryState.FactHealAmount);
+    }
 
     private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 0);
 
@@ -155,7 +193,9 @@ public sealed class GorgiasSpeechInquiry : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{GorgiasSpeechInquiryFlow.StageKey(stage)}.options.{GorgiasSpeechInquiryFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == GorgiasSpeechInquiryAction.SaveBoundaryRecord
+                    ? HoverTipFactory.FromRelic<GorgiasSealedWaxStamp>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

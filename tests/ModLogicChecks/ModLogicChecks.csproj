@@ -281,5 +281,9 @@
     <Compile Include="..\..\src\Philosophy\DiderotPublicPracticePolicy.cs" Link="DiderotPublicPracticePolicy.cs" />
     <Compile Include="..\..\src\Philosophy\BeauvoirOtherTriggerPolicy.cs" Link="BeauvoirOtherTriggerPolicy.cs" />
     <Compile Include="..\..\src\Philosophy\ThinkerProposal.cs" Link="ThinkerProposal.cs" />
+    <Compile Include="..\..\src\Relics\Frege\FregeTwinStarTagState.cs" Link="FregeTwinStarTagState.cs" />
+    <Compile Include="..\..\src\Relics\Gorgias\GorgiasSealedWaxStampState.cs" Link="GorgiasSealedWaxStampState.cs" />
+    <Compile Include="..\..\src\Relics\Ockham\OckhamNameScraperState.cs" Link="OckhamNameScraperState.cs" />
+    <Compile Include="..\..\src\Relics\Russell\RussellDefiniteBadgeState.cs" Link="RussellDefiniteBadgeState.cs" />
   </ItemGroup>
 </Project>

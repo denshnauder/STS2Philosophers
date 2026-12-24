@@ -2,15 +2,43 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum RussellAnalysisStage { Invitation, ResultDescription, ResultAtomism, ResultKept }
-internal enum RussellAnalysisAction { None, DefiniteDescription, LogicalAtomism, KeepFrege, Leave }
+internal enum RussellAnalysisStage
+{
+    Invitation, ResultDescription, ResultAtomism, ResultKept,
+    // Redesigned ENC-233 stages
+    Act2Invitation,
+    Act2Description,
+    Act2Atomism,
+    Act2Declined,
+    Act3Invitation,
+    Act3Description,
+    Act3Atomism,
+    Act3Declined,
+}
+
+internal enum RussellAnalysisAction
+{
+    None, DefiniteDescription, LogicalAtomism, KeepFrege, Leave,
+    // Redesigned ENC-233 actions
+    Act2Describe,
+    Act2AtomismChoice,
+    Act2Decline,
+    ConfirmAct2Description,
+    LeaveAct2B,
+    ConfirmAct2Atomism,
+    LeaveAct2C,
+    LeaveAct2D,
+    Act3Describe,
+    Act3AtomismChoice,
+    Act3Decline,
+    ConfirmAct3Description,
+    LeaveAct3B,
+    ConfirmAct3Atomism,
+    LeaveAct3D,
+}
+
 internal enum RussellAnalysisStandard { None, Description, Atomism, Fregean }
 
-/// <summary>
-/// Russell's second-act room on the formal-language line. The player either
-/// analyses definite descriptions, builds a logical atomism, or keeps Frege and
-/// gives up the act's fixed slot.
-/// </summary>
 internal sealed class RussellAnalysisState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
@@ -20,10 +48,8 @@ internal sealed class RussellAnalysisState : IJsonOnDeserialized
 
     public int Version { get; set; } = CurrentVersion;
     public string InstanceId { get; set; } = string.Empty;
-    /// <summary>True when a route, not the default line, placed this room in its act.</summary>
+    public bool IsRedesigned { get; set; }
     public bool RoutePlaced { get; set; }
-
-    /// <summary>The node a route arrives from when it places this room.</summary>
     public string RouteSourceNodeId { get; set; } = string.Empty;
 
     public RussellAnalysisStage Stage { get; set; }
@@ -37,10 +63,38 @@ internal sealed class RussellAnalysisState : IJsonOnDeserialized
     public int ActIndex { get; set; } = 1;
     public string EdgeId { get; set; } = CompletionEdgeId;
 
+    [JsonIgnore]
+    public bool Adopted => IsRedesigned && GrantedBadgeVariant is not null;
+
+    [JsonIgnore]
+    public RussellDefiniteBadgeVariant? GrantedBadgeVariant
+    {
+        get
+        {
+            if (!IsRedesigned || ConfirmedActions is null) return null;
+            if (ConfirmedActions.Contains(RussellAnalysisAction.ConfirmAct2Description)
+                || ConfirmedActions.Contains(RussellAnalysisAction.ConfirmAct3Description))
+                return RussellDefiniteBadgeVariant.DefiniteDescription;
+            if (ConfirmedActions.Contains(RussellAnalysisAction.ConfirmAct2Atomism)
+                || ConfirmedActions.Contains(RussellAnalysisAction.ConfirmAct3Atomism))
+                return RussellDefiniteBadgeVariant.LogicalAtomism;
+            return null;
+        }
+    }
+
     public static RussellAnalysisState Create(string instanceId) => CreateAt(instanceId, 1, CompletionEdgeId);
 
     public static RussellAnalysisState CreateAt(string instanceId, int actIndex, string edgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId };
+
+    public static RussellAnalysisState CreateRedesignedAt(string instanceId, int actIndex) => new()
+    {
+        InstanceId = instanceId,
+        IsRedesigned = true,
+        ActIndex = actIndex,
+        EdgeId = CompletionEdgeId,
+        Stage = actIndex == 2 ? RussellAnalysisStage.Act2Invitation : RussellAnalysisStage.Act3Invitation,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -61,7 +115,9 @@ internal sealed class RussellAnalysisState : IJsonOnDeserialized
             || Closed && PendingAction != RussellAnalysisAction.None
             || PendingAction != RussellAnalysisAction.None
                 && !RussellAnalysisFlow.Options(Stage).Contains(PendingAction)) return false;
-        var replay = CreateAt(InstanceId, ActIndex, EdgeId);
+        var replay = IsRedesigned
+            ? CreateRedesignedAt(InstanceId, ActIndex)
+            : CreateAt(InstanceId, ActIndex, EdgeId);
         foreach (RussellAnalysisAction action in ConfirmedActions)
         {
             if (replay.Closed || !RussellAnalysisFlow.Options(replay.Stage).Contains(action)) return false;
@@ -76,12 +132,33 @@ internal static class RussellAnalysisFlow
 {
     public static IReadOnlyList<RussellAnalysisAction> Options(RussellAnalysisStage stage) => stage switch
     {
+        // Legacy
         RussellAnalysisStage.Invitation =>
             [RussellAnalysisAction.DefiniteDescription, RussellAnalysisAction.LogicalAtomism,
                 RussellAnalysisAction.KeepFrege],
         RussellAnalysisStage.ResultDescription or RussellAnalysisStage.ResultAtomism
             or RussellAnalysisStage.ResultKept =>
             [RussellAnalysisAction.Leave],
+        // Redesigned Act 2
+        RussellAnalysisStage.Act2Invitation =>
+            [RussellAnalysisAction.Act2Describe, RussellAnalysisAction.Act2AtomismChoice,
+                RussellAnalysisAction.Act2Decline],
+        RussellAnalysisStage.Act2Description =>
+            [RussellAnalysisAction.ConfirmAct2Description, RussellAnalysisAction.LeaveAct2B],
+        RussellAnalysisStage.Act2Atomism =>
+            [RussellAnalysisAction.ConfirmAct2Atomism, RussellAnalysisAction.LeaveAct2C],
+        RussellAnalysisStage.Act2Declined =>
+            [RussellAnalysisAction.LeaveAct2D],
+        // Redesigned Act 3
+        RussellAnalysisStage.Act3Invitation =>
+            [RussellAnalysisAction.Act3Describe, RussellAnalysisAction.Act3AtomismChoice,
+                RussellAnalysisAction.Act3Decline],
+        RussellAnalysisStage.Act3Description =>
+            [RussellAnalysisAction.ConfirmAct3Description, RussellAnalysisAction.LeaveAct3B],
+        RussellAnalysisStage.Act3Atomism =>
+            [RussellAnalysisAction.ConfirmAct3Atomism],
+        RussellAnalysisStage.Act3Declined =>
+            [RussellAnalysisAction.LeaveAct3D],
         _ => [],
     };
 
@@ -115,6 +192,59 @@ internal static class RussellAnalysisFlow
             case RussellAnalysisAction.Leave:
                 state.Closed = true;
                 break;
+            // Redesigned Act 2
+            case RussellAnalysisAction.Act2Describe:
+                state.Stage = RussellAnalysisStage.Act2Description;
+                break;
+            case RussellAnalysisAction.Act2AtomismChoice:
+                state.Stage = RussellAnalysisStage.Act2Atomism;
+                break;
+            case RussellAnalysisAction.Act2Decline:
+                state.Stage = RussellAnalysisStage.Act2Declined;
+                break;
+            case RussellAnalysisAction.ConfirmAct2Description:
+                state.Standard = RussellAnalysisStandard.Description;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case RussellAnalysisAction.ConfirmAct2Atomism:
+                state.Standard = RussellAnalysisStandard.Atomism;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case RussellAnalysisAction.LeaveAct2B:
+            case RussellAnalysisAction.LeaveAct2C:
+            case RussellAnalysisAction.LeaveAct2D:
+                state.Standard = RussellAnalysisStandard.Fregean;
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
+            // Redesigned Act 3
+            case RussellAnalysisAction.Act3Describe:
+                state.Stage = RussellAnalysisStage.Act3Description;
+                break;
+            case RussellAnalysisAction.Act3AtomismChoice:
+                state.Stage = RussellAnalysisStage.Act3Atomism;
+                break;
+            case RussellAnalysisAction.Act3Decline:
+                state.Stage = RussellAnalysisStage.Act3Declined;
+                break;
+            case RussellAnalysisAction.ConfirmAct3Description:
+                state.Standard = RussellAnalysisStandard.Description;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case RussellAnalysisAction.ConfirmAct3Atomism:
+                state.Standard = RussellAnalysisStandard.Atomism;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case RussellAnalysisAction.LeaveAct3B:
+            case RussellAnalysisAction.LeaveAct3D:
+                state.Standard = RussellAnalysisStandard.Fregean;
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = RussellAnalysisAction.None;
@@ -125,6 +255,13 @@ internal static class RussellAnalysisFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == RussellAnalysisAction.None) return false;
         RussellAnalysisAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            Apply(state, action);
+            if (!journey.SeenThinkerIds.Contains("BERTRAND_RUSSELL"))
+                journey.SeenThinkerIds.Add("BERTRAND_RUSSELL");
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is RussellAnalysisAction.DefiniteDescription or RussellAnalysisAction.LogicalAtomism;
         bool declines = action == RussellAnalysisAction.KeepFrege;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
@@ -138,6 +275,7 @@ internal static class RussellAnalysisFlow
     public static bool IsRouteConsistent(RussellAnalysisState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
         if (!state.EdgeCommitted && !state.FixedDeclined)
             return journey.LastFixedAct == (state.RoutePlaced ? state.ActIndex : 2) && !adopted && !journey.DeclinedFixedActs.Contains(3)
@@ -150,7 +288,6 @@ internal static class RussellAnalysisFlow
     }
 
     public static string DescriptionKey(RussellAnalysisState state) => UpperSnake(state.Stage.ToString());
-
     public static string StageKey(RussellAnalysisStage stage) => UpperSnake(stage.ToString());
     public static string ActionKey(RussellAnalysisAction action) => UpperSnake(action.ToString());
     private static string UpperSnake(string value) => string.Concat(value.SelectMany((c, i) =>

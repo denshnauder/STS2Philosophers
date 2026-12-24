@@ -30,6 +30,39 @@ internal static class FregeSensePatch
         FregeSenseState? saved = shared.FregeSense;
         FregeSense? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-233: Redesigned Aristotle B-line (Reference) Act 1 ? Frege and Act 2 fixed Frege.
+        var player = run.Players[0];
+        bool hasReferenceTablet = player.Relics.OfType<AristotleCategoryTablet>()
+            .Any(relic => relic.ResolveVariant() == AristotleTabletVariant.Reference);
+        bool hasGorgiasWaxStamp = player.GetRelicById(ModelDb.GetId<GorgiasSealedWaxStamp>()) is not null;
+
+        if (journey is not null && (hasReferenceTablet || hasGorgiasWaxStamp))
+        {
+            if (!fixedEntry && run.CurrentActIndex == 0)
+            {
+                // Act 1 ? Frege requires Reference Tablet and is mutually exclusive with Act 1 Gorgias ?.
+                if (!hasReferenceTablet || shared.GorgiasSpeechInquiry is not null)
+                    return null;
+                var act1 = saved ?? FregeSenseState.CreateRedesignedAt($"FREGE_SENSE:{run.Rng.Seed}:1", 1);
+                if (!FregeSenseFlow.IsRouteConsistent(act1, journey)) return null;
+                shared.FregeSense = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 question Frege.");
+                return canonical;
+            }
+            if (fixedEntry && run.CurrentActIndex == 1)
+            {
+                // Act 2 fixed Frege accepts Reference Tablet or Gorgias Sealed Wax Stamp.
+                var act2 = saved ?? FregeSenseState.CreateRedesignedAt($"FREGE_SENSE:{run.Rng.Seed}:2", 2);
+                if (!FregeSenseFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.FregeSense = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Frege.");
+                return canonical;
+            }
+            return null;
+        }
+
         if (fixedEntry)
         {
             if (journey is null || run.CurrentActIndex != 1

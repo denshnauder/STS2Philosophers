@@ -187,6 +187,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckIntuitionBranchRelicsAsync();
             await CheckSubtletyBranchRelicsAsync();
             await CheckAristotleTabletVariantsAsync();
+            await CheckAristotleBLineAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -3155,6 +3156,158 @@ internal static class UnifiedQuestionPoolNativeChecks
             Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VigorPower>() == 5
                 && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.StretchPower>() == 5,
                 "Aristotle Contrast must grant 5 Vigor and 5 Stretch next turn when Attacks == Skills >= 1.");
+        }
+    }
+
+    private static async Task CheckAristotleBLineAsync()
+    {
+        ModelDb.Inject(typeof(FregeTwinStarTag));
+        ModelDb.Inject(typeof(GorgiasSealedWaxStamp));
+        ModelDb.Inject(typeof(OckhamNameScraper));
+        ModelDb.Inject(typeof(RussellDefiniteBadge));
+        ModelDb.Inject(typeof(FregeSense));
+        ModelDb.Inject(typeof(GorgiasSpeechInquiry));
+        ModelDb.Inject(typeof(OckhamNamesInquiry));
+        ModelDb.Inject(typeof(RussellAnalysis));
+
+        var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
+
+        // 1. FregeTwinStarTag: 2nd differently-named Attack vs same enemy -> 1.5x damage + 0-cost Exhaust Skill in hand
+        {
+            var f = NewCombatFixture();
+            var tag = (FregeTwinStarTag)ModelDb.Relic<FregeTwinStarTag>().ToMutable();
+            Put(tag, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { tag });
+            await tag.BeforeCombatStart();
+            await tag.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel strike = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel bash = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+
+            await tag.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = strike, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            decimal mult = tag.ModifyDamageMultiplicative(f.Enemy, 8m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, f.Player.Creature, bash, null);
+            Check(mult == 1.5m, $"FregeTwinStarTag must multiply 2nd differently-named Attack damage by 1.5x (got {mult}).");
+            int handBefore = f.PlayerState.Hand.Cards.Count;
+            await tag.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = bash, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 2, EnergyValue = 2, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 1, PlayCount = 1,
+            });
+            Check(f.PlayerState.Hand.Cards.Count == handBefore + 1, "FregeTwinStarTag must add 1 random Skill to hand.");
+            CardModel added = f.PlayerState.Hand.Cards[^1];
+            Check(added.Type == CardType.Skill && added.Keywords.Contains(CardKeyword.Exhaust)
+                && tag.TryModifyEnergyCostInCombat(added, 2m, out decimal tempCost) && tempCost == 0m,
+                "FregeTwinStarTag added Skill must be 0-cost temporary Exhaust copy.");
+        }
+
+        // 2. GorgiasSealedWaxStamp: wrong declaration discards top card and grants 6 Vigor + 6 Stretch
+        {
+            var f = NewCombatFixture();
+            var stamp = (GorgiasSealedWaxStamp)ModelDb.Relic<GorgiasSealedWaxStamp>().ToMutable();
+            Put(stamp, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { stamp });
+            await stamp.BeforeCombatStart();
+            await stamp.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel top = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(top, silent: true);
+
+            var method = typeof(GorgiasSealedWaxStamp).GetMethod("HandleTurnDeclarationAsync", Methods)!;
+            bool? hit = await (Task<bool?>)method.Invoke(stamp, [ctx, f.Player, CardType.Skill, false])!;
+            Check(hit == false && f.PlayerState.DiscardPile.Cards.Contains(top)
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VigorPower>() == 6
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.StretchPower>() == 6,
+                "GorgiasSealedWaxStamp wrong declaration must discard top card and grant 6 Vigor + 6 Stretch.");
+        }
+
+        // 3. OckhamNameScraper: combat start trims up to 3 cards; <= 15 total cards -> 5 Plating + 6 Vigor
+        {
+            var f = NewCombatFixture();
+            var scraper = (OckhamNameScraper)ModelDb.Relic<OckhamNameScraper>().ToMutable();
+            Put(scraper, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { scraper });
+            await scraper.BeforeCombatStart();
+            await scraper.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            List<CardModel> cards = [];
+            for (int i = 0; i < 16; i++)
+            {
+                CardModel c = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+                f.PlayerState.DrawPile.AddInternal(c, silent: true);
+                cards.Add(c);
+            }
+            var trimMethod = typeof(OckhamNameScraper).GetMethod("HandleCombatStartTrimAsync", Methods)!;
+            int removed = await (Task<int>)trimMethod.Invoke(scraper, [ctx, f.Player, cards.Take(2).ToList(), false])!;
+            Check(removed == 2 && f.PlayerState.DrawPile.Cards.Count == 14,
+                "OckhamNameScraper must temporarily remove selected cards from draw pile.");
+
+            await scraper.AfterPlayerTurnStart(ctx, f.Player);
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.PlatingPower>() == 5
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VigorPower>() == 6,
+                "OckhamNameScraper must grant 5 Plating and 6 Vigor when total pile cards <= 15.");
+        }
+
+        // 4. RussellDefiniteBadge: DefiniteDescription & LogicalAtomism
+        {
+            // DefiniteDescription: 1st card played -> unique type card in hand upgraded + 0-cost + 8 Stretch
+            var f = NewCombatFixture();
+            var badge = (RussellDefiniteBadge)ModelDb.Relic<RussellDefiniteBadge>().ToMutable();
+            Put(badge, "VariantPayload", "DEFINITE_DESCRIPTION");
+            Put(badge, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { badge });
+            await badge.BeforeCombatStart();
+            await badge.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel played = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel uniquePower = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Inflame))), f.Player);
+            CardModel s1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            CardModel s2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.Hand.AddInternal(uniquePower, silent: true);
+            f.PlayerState.Hand.AddInternal(s1, silent: true);
+            f.PlayerState.Hand.AddInternal(s2, silent: true);
+
+            await badge.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = played, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(uniquePower.IsUpgraded
+                && badge.TryModifyEnergyCostInCombat(uniquePower, 1m, out decimal zeroCost) && zeroCost == 0m
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.StretchPower>() == 8,
+                "RussellDefiniteBadge (DefiniteDescription) must upgrade the sole-type card, set its cost to 0, and grant 8 Stretch.");
+
+            // LogicalAtomism: pull up to 2 singleton cards from draw pile & boost +6 damage and +6 Block
+            var f2 = NewCombatFixture();
+            var atomBadge = (RussellDefiniteBadge)ModelDb.Relic<RussellDefiniteBadge>().ToMutable();
+            Put(atomBadge, "VariantPayload", "LOGICAL_ATOMISM");
+            Put(atomBadge, "Owner", f2.Player);
+            Set(f2.Player, "_relics", new List<RelicModel> { atomBadge });
+            await atomBadge.BeforeCombatStart();
+            await atomBadge.BeforeSideTurnStart(ctx, CombatSide.Player, [f2.Player.Creature], f2.Combat);
+
+            CardModel dup1 = f2.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f2.Player);
+            CardModel dup2 = f2.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f2.Player);
+            CardModel single1 = f2.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f2.Player);
+            CardModel single2 = f2.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f2.Player);
+            f2.PlayerState.DrawPile.AddInternal(dup1, silent: true);
+            f2.PlayerState.DrawPile.AddInternal(dup2, silent: true);
+            f2.PlayerState.DrawPile.AddInternal(single1, silent: true);
+            f2.PlayerState.DrawPile.AddInternal(single2, silent: true);
+
+            await atomBadge.AfterPlayerTurnStart(ctx, f2.Player);
+            Check(f2.PlayerState.Hand.Cards.Contains(single1) && f2.PlayerState.Hand.Cards.Contains(single2)
+                && !f2.PlayerState.Hand.Cards.Contains(dup1),
+                "RussellDefiniteBadge (LogicalAtomism) must pull singleton cards and skip duplicates.");
+            Check(atomBadge.ModifyDamageAdditive(f2.Enemy, 8m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, f2.Player.Creature, single1, null) == 6m
+                && atomBadge.ModifyBlockAdditive(f2.Player.Creature, 5m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, single2, null) == 6m,
+                "RussellDefiniteBadge (LogicalAtomism) must grant +6 damage and +6 Block to pulled singletons.");
         }
     }
 }

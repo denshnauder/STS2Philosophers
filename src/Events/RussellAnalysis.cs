@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -58,9 +59,13 @@ public sealed class RussellAnalysis : EventModel
                 Block("RussellAnalysis entry persistence is unknown."); return;
             }
             if (state.PendingAction != RussellAnalysisAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved RussellAnalysis choice remains blocked for recovery."); return;
+            }
+            if (state.GrantedBadgeVariant is { } variant && !await EnsureDefiniteBadgeGrantedAsync(variant))
+            {
+                Block("RussellAnalysis could not verify Definite Badge replacement on resume."); return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -92,7 +97,7 @@ public sealed class RussellAnalysis : EventModel
             {
                 Block($"RussellAnalysis prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"RussellAnalysis choice could not commit: {action}."); return;
             }
@@ -106,9 +111,44 @@ public sealed class RussellAnalysis : EventModel
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, RussellAnalysisState state) =>
-        ReferenceEquals(shared.RussellAnalysis, state) && shared.WesternJourney is { } journey
-        && RussellAnalysisFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, RussellAnalysisState state)
+    {
+        if (!ReferenceEquals(shared.RussellAnalysis, state) || shared.WesternJourney is not { } journey)
+            return false;
+        RussellDefiniteBadgeVariant? variant = state.IsRedesigned ? state.PendingAction switch
+        {
+            RussellAnalysisAction.ConfirmAct2Description or RussellAnalysisAction.ConfirmAct3Description =>
+                RussellDefiniteBadgeVariant.DefiniteDescription,
+            RussellAnalysisAction.ConfirmAct2Atomism or RussellAnalysisAction.ConfirmAct3Atomism =>
+                RussellDefiniteBadgeVariant.LogicalAtomism,
+            _ => null,
+        } : null;
+        if (!RussellAnalysisFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (variant is { } v && !await EnsureDefiniteBadgeGrantedAsync(v))
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureDefiniteBadgeGrantedAsync(RussellDefiniteBadgeVariant variant)
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<RussellDefiniteBadge>()) is RussellDefiniteBadge existing)
+        {
+            existing.ConfigureVariant(variant);
+            return true;
+        }
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<FregeTwinStarTag>())
+            ?? Owner.GetRelicById(ModelDb.GetId<OckhamNameScraper>())
+            ?? Owner.GetRelicById(ModelDb.GetId<GorgiasSealedWaxStamp>())
+            ?? Owner.GetRelicById(ModelDb.GetId<AristotleCategoryTablet>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        RussellDefiniteBadge badge = (RussellDefiniteBadge)ModelDb.Relic<RussellDefiniteBadge>().ToMutable();
+        badge.ConfigureVariant(variant);
+        await RelicCmd.Obtain(badge, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<RussellDefiniteBadge>()) is not null;
+    }
 
     private bool IsActiveRoom(RunState run)
     {
@@ -138,7 +178,10 @@ public sealed class RussellAnalysis : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{RussellAnalysisFlow.StageKey(stage)}.options.{RussellAnalysisFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action is RussellAnalysisAction.ConfirmAct2Description or RussellAnalysisAction.ConfirmAct2Atomism
+                    or RussellAnalysisAction.ConfirmAct3Description or RussellAnalysisAction.ConfirmAct3Atomism
+                    ? HoverTipFactory.FromRelic<RussellDefiniteBadge>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -166,5 +209,4 @@ public sealed class RussellAnalysis : EventModel
 
     private MegaCrit.Sts2.Core.Localization.LocString PageDescription(RussellAnalysisState state) =>
         L10NLookup($"{LocalizationRoot}.pages.{RussellAnalysisFlow.DescriptionKey(state)}.description");
-
 }

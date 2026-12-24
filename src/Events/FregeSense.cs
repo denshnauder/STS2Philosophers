@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -58,9 +59,13 @@ public sealed class FregeSense : EventModel
                 Block("FregeSense entry persistence is unknown."); return;
             }
             if (state.PendingAction != FregeSenseAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved FregeSense choice remains blocked for recovery."); return;
+            }
+            if (state.GrantsTwinStarTag && !await EnsureTwinStarTagGrantedAsync())
+            {
+                Block("FregeSense could not verify Twin Star Tag replacement on resume."); return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -92,7 +97,7 @@ public sealed class FregeSense : EventModel
             {
                 Block($"FregeSense prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"FregeSense choice could not commit: {action}."); return;
             }
@@ -106,15 +111,38 @@ public sealed class FregeSense : EventModel
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, FregeSenseState state) =>
-        ReferenceEquals(shared.FregeSense, state) && shared.WesternJourney is { } journey
-        && FregeSenseFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, FregeSenseState state)
+    {
+        if (!ReferenceEquals(shared.FregeSense, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsTag = state.IsRedesigned && state.PendingAction is FregeSenseAction.ConfirmAct1Align
+            or FregeSenseAction.ConfirmAct2Sense;
+        if (!FregeSenseFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsTag && !await EnsureTwinStarTagGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureTwinStarTagGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<FregeTwinStarTag>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<AristotleCategoryTablet>())
+            ?? Owner.GetRelicById(ModelDb.GetId<GorgiasSealedWaxStamp>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        FregeTwinStarTag tag = (FregeTwinStarTag)ModelDb.Relic<FregeTwinStarTag>().ToMutable();
+        await RelicCmd.Obtain(tag, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<FregeTwinStarTag>()) is not null;
+    }
 
     private bool IsActiveRoom(RunState run)
     {
         if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             || shared?.FregeSense is not { } state) return false;
-        return RouteEventMapBoundary.IsActiveEvent(run, this, state.ActIndex - 1);
+        return RouteEventMapBoundary.IsActiveEvent(run, this, Math.Max(0, state.ActIndex - 1));
     }
 
     private void ShowConfirmedState(FregeSenseState state)
@@ -136,7 +164,9 @@ public sealed class FregeSense : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{FregeSenseFlow.StageKey(stage)}.options.{FregeSenseFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action is FregeSenseAction.ConfirmAct1Align or FregeSenseAction.ConfirmAct2Sense
+                    ? HoverTipFactory.FromRelic<FregeTwinStarTag>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -163,5 +193,4 @@ public sealed class FregeSense : EventModel
 
     private MegaCrit.Sts2.Core.Localization.LocString PageDescription(FregeSenseState state) =>
         L10NLookup($"{LocalizationRoot}.pages.{FregeSenseFlow.DescriptionKey(state)}.description");
-
 }

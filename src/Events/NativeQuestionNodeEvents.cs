@@ -149,6 +149,7 @@ internal static class NativeQuestionNodeEvents
         or HeideggerNotchedHammer or MerleauPontyBlindCane or GadamerLayeredBlueprint
         or RicoeurDoubleTestimony or BeauvoirTwoSignatures
         or FreudDreamFolder or LacanRevisedSlip or ButlerReprintedRegistry
+        or FregeTwinStarTag or GorgiasSealedWaxStamp or OckhamNameScraper or RussellDefiniteBadge
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;
@@ -290,6 +291,8 @@ internal static class NativeQuestionNodeEvents
         EventModel? TryQuestion(RunState r, PhilosophyRunState s, WesternQuestionKind expected)
         {
             if (carrier is not WesternPracticeRelic) return null;
+            if (carrier is AristotleCategoryTablet tablet && tablet.ResolveVariant() != AristotleTabletVariant.None)
+                return null;
             if (WesternQuestionNodePolicy.Select(s, r.CurrentActIndex, carrier.Id.Entry, fork) != expected)
                 return null;
             EventModel replacement;
@@ -399,6 +402,8 @@ internal static class NativeQuestionNodeEvents
         Probe((r, _) => LacanSignifierPatch.TrySelectNative(r));
         Probe((r, _) => KuhnParadigmPatch.TrySelectNative(r));
         Probe((r, _) => FregeSensePatch.TrySelectNative(r));
+        Probe((r, _) => GorgiasSpeechInquiryPatch.TrySelectNative(r));
+        Probe((r, _) => OckhamNamesInquiryPatch.TrySelectNative(r));
 
         // Sort deterministically by ModelId entry so candidate slot positions never depend
         // on patch inspection order.
@@ -521,6 +526,8 @@ RouteTurnQuestionPatch.TrySelectExistingNative(run)
         EventModel? Question(WesternQuestionKind expected)
         {
             if (kind != expected) return null;
+            if (carrier is AristotleCategoryTablet tablet && tablet.ResolveVariant() != AristotleTabletVariant.None)
+                return null;
             EventModel replacement;
             try { replacement = Canonical(kind); }
             catch (Exception exception)
