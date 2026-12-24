@@ -235,5 +235,15 @@
   "HUSSERL_EPOCHE_CLIP.title": "悬置夹",
   "HUSSERL_EPOCHE_CLIP.description": "每回合开始时，可选择1张手牌夹入悬置夹并立刻补抽1张牌；下回合开始时将该牌归还手中，使其本场战斗升级且本回合耗能变为0。",
   "HUSSERL_EPOCHE_CLIP.flavor": "把未经证实的设定先挂起来，留给真正无可置疑的显现。",
-  "HUSSERL_EPOCHE_CLIP.selectionPrompt": "可选择1张手牌夹入悬置夹并补抽1张牌"
+  "HUSSERL_EPOCHE_CLIP.selectionPrompt": "可选择1张手牌夹入悬置夹并补抽1张牌",
+  "FICHTE_SELF_POSITED_RULER.title": "自订规尺",
+  "FICHTE_SELF_POSITED_RULER.description": "每场战斗开始时获得4层覆甲；每回合结束时，若你本回合手动出牌数不超过3张，获得3层覆甲，并从弃牌堆选择1张牌加入手中（下回合耗能变为0）。",
+  "FICHTE_SELF_POSITED_RULER.flavor": "不是现成的死物替心灵划界，而是行动着的心灵自己为自己立下界石。",
+  "FICHTE_SELF_POSITED_RULER.selectionPrompt": "可从弃牌堆选择1张牌加入手中（下回合耗能变为0）",
+  "HEGEL_MUTUAL_HAMMER_MARK.title": "双人锤记",
+  "HEGEL_MUTUAL_HAMMER_MARK.description": "每回合你首次连续打出2张不同名的攻击牌时，第2张攻击牌额外打出一次，并对目标施加2层易伤。",
+  "HEGEL_MUTUAL_HAMMER_MARK.flavor": "只有当承认是双向对流的时候，两颗自我意识才算真正站在了光天化日底下。",
+  "MARX_LABOR_LEDGER.title": "工时账本",
+  "MARX_LABOR_LEDGER.description": "每当你累计消耗4点能量时，随机将你手牌中1张牌在本场战斗中升级，获得2层再生，并对所有敌人造成14点伤害。",
+  "MARX_LABOR_LEDGER.flavor": "先把那层把活生生的人力遮成死物件的账幕挑开，打铁的人才能认出自己手里真正握着的力量。"
 }

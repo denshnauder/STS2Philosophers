@@ -235,5 +235,15 @@
   "HUSSERL_EPOCHE_CLIP.title": "Epoche Clip",
   "HUSSERL_EPOCHE_CLIP.description": "At the start of each turn, you may clip 1 card from your hand and immediately draw 1 card. At the start of next turn, return it to your hand, Upgrade it for this combat, and set its Energy cost to 0 this turn.",
   "HUSSERL_EPOCHE_CLIP.flavor": "Bracket the unverified premise so pure appearance may stand clear.",
-  "HUSSERL_EPOCHE_CLIP.selectionPrompt": "Choose up to 1 card to clip until next turn"
+  "HUSSERL_EPOCHE_CLIP.selectionPrompt": "Choose up to 1 card to clip until next turn",
+  "FICHTE_SELF_POSITED_RULER.title": "Self-Posited Ruler",
+  "FICHTE_SELF_POSITED_RULER.description": "At combat start, gain 4 Plating. At end of turn, if you manually played 3 or fewer cards this turn, gain 3 Plating and choose 1 card from your discard pile to add to your hand (0 cost next turn).",
+  "FICHTE_SELF_POSITED_RULER.flavor": "No dead stone draws the mind's border; the acting self sets its own boundary.",
+  "FICHTE_SELF_POSITED_RULER.selectionPrompt": "Choose up to 1 card from discard pile to add to hand (0 cost next turn)",
+  "HEGEL_MUTUAL_HAMMER_MARK.title": "Mutual Hammer Mark",
+  "HEGEL_MUTUAL_HAMMER_MARK.description": "The first time each turn you play 2 consecutive differently-named Attacks, play the 2nd Attack an extra time and apply 2 Vulnerable to the target.",
+  "HEGEL_MUTUAL_HAMMER_MARK.flavor": "Only when recognition flows both ways do two self-consciousnesses stand in broad daylight.",
+  "MARX_LABOR_LEDGER.title": "Labor Hours Ledger",
+  "MARX_LABOR_LEDGER.description": "Whenever you spend a cumulative 4 Energy, randomly Upgrade 1 card in your hand for this combat, gain 2 Regen, and deal 14 damage to ALL enemies.",
+  "MARX_LABOR_LEDGER.flavor": "Lift the ledger veil that turns living labor into dead things, and the smith sees the power in his own hands."
 }

@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -66,10 +67,15 @@ public sealed class MarxAlienation : EventModel
                 Block("MarxAlienation entry persistence is unknown."); return;
             }
             if (state.PendingAction != MarxAlienationAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved MarxAlienation choice remains blocked for recovery."); return;
             }
+            if (state.GrantsLaborLedger && !await EnsureLaborLedgerGrantedAsync())
+            {
+                Block("MarxAlienation could not verify Labor Ledger replacement on resume."); return;
+            }
+            if (state.GrantsProductionGold && !await EnsureGoldGrantedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"MarxAlienation entry failed: {exception}"); }
@@ -100,7 +106,7 @@ public sealed class MarxAlienation : EventModel
             {
                 Block($"MarxAlienation prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"MarxAlienation choice could not commit: {action}."); return;
             }
@@ -108,15 +114,46 @@ public sealed class MarxAlienation : EventModel
             {
                 Block($"MarxAlienation committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsProductionGold && !await EnsureGoldGrantedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"MarxAlienation choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, MarxAlienationState state) =>
-        ReferenceEquals(shared.MarxAlienation, state) && shared.WesternJourney is { } journey
-        && MarxAlienationFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, MarxAlienationState state)
+    {
+        if (!ReferenceEquals(shared.MarxAlienation, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsLedger = state.IsRedesigned && state.PendingAction == MarxAlienationAction.ConfirmLaborLedger;
+        if (!MarxAlienationFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsLedger && !await EnsureLaborLedgerGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureLaborLedgerGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<MarxLaborLedger>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<HegelMutualHammerMark>())
+            ?? Owner.GetRelicById(ModelDb.GetId<KantCityGateRule>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        MarxLaborLedger ledger = (MarxLaborLedger)ModelDb.Relic<MarxLaborLedger>().ToMutable();
+        await RelicCmd.Obtain(ledger, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<MarxLaborLedger>()) is not null;
+    }
+
+    private async Task<bool> EnsureGoldGrantedAsync(RunState run, PhilosophyRunState shared, MarxAlienationState state)
+    {
+        if (state.GoldRewardApplied || Owner is null) return true;
+        await PlayerCmd.GainGold(MarxAlienationState.ProductionConditionsGold, Owner);
+        state.GoldRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     private bool IsActiveRoom(RunState run)
     {

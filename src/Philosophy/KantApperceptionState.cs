@@ -2,13 +2,39 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum KantApperceptionStage { Invitation, Evidence, ResultConstitutive, ResultRegulative, ResultKept }
-internal enum KantApperceptionAction { None, InspectLedger, Constitutive, Regulative, KeepHume, Leave }
+internal enum KantApperceptionStage
+{
+    Invitation, Evidence, ResultConstitutive, ResultRegulative, ResultKept,
+    // ENC-232 redesigned pages (Version == 2).
+    Act1QuestionA,
+    Act1QuestionB,
+    Act1QuestionC,
+    Act2FixedA,
+    Act2FixedB,
+    Act2FixedC,
+    Act2FixedD,
+}
+internal enum KantApperceptionAction
+{
+    None, InspectLedger, Constitutive, Regulative, KeepHume, Leave,
+    // ENC-232 redesigned actions (Version == 2).
+    ChooseAct1UniversalRule,
+    ChooseAct1DeferDraft,
+    ConfirmAct1UniversalRule,
+    ConfirmAct1Decline,
+    ChooseAct2UniversalRule,
+    ChooseAct2UrgentException,
+    ChooseAct2AllowFavoritism,
+    ConfirmAct2UniversalRule,
+    ConfirmAct2UrgentException,
+    ConfirmAct2Farewell,
+}
 internal enum KantUnityJudgment { None, Constitutive, Regulative }
 
 internal sealed class KantApperceptionState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "DAVID_HUME__SELF_AND_OTHER__CORE";
     public const string AdoptedNodeId = "IMMANUEL_KANT__SELF_AND_OTHER__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_027";
@@ -41,10 +67,37 @@ internal sealed class KantApperceptionState : IJsonOnDeserialized
     public int ActIndex { get; set; } = 3;
     public string EdgeId { get; set; } = CompletionEdgeId;
 
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsGateRule => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(KantApperceptionAction.ConfirmAct1UniversalRule)
+            || ConfirmedActions.Contains(KantApperceptionAction.ConfirmAct2UniversalRule)
+            || ConfirmedActions.Contains(KantApperceptionAction.ConfirmAct2UrgentException));
+
+    [JsonIgnore]
+    public KantCityGateRuleVariant GrantedRuleVariant =>
+        ConfirmedActions is not null && ConfirmedActions.Contains(KantApperceptionAction.ConfirmAct2UrgentException)
+            ? KantCityGateRuleVariant.Urgent
+            : KantCityGateRuleVariant.Weigh;
+
     public static KantApperceptionState Create(string instanceId) => CreateAt(instanceId, 3, CompletionEdgeId);
 
     public static KantApperceptionState CreateAt(string instanceId, int actIndex, string edgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId };
+
+    public static KantApperceptionState CreateRedesignedAt(string instanceId, int actIndex) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = actIndex == 1 ? 1 : 2,
+        EdgeId = RouteArrivalEdgeId,
+        Stage = actIndex == 1 ? KantApperceptionStage.Act1QuestionA : KantApperceptionStage.Act2FixedA,
+        PendingAction = KantApperceptionAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -58,6 +111,31 @@ internal sealed class KantApperceptionState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is not (1 or 2)
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != KantApperceptionAction.None
+                || PendingAction != KantApperceptionAction.None
+                    && !KantApperceptionFlow.Options(Stage).Contains(PendingAction))
+            {
+                return false;
+            }
+            var redesignedReplay = CreateRedesignedAt(InstanceId, ActIndex);
+            foreach (KantApperceptionAction action in ConfirmedActions)
+            {
+                if (redesignedReplay.Closed || !KantApperceptionFlow.Options(redesignedReplay.Stage).Contains(action))
+                    return false;
+                KantApperceptionFlow.Apply(redesignedReplay, action);
+            }
+            return Stage == redesignedReplay.Stage
+                && EdgeCommitted == redesignedReplay.EdgeCommitted
+                && FixedDeclined == redesignedReplay.FixedDeclined
+                && Closed == redesignedReplay.Closed;
+        }
+
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Judgment)
             || ConfirmedActions is null || ConfirmedActions.Count > 4
@@ -86,6 +164,20 @@ internal static class KantApperceptionFlow
         KantApperceptionStage.Evidence => [KantApperceptionAction.Constitutive, KantApperceptionAction.Regulative],
         KantApperceptionStage.ResultConstitutive or KantApperceptionStage.ResultRegulative or KantApperceptionStage.ResultKept =>
             [KantApperceptionAction.Leave],
+        KantApperceptionStage.Act1QuestionA =>
+            [KantApperceptionAction.ChooseAct1UniversalRule, KantApperceptionAction.ChooseAct1DeferDraft],
+        KantApperceptionStage.Act1QuestionB =>
+            [KantApperceptionAction.ConfirmAct1UniversalRule],
+        KantApperceptionStage.Act1QuestionC =>
+            [KantApperceptionAction.ConfirmAct1Decline],
+        KantApperceptionStage.Act2FixedA =>
+            [KantApperceptionAction.ChooseAct2UniversalRule, KantApperceptionAction.ChooseAct2UrgentException, KantApperceptionAction.ChooseAct2AllowFavoritism],
+        KantApperceptionStage.Act2FixedB =>
+            [KantApperceptionAction.ConfirmAct2UniversalRule],
+        KantApperceptionStage.Act2FixedC =>
+            [KantApperceptionAction.ConfirmAct2UrgentException],
+        KantApperceptionStage.Act2FixedD =>
+            [KantApperceptionAction.ConfirmAct2Farewell],
         _ => [],
     };
 
@@ -122,6 +214,38 @@ internal static class KantApperceptionFlow
             case KantApperceptionAction.Leave:
                 state.Closed = true;
                 break;
+            case KantApperceptionAction.ChooseAct1UniversalRule:
+                state.Stage = KantApperceptionStage.Act1QuestionB;
+                break;
+            case KantApperceptionAction.ChooseAct1DeferDraft:
+                state.Stage = KantApperceptionStage.Act1QuestionC;
+                break;
+            case KantApperceptionAction.ConfirmAct1UniversalRule:
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case KantApperceptionAction.ConfirmAct1Decline:
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
+            case KantApperceptionAction.ChooseAct2UniversalRule:
+                state.Stage = KantApperceptionStage.Act2FixedB;
+                break;
+            case KantApperceptionAction.ChooseAct2UrgentException:
+                state.Stage = KantApperceptionStage.Act2FixedC;
+                break;
+            case KantApperceptionAction.ChooseAct2AllowFavoritism:
+                state.Stage = KantApperceptionStage.Act2FixedD;
+                break;
+            case KantApperceptionAction.ConfirmAct2UniversalRule:
+            case KantApperceptionAction.ConfirmAct2UrgentException:
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case KantApperceptionAction.ConfirmAct2Farewell:
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = KantApperceptionAction.None;
@@ -131,6 +255,22 @@ internal static class KantApperceptionFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == KantApperceptionAction.None) return false;
         KantApperceptionAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            if (action is KantApperceptionAction.ConfirmAct1UniversalRule
+                or KantApperceptionAction.ConfirmAct2UniversalRule
+                or KantApperceptionAction.ConfirmAct2UrgentException)
+            {
+                if (!journey.CompletedEdgeIds.Contains(state.EdgeId))
+                    graph.TryApply(journey, state.EdgeId);
+            }
+            else if (action is KantApperceptionAction.ConfirmAct1Decline or KantApperceptionAction.ConfirmAct2Farewell)
+            {
+                graph.TryDecline(journey, state.ActIndex == 1 ? "Question" : "Fixed", state.ActIndex);
+            }
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is KantApperceptionAction.Constitutive or KantApperceptionAction.Regulative;
         bool declines = action == KantApperceptionAction.KeepHume;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
@@ -144,10 +284,11 @@ internal static class KantApperceptionFlow
 
     public static bool IsRouteConsistent(KantApperceptionState state, WesternJourneyState journey)
     {
+        if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         int act = state.ActIndex;
         bool routeArrival = act == 2 && journey.CompletedEdgeIds.Contains(KantApperceptionState.RouteArrivalEdgeId);
-        if (!state.IsUsable() || journey.RetainedEnding
-            || act == 3 && !KantApperceptionState.HasHumeArrival(journey)) return false;
+        if (act == 3 && !KantApperceptionState.HasHumeArrival(journey)) return false;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
         int declined = Math.Min(3, act + 1);
         // Act three opens once act two's fixed event has been taken (position two)
@@ -172,6 +313,13 @@ internal static class KantApperceptionFlow
         KantApperceptionStage.ResultConstitutive => "RESULT_CONSTITUTIVE",
         KantApperceptionStage.ResultRegulative => "RESULT_REGULATIVE",
         KantApperceptionStage.ResultKept => "RESULT_KEPT",
+        KantApperceptionStage.Act1QuestionA => "ACT1_QUESTION_A",
+        KantApperceptionStage.Act1QuestionB => "ACT1_QUESTION_B",
+        KantApperceptionStage.Act1QuestionC => "ACT1_QUESTION_C",
+        KantApperceptionStage.Act2FixedA => "ACT2_FIXED_A",
+        KantApperceptionStage.Act2FixedB => "ACT2_FIXED_B",
+        KantApperceptionStage.Act2FixedC => "ACT2_FIXED_C",
+        KantApperceptionStage.Act2FixedD => "ACT2_FIXED_D",
         _ => "INVITATION",
     };
 

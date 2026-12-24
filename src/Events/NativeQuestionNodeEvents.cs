@@ -145,6 +145,7 @@ internal static class NativeQuestionNodeEvents
         or LutherCrossedSignature or HobbesNightWatchMasterKey or ArendtBlankSeat or SpinozaClearLens
         or KantCityGateRule or AquinasSideGateKey or RawlsVeilCloth
         or LockeCargoLedger or BerkeleySecondObserverSeal or HumeRouteLedger or HusserlEpocheClip
+        or FichteSelfPositedRuler or HegelMutualHammerMark or MarxLaborLedger
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;

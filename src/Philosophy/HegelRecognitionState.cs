@@ -2,8 +2,30 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum HegelRecognitionStage { Invitation, ResultRecognition, ResultInstrumental, ResultExit }
-internal enum HegelRecognitionAction { None, Renegotiate, KeepArrangement, AbandonOrder, Leave }
+internal enum HegelRecognitionStage
+{
+    Invitation, ResultRecognition, ResultInstrumental, ResultExit,
+    // ENC-232 redesigned pages (Version == 2).
+    Act2FixedA,
+    Act2FixedB,
+    Act2FixedC,
+    Act2FixedD,
+    Act3FixedA,
+    Act3FixedB,
+    Act3FixedC,
+    Act3FixedD,
+}
+internal enum HegelRecognitionAction
+{
+    None, Renegotiate, KeepArrangement, AbandonOrder, Leave,
+    // ENC-232 redesigned actions (Version == 2).
+    ChooseDualStamp,
+    ChooseRevokeMasterRule,
+    ChooseKeepSingleStamp,
+    ConfirmDualStamp,
+    ConfirmRevokeMasterRule,
+    ConfirmFarewellRedesigned,
+}
 internal enum HegelRecognitionStandard { None, Recognition, Instrumental, Exit }
 
 /// <summary>
@@ -14,6 +36,7 @@ internal enum HegelRecognitionStandard { None, Recognition, Instrumental, Exit }
 internal sealed class HegelRecognitionState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "IMMANUEL_KANT__SELF_AND_OTHER__CORE";
     public const string AdoptedNodeId = "GEORG_WILHELM_FRIEDRICH_HEGEL__HISTORY_AND_POWER__CORE";
     public const string DefaultEdgeId = "WESTERN_EDGE_096";
@@ -41,9 +64,33 @@ internal sealed class HegelRecognitionState : IJsonOnDeserialized
     public bool EdgeCommitted { get; set; }
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
+    public bool CardRemoved { get; set; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsHammerMark => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(HegelRecognitionAction.ConfirmDualStamp);
+
+    [JsonIgnore]
+    public bool GrantsCardRemoval => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(HegelRecognitionAction.ConfirmRevokeMasterRule);
 
     public static HegelRecognitionState CreateAt(string instanceId, int actIndex, string edgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId };
+
+    public static HegelRecognitionState CreateRedesignedAt(string instanceId, int actIndex) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = actIndex == 2 ? 2 : 3,
+        EdgeId = actIndex == 2 ? EarlyEdgeId : DefaultEdgeId,
+        Stage = actIndex == 2 ? HegelRecognitionStage.Act2FixedA : HegelRecognitionStage.Act3FixedA,
+        PendingAction = HegelRecognitionAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -56,6 +103,31 @@ internal sealed class HegelRecognitionState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is not (2 or 3)
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != HegelRecognitionAction.None
+                || PendingAction != HegelRecognitionAction.None
+                    && !HegelRecognitionFlow.Options(Stage).Contains(PendingAction))
+            {
+                return false;
+            }
+            var redesignedReplay = CreateRedesignedAt(InstanceId, ActIndex);
+            foreach (HegelRecognitionAction action in ConfirmedActions)
+            {
+                if (redesignedReplay.Closed || !HegelRecognitionFlow.Options(redesignedReplay.Stage).Contains(action))
+                    return false;
+                HegelRecognitionFlow.Apply(redesignedReplay, action);
+            }
+            return Stage == redesignedReplay.Stage
+                && EdgeCommitted == redesignedReplay.EdgeCommitted
+                && FixedDeclined == redesignedReplay.FixedDeclined
+                && Closed == redesignedReplay.Closed;
+        }
+
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || ActIndex is < 2 or > 3
             || !((ActIndex == 3 && EdgeId == DefaultEdgeId) || (ActIndex == 2 && EdgeId == EarlyEdgeId))
@@ -86,6 +158,14 @@ internal static class HegelRecognitionFlow
                 HegelRecognitionAction.AbandonOrder],
         HegelRecognitionStage.ResultRecognition or HegelRecognitionStage.ResultInstrumental
             or HegelRecognitionStage.ResultExit => [HegelRecognitionAction.Leave],
+        HegelRecognitionStage.Act2FixedA or HegelRecognitionStage.Act3FixedA =>
+            [HegelRecognitionAction.ChooseDualStamp, HegelRecognitionAction.ChooseRevokeMasterRule, HegelRecognitionAction.ChooseKeepSingleStamp],
+        HegelRecognitionStage.Act2FixedB or HegelRecognitionStage.Act3FixedB =>
+            [HegelRecognitionAction.ConfirmDualStamp],
+        HegelRecognitionStage.Act2FixedC or HegelRecognitionStage.Act3FixedC =>
+            [HegelRecognitionAction.ConfirmRevokeMasterRule],
+        HegelRecognitionStage.Act2FixedD or HegelRecognitionStage.Act3FixedD =>
+            [HegelRecognitionAction.ConfirmFarewellRedesigned],
         _ => [],
     };
 
@@ -119,6 +199,30 @@ internal static class HegelRecognitionFlow
             case HegelRecognitionAction.Leave:
                 state.Closed = true;
                 break;
+            case HegelRecognitionAction.ChooseDualStamp:
+                state.Stage = state.ActIndex == 2 ? HegelRecognitionStage.Act2FixedB : HegelRecognitionStage.Act3FixedB;
+                break;
+            case HegelRecognitionAction.ChooseRevokeMasterRule:
+                state.Stage = state.ActIndex == 2 ? HegelRecognitionStage.Act2FixedC : HegelRecognitionStage.Act3FixedC;
+                break;
+            case HegelRecognitionAction.ChooseKeepSingleStamp:
+                state.Stage = state.ActIndex == 2 ? HegelRecognitionStage.Act2FixedD : HegelRecognitionStage.Act3FixedD;
+                break;
+            case HegelRecognitionAction.ConfirmDualStamp:
+                state.Standard = HegelRecognitionStandard.Recognition;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case HegelRecognitionAction.ConfirmRevokeMasterRule:
+                state.Standard = HegelRecognitionStandard.Instrumental;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case HegelRecognitionAction.ConfirmFarewellRedesigned:
+                state.Standard = HegelRecognitionStandard.Exit;
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = HegelRecognitionAction.None;
@@ -129,6 +233,21 @@ internal static class HegelRecognitionFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == HegelRecognitionAction.None) return false;
         HegelRecognitionAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            if (action is HegelRecognitionAction.ConfirmDualStamp or HegelRecognitionAction.ConfirmRevokeMasterRule)
+            {
+                if (!journey.CompletedEdgeIds.Contains(state.EdgeId))
+                    graph.TryApply(journey, state.EdgeId);
+            }
+            else if (action == HegelRecognitionAction.ConfirmFarewellRedesigned)
+            {
+                if (!journey.DeclinedFixedActs.Contains(state.ActIndex))
+                    graph.TryDecline(journey, "Fixed", state.ActIndex);
+            }
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is HegelRecognitionAction.Renegotiate or HegelRecognitionAction.KeepArrangement;
         bool declines = action == HegelRecognitionAction.AbandonOrder;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
@@ -142,6 +261,7 @@ internal static class HegelRecognitionFlow
     public static bool IsRouteConsistent(HegelRecognitionState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         int act = state.RoutePlaced ? state.ActIndex : 3;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
         bool declined = journey.DeclinedFixedActs.Contains(act);
@@ -163,6 +283,14 @@ internal static class HegelRecognitionFlow
         HegelRecognitionStage.ResultRecognition => "RESULT_RECOGNITION",
         HegelRecognitionStage.ResultInstrumental => "RESULT_INSTRUMENTAL",
         HegelRecognitionStage.ResultExit => "RESULT_EXIT",
+        HegelRecognitionStage.Act2FixedA => "ACT2_FIXED_A",
+        HegelRecognitionStage.Act2FixedB => "ACT2_FIXED_B",
+        HegelRecognitionStage.Act2FixedC => "ACT2_FIXED_C",
+        HegelRecognitionStage.Act2FixedD => "ACT2_FIXED_D",
+        HegelRecognitionStage.Act3FixedA => "ACT3_FIXED_A",
+        HegelRecognitionStage.Act3FixedB => "ACT3_FIXED_B",
+        HegelRecognitionStage.Act3FixedC => "ACT3_FIXED_C",
+        HegelRecognitionStage.Act3FixedD => "ACT3_FIXED_D",
         _ => "INVITATION",
     };
 

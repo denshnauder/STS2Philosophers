@@ -28,6 +28,22 @@ internal static class MarxAlienationPatch
         MarxAlienationState? saved = shared.MarxAlienation;
         MarxAlienation? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 3 fixed Marx after Act 2 Hegel (holding HegelMutualHammerMark or KantCityGateRule).
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && journey is not null
+            && shared.HegelRecognition is { IsRedesigned: true, ActIndex: 2, Closed: true, EdgeCommitted: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<HegelMutualHammerMark>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<KantCityGateRule>()) is not null))
+        {
+            var act3 = saved ?? MarxAlienationState.CreateRedesignedAct3($"MARX_ALIENATION:{run.Rng.Seed}:3");
+            if (!MarxAlienationFlow.IsRouteConsistent(act3, journey)) return null;
+            shared.MarxAlienation = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Marx after Act 2 Hegel.");
+            return canonical;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

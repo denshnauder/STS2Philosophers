@@ -55,6 +55,9 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, BerkeleySecondObserverSeal>();
         ModHelper.AddModelToPool<EventRelicPool, HumeRouteLedger>();
         ModHelper.AddModelToPool<EventRelicPool, HusserlEpocheClip>();
+        ModHelper.AddModelToPool<EventRelicPool, FichteSelfPositedRuler>();
+        ModHelper.AddModelToPool<EventRelicPool, HegelMutualHammerMark>();
+        ModHelper.AddModelToPool<EventRelicPool, MarxLaborLedger>();
         ModHelper.AddModelToPool<EventRelicPool, DescartesThinkingLens>();
         ModHelper.AddModelToPool<EventRelicPool, AristotleCategoryTablet>();
         ModHelper.AddModelToPool<EventRelicPool, RousseauUncarvedStone>();

@@ -150,6 +150,9 @@
     <Compile Include="..\..\src\Relics\Berkeley\BerkeleySecondObserverSealState.cs" Link="BerkeleySecondObserverSealState.cs" />
     <Compile Include="..\..\src\Relics\Hume\HumeRouteLedgerState.cs" Link="HumeRouteLedgerState.cs" />
     <Compile Include="..\..\src\Relics\Husserl\HusserlEpocheClipState.cs" Link="HusserlEpocheClipState.cs" />
+    <Compile Include="..\..\src\Relics\Fichte\FichteSelfPositedRulerState.cs" Link="FichteSelfPositedRulerState.cs" />
+    <Compile Include="..\..\src\Relics\Hegel\HegelMutualHammerMarkState.cs" Link="HegelMutualHammerMarkState.cs" />
+    <Compile Include="..\..\src\Relics\Marx\MarxLaborLedgerState.cs" Link="MarxLaborLedgerState.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeInterceptionPolicy.cs" Link="PhilosophersGazeInterceptionPolicy.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeContinuationPolicy.cs" Link="PhilosophersGazeContinuationPolicy.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeContinuationCandidateSource.cs" Link="PhilosophersGazeContinuationCandidateSource.cs" />

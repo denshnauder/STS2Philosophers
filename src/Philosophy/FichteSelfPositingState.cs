@@ -2,12 +2,32 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum FichteSelfPositingStage { Invitation, ResultSelfPosited, ResultCheck, ResultKept }
-internal enum FichteSelfPositingAction { None, ReviseAsSelfPosited, RequireCheck, KeepKant, Leave }
+internal enum FichteSelfPositingStage
+{
+    Invitation, ResultSelfPosited, ResultCheck, ResultKept,
+    // ENC-232 redesigned pages (Version == 2).
+    RedesignedA,
+    RedesignedB,
+    RedesignedC,
+    RedesignedD,
+}
+internal enum FichteSelfPositingAction
+{
+    None, ReviseAsSelfPosited, RequireCheck, KeepKant, Leave,
+    // ENC-232 redesigned actions (Version == 2).
+    ChooseDrawSelfLine,
+    ChooseJointBoundary,
+    ChooseLeaveUnmarked,
+    ConfirmSelfPositedRuler,
+    ConfirmPublicCheckGold,
+    ConfirmFarewellRedesigned,
+}
 
 internal sealed class FichteSelfPositingState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
+    public const decimal PublicCheckGoldReward = 75m;
     public const string SourceNodeId = "IMMANUEL_KANT__FREEDOM_AND_INSTITUTIONS__CORE";
     /// <summary>The act-two mainline reaches Kant's subject/autonomy face here.</summary>
     public const string ActTwoSourceNodeId = "IMMANUEL_KANT__SELF_AND_OTHER__CORE";
@@ -30,12 +50,36 @@ internal sealed class FichteSelfPositingState : IJsonOnDeserialized
     public bool EdgeCommitted { get; set; }
     public bool QuestionDeclined { get; set; }
     public bool Closed { get; set; }
+    public bool GoldRewardApplied { get; set; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsSelfPositedRuler => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(FichteSelfPositingAction.ConfirmSelfPositedRuler);
+
+    [JsonIgnore]
+    public bool GrantsPublicCheckGold => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(FichteSelfPositingAction.ConfirmPublicCheckGold);
 
     public static FichteSelfPositingState Create(string instanceId) =>
         CreateAt(instanceId, 3, RequiredEdgeId);
 
     public static FichteSelfPositingState CreateAt(string instanceId, int actIndex, string fixedEdgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, FixedEdgeId = fixedEdgeId };
+
+    public static FichteSelfPositingState CreateRedesignedAt(string instanceId, int actIndex) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = actIndex,
+        FixedEdgeId = KantApperceptionState.RouteArrivalEdgeId,
+        Stage = FichteSelfPositingStage.RedesignedA,
+        PendingAction = FichteSelfPositingAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -49,6 +93,31 @@ internal sealed class FichteSelfPositingState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is < 2 or > 3
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != FichteSelfPositingAction.None
+                || PendingAction != FichteSelfPositingAction.None
+                    && !FichteSelfPositingFlow.Options(Stage).Contains(PendingAction))
+            {
+                return false;
+            }
+            var redesignedReplay = CreateRedesignedAt(InstanceId, ActIndex);
+            foreach (FichteSelfPositingAction action in ConfirmedActions)
+            {
+                if (redesignedReplay.Closed || !FichteSelfPositingFlow.Options(redesignedReplay.Stage).Contains(action))
+                    return false;
+                FichteSelfPositingFlow.Apply(redesignedReplay, action);
+            }
+            return Stage == redesignedReplay.Stage
+                && EdgeCommitted == redesignedReplay.EdgeCommitted
+                && QuestionDeclined == redesignedReplay.QuestionDeclined
+                && Closed == redesignedReplay.Closed;
+        }
+
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || ActIndex is < 2 or > 3 || string.IsNullOrWhiteSpace(FixedEdgeId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
@@ -78,6 +147,14 @@ internal static class FichteSelfPositingFlow
                 FichteSelfPositingAction.KeepKant],
         FichteSelfPositingStage.ResultSelfPosited or FichteSelfPositingStage.ResultCheck
             or FichteSelfPositingStage.ResultKept => [FichteSelfPositingAction.Leave],
+        FichteSelfPositingStage.RedesignedA =>
+            [FichteSelfPositingAction.ChooseDrawSelfLine, FichteSelfPositingAction.ChooseJointBoundary, FichteSelfPositingAction.ChooseLeaveUnmarked],
+        FichteSelfPositingStage.RedesignedB =>
+            [FichteSelfPositingAction.ConfirmSelfPositedRuler],
+        FichteSelfPositingStage.RedesignedC =>
+            [FichteSelfPositingAction.ConfirmPublicCheckGold],
+        FichteSelfPositingStage.RedesignedD =>
+            [FichteSelfPositingAction.ConfirmFarewellRedesigned],
         _ => [],
     };
 
@@ -110,6 +187,29 @@ internal static class FichteSelfPositingFlow
             case FichteSelfPositingAction.Leave:
                 state.Closed = true;
                 break;
+            case FichteSelfPositingAction.ChooseDrawSelfLine:
+                state.Stage = FichteSelfPositingStage.RedesignedB;
+                break;
+            case FichteSelfPositingAction.ChooseJointBoundary:
+                state.Stage = FichteSelfPositingStage.RedesignedC;
+                break;
+            case FichteSelfPositingAction.ChooseLeaveUnmarked:
+                state.Stage = FichteSelfPositingStage.RedesignedD;
+                break;
+            case FichteSelfPositingAction.ConfirmSelfPositedRuler:
+                state.SelfPosited = true;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case FichteSelfPositingAction.ConfirmPublicCheckGold:
+                state.CheckRequired = true;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case FichteSelfPositingAction.ConfirmFarewellRedesigned:
+                state.QuestionDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = FichteSelfPositingAction.None;
@@ -121,6 +221,11 @@ internal static class FichteSelfPositingFlow
         if (!IsRouteConsistent(state, journey) || state.PendingAction == FichteSelfPositingAction.None)
             return false;
         FichteSelfPositingAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         if (state.ActIndex == 3 && state.FixedEdgeId == FichteSelfPositingState.ActThreeRequiredEdgeId)
         {
             // The act-three Kant room treats Fichte as an inner batch: it spends
@@ -153,6 +258,7 @@ internal static class FichteSelfPositingFlow
     public static bool IsRouteConsistent(FichteSelfPositingState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         if (state.ActIndex == 2)
         {
             if (!journey.CompletedEdgeIds.Contains(state.FixedEdgeId)) return false;
@@ -202,6 +308,10 @@ internal static class FichteSelfPositingFlow
         FichteSelfPositingStage.ResultSelfPosited => "RESULT_SELF_POSITED",
         FichteSelfPositingStage.ResultCheck => "RESULT_CHECK",
         FichteSelfPositingStage.ResultKept => "RESULT_KEPT",
+        FichteSelfPositingStage.RedesignedA => "REDESIGNED_A",
+        FichteSelfPositingStage.RedesignedB => "REDESIGNED_B",
+        FichteSelfPositingStage.RedesignedC => "REDESIGNED_C",
+        FichteSelfPositingStage.RedesignedD => "REDESIGNED_D",
         _ => "INVITATION",
     };
 

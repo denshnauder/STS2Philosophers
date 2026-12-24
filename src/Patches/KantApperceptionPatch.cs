@@ -29,6 +29,32 @@ internal static class KantApperceptionPatch
         KantApperceptionState? saved = shared.KantApperception;
         KantApperception? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        bool hasLegislationLens = run.Players[0].Relics.OfType<DescartesThinkingLens>()
+            .Any(relic => relic.ResolveVariant() == DescartesLensVariant.Legislation);
+
+        // ENC-232: Redesigned Act 1 ? Kant and Act 2 fixed Kant Autonomy on Descartes Legislation branch.
+        if (hasLegislationLens && journey is not null)
+        {
+            if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
+            {
+                var act1 = saved ?? KantApperceptionState.CreateRedesignedAt($"KANT_APPERCEPTION:{run.Rng.Seed}:1", 1);
+                if (!KantApperceptionFlow.IsRouteConsistent(act1, journey)) return null;
+                shared.KantApperception = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 question Kant.");
+                return canonical;
+            }
+            if (FixedEntryScope.Active && run.CurrentActIndex == 1)
+            {
+                var act2 = saved ?? KantApperceptionState.CreateRedesignedAt($"KANT_APPERCEPTION:{run.Rng.Seed}:2", 2);
+                if (!KantApperceptionFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.KantApperception = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Kant Autonomy.");
+                return canonical;
+            }
+            return null;
+        }
 
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();

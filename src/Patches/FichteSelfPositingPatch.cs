@@ -30,6 +30,21 @@ internal static class FichteSelfPositingPatch
         FichteSelfPositingState? saved = shared.FichteSelfPositing;
         FichteSelfPositing? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 2 question Fichte after Act 2 Kant Autonomy (holding KantCityGateRule).
+        if (!FixedEntryScope.Active
+            && run.CurrentActIndex == 1
+            && journey is not null
+            && shared.KantApperception is { IsRedesigned: true, ActIndex: 2, Closed: true, EdgeCommitted: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<KantCityGateRule>()) is not null)
+        {
+            var redesigned = saved ?? FichteSelfPositingState.CreateRedesignedAt($"FICHTE_SELF_POSITING:{run.Rng.Seed}:2", 2);
+            if (!FichteSelfPositingFlow.IsRouteConsistent(redesigned, journey)) return null;
+            shared.FichteSelfPositing = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 2 question Fichte after Kant Autonomy.");
+            return canonical;
+        }
 
         int act = run.CurrentActIndex == 1 ? 2 : 3;
         if (saved is not null && saved.ActIndex != act) return null;

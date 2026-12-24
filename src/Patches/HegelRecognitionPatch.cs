@@ -21,6 +21,31 @@ internal static class HegelRecognitionPatch
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
 
         HegelRecognitionState? saved = shared.HegelRecognition;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 2 Hegel (after Act 1 ? Kant) and Act 3 Hegel (after Act 2 Kant Autonomy / Fichte).
+        if (actIndex == 2
+            && shared.KantApperception is { IsRedesigned: true, ActIndex: 1, Closed: true, EdgeCommitted: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<KantCityGateRule>()) is not null)
+        {
+            var act2 = saved ?? HegelRecognitionState.CreateRedesignedAt($"HEGEL_RECOGNITION:{run.Rng.Seed}:2", 2);
+            if (!HegelRecognitionFlow.IsRouteConsistent(act2, journey)) return null;
+            shared.HegelRecognition = act2;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Hegel after Act 1 Kant.");
+            return canonical;
+        }
+        if (actIndex == 3
+            && shared.KantApperception is { IsRedesigned: true, ActIndex: 2, Closed: true, EdgeCommitted: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<KantCityGateRule>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<FichteSelfPositedRuler>()) is not null))
+        {
+            var act3 = saved ?? HegelRecognitionState.CreateRedesignedAt($"HEGEL_RECOGNITION:{run.Rng.Seed}:3", 3);
+            if (!HegelRecognitionFlow.IsRouteConsistent(act3, journey)) return null;
+            shared.HegelRecognition = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Hegel after Act 2 Kant/Fichte.");
+            return canonical;
+        }
+
         if (saved is not null && (saved.Closed || !saved.IsUsable() || saved.ActIndex != actIndex)) return null;
         bool edgeEligible = WesternRouteGraph.LoadEmbedded().GetEligibleEdges(journey, "Fixed")
             .Any(edge => edge.EdgeId == edgeId);

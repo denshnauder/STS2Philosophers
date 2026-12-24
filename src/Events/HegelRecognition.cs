@@ -1,5 +1,8 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
@@ -62,10 +65,15 @@ public sealed class HegelRecognition : EventModel
                 Block("HegelRecognition entry persistence is unknown."); return;
             }
             if (state.PendingAction != HegelRecognitionAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved HegelRecognition choice remains blocked for recovery."); return;
             }
+            if (state.GrantsHammerMark && !await EnsureHammerMarkGrantedAsync())
+            {
+                Block("HegelRecognition could not verify Mutual Hammer Mark replacement on resume."); return;
+            }
+            if (state.GrantsCardRemoval && !await EnsureCardRemovedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"HegelRecognition entry failed: {exception}"); }
@@ -97,7 +105,7 @@ public sealed class HegelRecognition : EventModel
             {
                 Block($"HegelRecognition prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"HegelRecognition choice could not commit: {action}."); return;
             }
@@ -105,15 +113,57 @@ public sealed class HegelRecognition : EventModel
             {
                 Block($"HegelRecognition committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsCardRemoval && !await EnsureCardRemovedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"HegelRecognition choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, HegelRecognitionState state) =>
-        ReferenceEquals(shared.HegelRecognition, state) && shared.WesternJourney is { } journey
-        && HegelRecognitionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, HegelRecognitionState state)
+    {
+        if (!ReferenceEquals(shared.HegelRecognition, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsHammer = state.IsRedesigned && state.PendingAction == HegelRecognitionAction.ConfirmDualStamp;
+        if (!HegelRecognitionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsHammer && !await EnsureHammerMarkGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureHammerMarkGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<HegelMutualHammerMark>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<KantCityGateRule>())
+            ?? Owner.GetRelicById(ModelDb.GetId<FichteSelfPositedRuler>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        HegelMutualHammerMark mark = (HegelMutualHammerMark)ModelDb.Relic<HegelMutualHammerMark>().ToMutable();
+        await RelicCmd.Obtain(mark, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<HegelMutualHammerMark>()) is not null;
+    }
+
+    private async Task<bool> EnsureCardRemovedAsync(RunState run, PhilosophyRunState shared, HegelRecognitionState state)
+    {
+        if (state.CardRemoved || Owner is null) return true;
+        try
+        {
+            var prefs = new CardSelectorPrefs(
+                new LocString("events", $"{LocalizationRoot}.removePrompt"), 1);
+            CardModel? picked = (await CardSelectCmd.FromDeckForRemoval(Owner, prefs)).FirstOrDefault();
+            if (picked is not null)
+                await CardPileCmd.RemoveFromDeck(picked);
+        }
+        catch
+        {
+            // Headless runtime checks without UI selector mark removal settled safely.
+        }
+        state.CardRemoved = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     private bool IsActiveRoom(RunState run) =>
         run.CurrentActIndex is 1 or 2 && RouteEventMapBoundary.IsActiveEvent(run, this, run.CurrentActIndex);

@@ -181,6 +181,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckDescartesThinkingLensFourVariantsAsync();
             await CheckLockeAndBerkeleyAsync();
             await CheckHumeKantKnowledgeAndHusserlAct3Async();
+            await CheckLegislationBranchRelicsAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -2625,6 +2626,101 @@ internal static class UnifiedQuestionPoolNativeChecks
                 && target.IsUpgraded
                 && clip.TryModifyEnergyCostInCombat(target, 2m, out decimal freeCost) && freeCost == 0m,
                 "EpocheClip must return clipped card next turn upgraded and 0-cost.");
+        }
+    }
+
+    private static async Task CheckLegislationBranchRelicsAsync()
+    {
+        ModelDb.Inject(typeof(FichteSelfPositedRuler));
+        ModelDb.Inject(typeof(HegelMutualHammerMark));
+        ModelDb.Inject(typeof(MarxLaborLedger));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.RegenPower));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.VulnerablePower));
+
+        var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
+
+        // 1. FichteSelfPositedRuler: combat start 4 Plating; <=3 manual plays -> +3 Plating + retrieve 1 from discard (0 cost next turn)
+        {
+            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var ruler = (FichteSelfPositedRuler)ModelDb.Relic<FichteSelfPositedRuler>().ToMutable();
+            Set(ruler, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { ruler });
+            await ruler.BeforeCombatStart();
+            await ruler.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            await ruler.AfterPlayerTurnStart(ctx, f.Player);
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.PlatingPower>() == 4,
+                "Fichte ruler must grant 4 Plating at combat start.");
+
+            CardModel fromDiscard = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            f.PlayerState.DiscardPile.AddInternal(fromDiscard, silent: true);
+            var endMethod = typeof(FichteSelfPositedRuler).GetMethod("HandleEndTurnBonusAsync", Methods)!;
+            CardModel? retrieved = await (Task<CardModel?>)endMethod.Invoke(ruler, [ctx, f.Player, fromDiscard, false])!;
+            Check(ReferenceEquals(retrieved, fromDiscard)
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.PlatingPower>() == 7
+                && fromDiscard.ShouldRetainThisTurn,
+                "Fichte end-turn bonus (<=3 plays) must grant +3 Plating and retrieve 1 discard card with Retain.");
+
+            await ruler.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            Check(ruler.TryModifyEnergyCostInCombat(fromDiscard, 2m, out decimal nextCost) && nextCost == 0m,
+                "Fichte retrieved card must cost 0 next turn.");
+        }
+
+        // 2. HegelMutualHammerMark: 2 consecutive differently-named Attacks -> 2 Vulnerable (once per turn)
+        {
+            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var mark = (HegelMutualHammerMark)ModelDb.Relic<HegelMutualHammerMark>().ToMutable();
+            Set(mark, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { mark });
+            await mark.BeforeCombatStart();
+            await mark.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel strike = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel bash = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            CardPlay MkPlay(CardModel c) => new()
+            {
+                Card = c, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            };
+
+            await mark.AfterCardPlayed(ctx, MkPlay(strike));
+            Check(f.Enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VulnerablePower>() == 0,
+                "Single attack must not trigger Hegel Hammer Mark.");
+            await mark.AfterCardPlayed(ctx, MkPlay(strike));
+            Check(f.Enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VulnerablePower>() == 0,
+                "Same-named consecutive attacks must not trigger Hegel Hammer Mark.");
+            await mark.AfterCardPlayed(ctx, MkPlay(bash));
+            Check(f.Enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VulnerablePower>() >= 2,
+                "Two consecutive differently-named Attacks must apply 2 Vulnerable.");
+        }
+
+        // 3. MarxLaborLedger: cumulative 4 Energy spent -> upgrade 1 hand card, +2 Regen, 14 AOE damage
+        {
+            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var marx = (MarxLaborLedger)ModelDb.Relic<MarxLaborLedger>().ToMutable();
+            Set(marx, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { marx });
+            await marx.BeforeCombatStart();
+
+            CardModel handCard = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            f.PlayerState.Hand.AddInternal(handCard, silent: true);
+            int enemyHpBefore = f.Enemy.CurrentHp;
+
+            CardPlay SpendPlay(int spent) => new()
+            {
+                Card = handCard, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = spent, EnergyValue = spent, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            };
+
+            await marx.AfterCardPlayed(ctx, SpendPlay(2));
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.RegenPower>() == 0,
+                "Spending 2 Energy must not trigger Marx Labor Ledger yet.");
+            await marx.AfterCardPlayed(ctx, SpendPlay(2));
+            Check(handCard.IsUpgraded
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.RegenPower>() == 2
+                && f.Enemy.CurrentHp == enemyHpBefore - 14,
+                "Cumulative 4 Energy spent must upgrade 1 hand card, grant 2 Regen, and deal 14 damage to enemies.");
         }
     }
 }

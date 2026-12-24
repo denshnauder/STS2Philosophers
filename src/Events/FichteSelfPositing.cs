@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -66,12 +67,18 @@ public sealed class FichteSelfPositing : EventModel
                 return;
             }
             if (state.PendingAction != FichteSelfPositingAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved FichteSelfPositing choice remains blocked for recovery.");
                 return;
             }
+            if (state.GrantsSelfPositedRuler && !await EnsureRulerGrantedAsync())
+            {
+                Block("FichteSelfPositing could not verify Self-Posited Ruler replacement on resume.");
+                return;
+            }
+            if (state.GrantsPublicCheckGold && !await EnsureGoldGrantedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"FichteSelfPositing entry failed: {exception}"); }
@@ -105,7 +112,7 @@ public sealed class FichteSelfPositing : EventModel
                 Block($"FichteSelfPositing prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"FichteSelfPositing choice could not commit: {action}.");
                 return;
@@ -115,15 +122,44 @@ public sealed class FichteSelfPositing : EventModel
                 Block($"FichteSelfPositing committed choice persistence is unknown: {action}.");
                 return;
             }
+            if (state.GrantsPublicCheckGold && !await EnsureGoldGrantedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"FichteSelfPositing choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, FichteSelfPositingState state) =>
-        ReferenceEquals(shared.FichteSelfPositing, state) && shared.WesternJourney is { } journey
-        && FichteSelfPositingFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, FichteSelfPositingState state)
+    {
+        if (!ReferenceEquals(shared.FichteSelfPositing, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsRuler = state.IsRedesigned && state.PendingAction == FichteSelfPositingAction.ConfirmSelfPositedRuler;
+        if (!FichteSelfPositingFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsRuler && !await EnsureRulerGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureRulerGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<FichteSelfPositedRuler>()) is not null)
+            return true;
+        if (Owner.GetRelicById(ModelDb.GetId<KantCityGateRule>()) is { } rule)
+            await RelicCmd.Remove(rule);
+        FichteSelfPositedRuler ruler = (FichteSelfPositedRuler)ModelDb.Relic<FichteSelfPositedRuler>().ToMutable();
+        await RelicCmd.Obtain(ruler, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<FichteSelfPositedRuler>()) is not null;
+    }
+
+    private async Task<bool> EnsureGoldGrantedAsync(RunState run, PhilosophyRunState shared, FichteSelfPositingState state)
+    {
+        if (state.GoldRewardApplied || Owner is null) return true;
+        await PlayerCmd.GainGold(FichteSelfPositingState.PublicCheckGoldReward, Owner);
+        state.GoldRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     private bool IsActiveRoom(RunState run) =>
         run.CurrentActIndex is 1 or 2 && RouteEventMapBoundary.IsActiveEvent(run, this, run.CurrentActIndex);

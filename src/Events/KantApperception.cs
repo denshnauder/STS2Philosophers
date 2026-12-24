@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -60,10 +61,15 @@ public sealed class KantApperception : EventModel
                 return;
             }
             if (state.PendingAction != KantApperceptionAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved KantApperception choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsGateRule && !await EnsureGateRuleGrantedAsync(state.GrantedRuleVariant))
+            {
+                Block("KantApperception could not verify City Gate Rule replacement on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -104,7 +110,7 @@ public sealed class KantApperception : EventModel
                 Block($"KantApperception prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"KantApperception choice could not commit: {action}.");
                 return;
@@ -126,9 +132,38 @@ public sealed class KantApperception : EventModel
         }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, KantApperceptionState state) =>
-        ReferenceEquals(shared.KantApperception, state) && shared.WesternJourney is { } journey
-        && KantApperceptionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, KantApperceptionState state)
+    {
+        if (!ReferenceEquals(shared.KantApperception, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsRule = state.IsRedesigned && state.PendingAction is KantApperceptionAction.ConfirmAct1UniversalRule
+            or KantApperceptionAction.ConfirmAct2UniversalRule or KantApperceptionAction.ConfirmAct2UrgentException;
+        KantCityGateRuleVariant variant = state.PendingAction == KantApperceptionAction.ConfirmAct2UrgentException
+            ? KantCityGateRuleVariant.Urgent
+            : KantCityGateRuleVariant.Weigh;
+        if (!KantApperceptionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsRule && !await EnsureGateRuleGrantedAsync(variant))
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureGateRuleGrantedAsync(KantCityGateRuleVariant variant)
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<KantCityGateRule>()) is KantCityGateRule existing)
+        {
+            if (existing.ResolveVariant() != variant)
+                existing.RuleVariantPayload = KantCityGateRuleState.EncodeVariant(variant);
+            return true;
+        }
+        if (Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>()) is { } lens)
+            await RelicCmd.Remove(lens);
+        KantCityGateRule rule = (KantCityGateRule)ModelDb.Relic<KantCityGateRule>().ToMutable();
+        rule.RuleVariantPayload = KantCityGateRuleState.EncodeVariant(variant);
+        await RelicCmd.Obtain(rule, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<KantCityGateRule>()) is not null;
+    }
 
     private bool IsActiveRoom(RunState run)
     {
