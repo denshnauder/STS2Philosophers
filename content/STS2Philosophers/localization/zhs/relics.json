@@ -261,5 +261,16 @@
   "RICOEUR_DOUBLE_TESTIMONY.flavor": "让两份互相揭短的记录当面对质，穿过怀疑的火炉，再看今日之渠该如何守。",
   "BEAUVOIR_TWO_SIGNATURES.title": "两份署名",
   "BEAUVOIR_TWO_SIGNATURES.description": "每回合你首次打出耗能为0的牌时，获得8点活力并抽1张牌；每回合你首次打出耗能至少为2的牌时，获得10点格挡，且下回合开始时保留你的格挡。",
-  "BEAUVOIR_TWO_SIGNATURES.flavor": "正视我们既受制于处境、又能越出处境去行动的这份含混，自由才成了脚下实实在在的道路。"
+  "BEAUVOIR_TWO_SIGNATURES.flavor": "正视我们既受制于处境、又能越出处境去行动的这份含混，自由才成了脚下实实在在的道路。",
+  "FREUD_DREAM_FOLDER.title": "梦稿夹",
+  "FREUD_DREAM_FOLDER.description": "每回合结束时，随机从你的弃牌堆中压入1张牌；下回合开始时揭开该牌，你可以将它以0费加入手中，或将它本场战斗消耗并抽2张牌。",
+  "FREUD_DREAM_FOLDER.flavor": "读懂了梦与笔尖为了绕过审查而做的乔装改写，暗处的旧钥匙才算真正转开了锁。",
+  "FREUD_DREAM_FOLDER.selectionPrompt": "选择此牌以0费加入手中，或跳过将其本场战斗消耗并抽2张牌",
+  "LACAN_REVISED_SLIP.title": "改口的签条",
+  "LACAN_REVISED_SLIP.description": "每回合你首次打出一张单体攻击牌时，对目标施加4层精神过载，并将你手牌中随机1张其他牌本回合耗能变为0；若场上有至少2名敌人，同时对另1名随机敌人施加4层精神过载。",
+  "LACAN_REVISED_SLIP.flavor": "把符号账本指派给他的那个位置，同那个正在开口说话的活人区分开来。",
+  "BUTLER_REPRINTED_REGISTRY.title": "重印的登记表",
+  "BUTLER_REPRINTED_REGISTRY.description": "每回合开始时，选择1张手牌改写其类别并使其本回合耗能减1：若为攻击牌，打出时额外获得10点格挡；若为技能牌，打出时额外对所有敌人造成12点伤害；若为能力牌，打出时额外获得1点能量并抽2张牌。",
+  "BUTLER_REPRINTED_REGISTRY.flavor": "既然旧的框子是靠一遍遍重复旧名号才显得坚固，那么在今天的册子上换一种叫法，便是松开了第一道绳结。",
+  "BUTLER_REPRINTED_REGISTRY.selectionPrompt": "选择1张手牌改写其类别并使其本回合耗能减1"
 }

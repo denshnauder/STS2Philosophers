@@ -30,6 +30,30 @@ internal static class LacanSignifierPatch
         LacanSignifierState? saved = shared.LacanSignifier;
         LacanSignifier? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 2 or Act 3 fixed Lacan after Freud.
+        if (fixedEntry && journey is not null)
+        {
+            bool hasDreamFolder = run.Players[0].GetRelicById(ModelDb.GetId<FreudDreamFolder>()) is not null;
+            bool hasLens = run.Players[0].GetRelicById(ModelDb.GetId<DescartesThinkingLens>()) is not null;
+            bool act2Entry = run.CurrentActIndex == 1
+                && shared.FreudUnconscious is { IsRedesigned: true, OpensLacanAct2: true }
+                && hasDreamFolder;
+            bool act3Entry = run.CurrentActIndex == 2
+                && shared.FreudUnconscious is { IsRedesigned: true, OpensLacanAct3: true }
+                && (hasDreamFolder || hasLens);
+            if (act2Entry || act3Entry)
+            {
+                int actNumber = act2Entry ? 2 : 3;
+                var redesigned = saved ?? LacanSignifierState.CreateRedesignedAt(
+                    $"LACAN_SIGNIFIER:{run.Rng.Seed}:{actNumber}", actNumber);
+                if (!LacanSignifierFlow.IsRouteConsistent(redesigned, journey)) return null;
+                shared.LacanSignifier = redesigned;
+                Log.Info($"[STS2Philosophers] Presenting redesigned Act {actNumber} fixed Lacan after Freud.");
+                return canonical;
+            }
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

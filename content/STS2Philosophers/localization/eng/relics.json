@@ -261,5 +261,16 @@
   "RICOEUR_DOUBLE_TESTIMONY.flavor": "Let two conflicting accounts confront one another through the crucible of suspicion.",
   "BEAUVOIR_TWO_SIGNATURES.title": "Two Signatures",
   "BEAUVOIR_TWO_SIGNATURES.description": "The first time you play a 0-cost card each turn, gain 8 Vigor and draw 1 card. The first time you play a card costing 2 or more each turn, gain 10 Block and retain your Block at the start of your next turn.",
-  "BEAUVOIR_TWO_SIGNATURES.flavor": "Bound by situation yet free to reshape the armor—freedom is forged in ambiguity."
+  "BEAUVOIR_TWO_SIGNATURES.flavor": "Bound by situation yet free to reshape the armor—freedom is forged in ambiguity.",
+  "FREUD_DREAM_FOLDER.title": "Dream Folder",
+  "FREUD_DREAM_FOLDER.description": "At the end of each turn, randomly press 1 card from your discard pile. At the start of next turn, reveal it: either add it to your hand at 0 cost this turn, or Exhaust it for this combat and draw 2 cards.",
+  "FREUD_DREAM_FOLDER.flavor": "Once you read the disguise dreams and slips wear to pass the censor, the hidden key finally turns.",
+  "FREUD_DREAM_FOLDER.selectionPrompt": "Select to add at 0 cost, or skip to Exhaust and draw 2",
+  "LACAN_REVISED_SLIP.title": "Revised Slip",
+  "LACAN_REVISED_SLIP.description": "The first time you play a single-target Attack each turn, apply 4 Neurosurge to the target and set 1 random other card in your hand to 0 cost this turn. If there are at least 2 enemies, also apply 4 Neurosurge to another random enemy.",
+  "LACAN_REVISED_SLIP.flavor": "Separate the position assigned in the symbolic ledger from the living speaker who utters it.",
+  "BUTLER_REPRINTED_REGISTRY.title": "Reprinted Registry",
+  "BUTLER_REPRINTED_REGISTRY.description": "At the start of each turn, choose 1 card in hand to rewrite its category and reduce its cost by 1 this turn: Attack grants 10 Block when played; Skill deals 12 damage to ALL enemies when played; Power grants 1 Energy and draws 2 cards when played.",
+  "BUTLER_REPRINTED_REGISTRY.flavor": "Because norms endure only through repetition, rewriting today's roll loosens the first knot for tomorrow.",
+  "BUTLER_REPRINTED_REGISTRY.selectionPrompt": "Choose 1 card to rewrite and reduce its cost by 1"
 }

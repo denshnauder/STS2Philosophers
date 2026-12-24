@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -58,9 +59,13 @@ public sealed class FreudUnconscious : EventModel
                 Block("FreudUnconscious entry persistence is unknown."); return;
             }
             if (state.PendingAction != FreudUnconsciousAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved FreudUnconscious choice remains blocked for recovery."); return;
+            }
+            if (state.GrantsDreamFolder && !await EnsureDreamFolderGrantedAsync())
+            {
+                Block("FreudUnconscious could not verify Dream Folder replacement on resume."); return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -92,7 +97,7 @@ public sealed class FreudUnconscious : EventModel
             {
                 Block($"FreudUnconscious prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"FreudUnconscious choice could not commit: {action}."); return;
             }
@@ -106,9 +111,31 @@ public sealed class FreudUnconscious : EventModel
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, FreudUnconsciousState state) =>
-        ReferenceEquals(shared.FreudUnconscious, state) && shared.WesternJourney is { } journey
-        && FreudUnconsciousFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, FreudUnconsciousState state)
+    {
+        if (!ReferenceEquals(shared.FreudUnconscious, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsFolder = state.IsRedesigned && state.PendingAction is FreudUnconsciousAction.ConfirmAct1RecordSlip
+            or FreudUnconsciousAction.ConfirmAct2DreamRewrite;
+        if (!FreudUnconsciousFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsFolder && !await EnsureDreamFolderGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureDreamFolderGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<FreudDreamFolder>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        FreudDreamFolder folder = (FreudDreamFolder)ModelDb.Relic<FreudDreamFolder>().ToMutable();
+        await RelicCmd.Obtain(folder, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<FreudDreamFolder>()) is not null;
+    }
 
     private bool IsActiveRoom(RunState run)
     {
@@ -138,7 +165,9 @@ public sealed class FreudUnconscious : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{FreudUnconsciousFlow.StageKey(stage)}.options.{OptionKey(state, action)}",
-                Array.Empty<IHoverTip>()))
+                action is FreudUnconsciousAction.ConfirmAct1RecordSlip or FreudUnconsciousAction.ConfirmAct2DreamRewrite
+                    ? HoverTipFactory.FromRelic<FreudDreamFolder>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

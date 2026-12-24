@@ -2,8 +2,27 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum ButlerAddressStage { Invitation, Ledger, ResultAmended, ResultAlternative, ResultKept }
-internal enum ButlerAddressAction { None, ObserveLedger, AmendRegistry, AlternativeProcess, KeepLedger, Leave }
+internal enum ButlerAddressStage
+{
+    Invitation, Ledger, ResultAmended, ResultAlternative, ResultKept,
+    // ENC-232 redesigned pages (Version == 2).
+    RedesignedA,
+    RedesignedB,
+    RedesignedC,
+    RedesignedD,
+}
+internal enum ButlerAddressAction
+{
+    None, ObserveLedger, AmendRegistry, AlternativeProcess, KeepLedger, Leave,
+    // ENC-232 redesigned actions (Version == 2).
+    ChooseReprintNewColumns,
+    ChooseSelfDeclaredProcess,
+    ChooseKeepTwoColumns,
+    ConfirmReregister,
+    ConfirmFarewellFromReregister,
+    ConfirmSelfDeclaredProcess,
+    ConfirmFarewell,
+}
 internal enum ButlerAddressJudgment { None, Amended, Alternative, Kept }
 
 // Saved state for Butler's scene. It records only what the player changed in
@@ -14,6 +33,7 @@ internal enum ButlerAddressJudgment { None, Amended, Alternative, Kept }
 internal sealed class ButlerAddressState : IJsonOnDeserialized, IEventGoldCostState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "SIMONE_DE_BEAUVOIR__SELF_AND_OTHER__CORE";
     public const string AdoptedNodeId = "JUDITH_BUTLER__SELF_AND_OTHER__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_193";
@@ -37,6 +57,7 @@ internal sealed class ButlerAddressState : IJsonOnDeserialized, IEventGoldCostSt
     public bool EdgeCommitted { get; set; }
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
+    public bool UpgradeApplied { get; set; }
     public bool CostAttempted { get; set; }
     /// <summary>True when this room follows Lacan's 190/191 line instead of Beauvoir's 193/194.</summary>
     public bool FromLacan { get; set; }
@@ -44,9 +65,32 @@ internal sealed class ButlerAddressState : IJsonOnDeserialized, IEventGoldCostSt
     public decimal CostGoldBefore { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
     public decimal CostGoldAfter { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
 
-    public decimal Cost => Judgment == ButlerAddressJudgment.Amended ? ReprintGoldCost : 0m;
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsReprintedRegistry => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(ButlerAddressAction.ConfirmReregister);
+
+    [JsonIgnore]
+    public bool GrantsDeckUpgrade => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(ButlerAddressAction.ConfirmSelfDeclaredProcess);
+
+    public decimal Cost => !IsRedesigned && Judgment == ButlerAddressJudgment.Amended ? ReprintGoldCost : 0m;
 
     public static ButlerAddressState Create(string instanceId) => new() { InstanceId = instanceId };
+
+    public static ButlerAddressState CreateRedesignedAct3(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 3,
+        FromLacan = true,
+        Stage = ButlerAddressStage.RedesignedA,
+        PendingAction = ButlerAddressAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
 
     public string EffectiveSourceNodeId => FromLacan ? LacanSourceNodeId : SourceNodeId;
     public string EffectiveRequiredEdgeId => FromLacan ? LacanRequiredEdgeId : RequiredEdgeId;
@@ -63,6 +107,28 @@ internal sealed class ButlerAddressState : IJsonOnDeserialized, IEventGoldCostSt
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex != 3
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != ButlerAddressAction.None
+                || PendingAction != ButlerAddressAction.None
+                    && !ButlerAddressFlow.Options(Stage).Contains(PendingAction))
+                return false;
+            var redesignedReplay = CreateRedesignedAct3(InstanceId);
+            foreach (ButlerAddressAction action in ConfirmedActions)
+            {
+                if (redesignedReplay.Closed || !ButlerAddressFlow.Options(redesignedReplay.Stage).Contains(action))
+                    return false;
+                ButlerAddressFlow.Apply(redesignedReplay, action);
+            }
+            return Stage == redesignedReplay.Stage
+                && EdgeCommitted == redesignedReplay.EdgeCommitted
+                && FixedDeclined == redesignedReplay.FixedDeclined
+                && Closed == redesignedReplay.Closed;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || ActIndex is < 1 or > 3
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Judgment)
@@ -92,6 +158,14 @@ internal static class ButlerAddressFlow
             [ButlerAddressAction.AmendRegistry, ButlerAddressAction.AlternativeProcess, ButlerAddressAction.KeepLedger],
         ButlerAddressStage.ResultAmended or ButlerAddressStage.ResultAlternative or ButlerAddressStage.ResultKept =>
             [ButlerAddressAction.Leave],
+        ButlerAddressStage.RedesignedA =>
+            [ButlerAddressAction.ChooseReprintNewColumns, ButlerAddressAction.ChooseSelfDeclaredProcess, ButlerAddressAction.ChooseKeepTwoColumns],
+        ButlerAddressStage.RedesignedB =>
+            [ButlerAddressAction.ConfirmReregister, ButlerAddressAction.ConfirmFarewellFromReregister],
+        ButlerAddressStage.RedesignedC =>
+            [ButlerAddressAction.ConfirmSelfDeclaredProcess],
+        ButlerAddressStage.RedesignedD =>
+            [ButlerAddressAction.ConfirmFarewell],
         _ => [],
     };
 
@@ -118,6 +192,32 @@ internal static class ButlerAddressFlow
                 state.Judgment = ButlerAddressJudgment.Kept; state.FixedDeclined = true;
                 state.Stage = ButlerAddressStage.ResultKept; break;
             case ButlerAddressAction.Leave: state.Closed = true; break;
+            case ButlerAddressAction.ChooseReprintNewColumns:
+                state.Stage = ButlerAddressStage.RedesignedB; break;
+            case ButlerAddressAction.ChooseSelfDeclaredProcess:
+                state.Stage = ButlerAddressStage.RedesignedC; break;
+            case ButlerAddressAction.ChooseKeepTwoColumns:
+                state.Stage = ButlerAddressStage.RedesignedD; break;
+            case ButlerAddressAction.ConfirmReregister:
+                state.Judgment = ButlerAddressJudgment.Amended;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case ButlerAddressAction.ConfirmFarewellFromReregister:
+                state.Judgment = ButlerAddressJudgment.Kept;
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
+            case ButlerAddressAction.ConfirmSelfDeclaredProcess:
+                state.Judgment = ButlerAddressJudgment.Alternative;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case ButlerAddressAction.ConfirmFarewell:
+                state.Judgment = ButlerAddressJudgment.Kept;
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = ButlerAddressAction.None;
@@ -127,6 +227,21 @@ internal static class ButlerAddressFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == ButlerAddressAction.None) return false;
         ButlerAddressAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            if (action is ButlerAddressAction.ConfirmReregister or ButlerAddressAction.ConfirmSelfDeclaredProcess)
+            {
+                if (!journey.CompletedEdgeIds.Contains(state.EffectiveCompletionEdgeId))
+                    graph.TryApply(journey, state.EffectiveCompletionEdgeId);
+            }
+            else if (action is ButlerAddressAction.ConfirmFarewellFromReregister or ButlerAddressAction.ConfirmFarewell)
+            {
+                if (!journey.DeclinedFixedActs.Contains(3))
+                    graph.TryDecline(journey, "Fixed", 3);
+            }
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is ButlerAddressAction.AmendRegistry or ButlerAddressAction.AlternativeProcess;
         bool declines = action == ButlerAddressAction.KeepLedger;
         string completionEdge = state.EffectiveCompletionEdgeId;
@@ -140,8 +255,9 @@ internal static class ButlerAddressFlow
 
     public static bool IsRouteConsistent(ButlerAddressState state, WesternJourneyState journey)
     {
-        if (!state.IsUsable() || journey.RetainedEnding
-            || !journey.CompletedEdgeIds.Contains(state.EffectiveRequiredEdgeId)) return false;
+        if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
+        if (!journey.CompletedEdgeIds.Contains(state.EffectiveRequiredEdgeId)) return false;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EffectiveCompletionEdgeId);
         if (!state.EdgeCommitted && !state.FixedDeclined)
             return journey.LastFixedAct >= 2 && !adopted && !journey.DeclinedFixedActs.Contains(3)
@@ -161,6 +277,10 @@ internal static class ButlerAddressFlow
         ButlerAddressStage.ResultAmended => "RESULT_AMENDED",
         ButlerAddressStage.ResultAlternative => "RESULT_ALTERNATIVE",
         ButlerAddressStage.ResultKept => "RESULT_KEPT",
+        ButlerAddressStage.RedesignedA => "REDESIGNED_A",
+        ButlerAddressStage.RedesignedB => "REDESIGNED_B",
+        ButlerAddressStage.RedesignedC => "REDESIGNED_C",
+        ButlerAddressStage.RedesignedD => "REDESIGNED_D",
         _ => "INVITATION",
     };
 

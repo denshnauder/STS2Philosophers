@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -61,10 +63,15 @@ public sealed class LacanSignifier : EventModel
                 Block("LacanSignifier entry persistence is unknown."); return;
             }
             if (state.PendingAction != LacanSignifierAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved LacanSignifier choice remains blocked for recovery."); return;
             }
+            if (state.GrantsRevisedSlip && !await EnsureRevisedSlipGrantedAsync())
+            {
+                Block("LacanSignifier could not verify Revised Slip replacement on resume."); return;
+            }
+            if (state.GrantsDeckRemoval && !await EnsureDeckRemovalAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"LacanSignifier entry failed: {exception}"); }
@@ -95,7 +102,7 @@ public sealed class LacanSignifier : EventModel
             {
                 Block($"LacanSignifier prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"LacanSignifier choice could not commit: {action}."); return;
             }
@@ -103,22 +110,58 @@ public sealed class LacanSignifier : EventModel
             {
                 Block($"LacanSignifier committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsDeckRemoval && !await EnsureDeckRemovalAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"LacanSignifier choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, LacanSignifierState state) =>
-        ReferenceEquals(shared.LacanSignifier, state) && shared.WesternJourney is { } journey
-        && LacanSignifierFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, LacanSignifierState state)
+    {
+        if (!ReferenceEquals(shared.LacanSignifier, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsSlip = state.IsRedesigned && state.PendingAction is LacanSignifierAction.ConfirmAct2TurnNormRepetition
+            or LacanSignifierAction.ConfirmAct3SplitSpeakerSignifier;
+        if (!LacanSignifierFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsSlip && !await EnsureRevisedSlipGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureRevisedSlipGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<LacanRevisedSlip>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<FreudDreamFolder>())
+            ?? Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        LacanRevisedSlip slip = (LacanRevisedSlip)ModelDb.Relic<LacanRevisedSlip>().ToMutable();
+        await RelicCmd.Obtain(slip, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<LacanRevisedSlip>()) is not null;
+    }
+
+    private async Task<bool> EnsureDeckRemovalAppliedAsync(RunState run, PhilosophyRunState shared, LacanSignifierState state)
+    {
+        if (state.RemovalApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.RemoveSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForRemoval(Owner, prefs);
+        foreach (CardModel card in selected)
+            await CardPileCmd.RemoveFromDeck(card);
+        state.RemovalApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     private bool IsActiveRoom(RunState run)
     {
         int actIndex = 1;
         if (PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.LacanSignifier is { } state)
-            actIndex = state.EdgeId == "WESTERN_EDGE_088" ? 2 : 1;
+            actIndex = state.IsRedesigned ? Math.Max(0, state.ActIndex - 1)
+                : (state.EdgeId == "WESTERN_EDGE_088" ? 2 : 1);
         return RouteEventMapBoundary.IsActiveEvent(run, this, actIndex);
     }
 
@@ -141,7 +184,9 @@ public sealed class LacanSignifier : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{LacanSignifierFlow.StageKey(stage)}.options.{LacanSignifierFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action is LacanSignifierAction.ConfirmAct2TurnNormRepetition or LacanSignifierAction.ConfirmAct3SplitSpeakerSignifier
+                    ? HoverTipFactory.FromRelic<LacanRevisedSlip>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

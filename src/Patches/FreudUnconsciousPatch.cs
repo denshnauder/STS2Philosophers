@@ -28,6 +28,31 @@ internal static class FreudUnconsciousPatch
         FreudUnconsciousState? saved = shared.FreudUnconscious;
         FreudUnconscious? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 1 ? Freud and Act 2 fixed Freud on Descartes Subtlety branch.
+        bool hasSubtletyLens = run.Players[0].Relics.OfType<DescartesThinkingLens>()
+            .Any(relic => relic.ResolveVariant() == DescartesLensVariant.Subtlety);
+        if (hasSubtletyLens && journey is not null)
+        {
+            if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
+            {
+                var act1 = saved ?? FreudUnconsciousState.CreateRedesignedAt($"FREUD_UNCONSCIOUS:{run.Rng.Seed}:1", 1);
+                if (!FreudUnconsciousFlow.IsRouteConsistent(act1, journey)) return null;
+                shared.FreudUnconscious = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 question Freud.");
+                return canonical;
+            }
+            if (FixedEntryScope.Active && run.CurrentActIndex == 1)
+            {
+                var act2 = saved ?? FreudUnconsciousState.CreateRedesignedAt($"FREUD_UNCONSCIOUS:{run.Rng.Seed}:2", 2);
+                if (!FreudUnconsciousFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.FreudUnconscious = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Freud.");
+                return canonical;
+            }
+            return null;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

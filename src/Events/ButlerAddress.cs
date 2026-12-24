@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Gold;
 using MegaCrit.Sts2.Core.Events;
@@ -64,10 +65,15 @@ public sealed class ButlerAddress : EventModel
                 Block("ButlerAddress entry persistence is unknown."); return;
             }
             if (state.PendingAction != ButlerAddressAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved ButlerAddress choice remains blocked for recovery."); return;
             }
+            if (state.GrantsReprintedRegistry && !await EnsureReprintedRegistryGrantedAsync())
+            {
+                Block("ButlerAddress could not verify Reprinted Registry replacement on resume."); return;
+            }
+            if (state.GrantsDeckUpgrade && !await EnsureDeckUpgradeAppliedAsync(run, shared, state)) return;
             if (!await ApplyReprintCostAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -99,7 +105,7 @@ public sealed class ButlerAddress : EventModel
             {
                 Block($"ButlerAddress prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"ButlerAddress choice could not commit: {action}."); return;
             }
@@ -107,6 +113,7 @@ public sealed class ButlerAddress : EventModel
             {
                 Block($"ButlerAddress committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsDeckUpgrade && !await EnsureDeckUpgradeAppliedAsync(run, shared, state)) return;
             if (!await ApplyReprintCostAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -114,9 +121,45 @@ public sealed class ButlerAddress : EventModel
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, ButlerAddressState state) =>
-        ReferenceEquals(shared.ButlerAddress, state) && shared.WesternJourney is { } journey
-        && ButlerAddressFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, ButlerAddressState state)
+    {
+        if (!ReferenceEquals(shared.ButlerAddress, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsRegistry = state.IsRedesigned && state.PendingAction == ButlerAddressAction.ConfirmReregister;
+        if (!ButlerAddressFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsRegistry && !await EnsureReprintedRegistryGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureReprintedRegistryGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<ButlerReprintedRegistry>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<LacanRevisedSlip>())
+            ?? Owner.GetRelicById(ModelDb.GetId<BeauvoirTwoSignatures>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        ButlerReprintedRegistry registry = (ButlerReprintedRegistry)ModelDb.Relic<ButlerReprintedRegistry>().ToMutable();
+        await RelicCmd.Obtain(registry, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<ButlerReprintedRegistry>()) is not null;
+    }
+
+    private async Task<bool> EnsureDeckUpgradeAppliedAsync(RunState run, PhilosophyRunState shared, ButlerAddressState state)
+    {
+        if (state.UpgradeApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.UpgradeSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForUpgrade(Owner, prefs);
+        foreach (CardModel card in selected)
+        {
+            if (card.IsUpgradable)
+                CardCmd.Upgrade(card);
+        }
+        state.UpgradeApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     // The record says which act it belongs to, so the same body can serve the
     // room the boundary opens in the act it names.
@@ -129,7 +172,7 @@ public sealed class ButlerAddress : EventModel
 
     private async Task<bool> ApplyReprintCostAsync(RunState run, PhilosophyRunState shared, ButlerAddressState state)
     {
-        if (state.Stage != ButlerAddressStage.ResultAmended) return true;
+        if (state.IsRedesigned || state.Stage != ButlerAddressStage.ResultAmended) return true;
         EventGoldCostOutcome outcome = await EventGoldCostProtocol.ApplyAsync(
             state,
             () => Owner is null ? null : (decimal?)Owner.Gold,
@@ -171,7 +214,9 @@ public sealed class ButlerAddress : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{ButlerAddressFlow.StageKey(stage)}.options.{ButlerAddressFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == ButlerAddressAction.ConfirmReregister
+                    ? HoverTipFactory.FromRelic<ButlerReprintedRegistry>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

@@ -26,6 +26,19 @@ internal static class ButlerAddressPatch
         ButlerAddressState? saved = shared.ButlerAddress;
         ButlerAddress? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 3 fixed Butler after Act 2 Lacan Page B (holding LacanRevisedSlip).
+        if (FixedEntryScope.Active && run.CurrentActIndex == 2 && journey is not null
+            && shared.LacanSignifier is { IsRedesigned: true, OpensButlerAct3: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<LacanRevisedSlip>()) is not null)
+        {
+            var redesigned = saved ?? ButlerAddressState.CreateRedesignedAct3($"BUTLER_ADDRESS:{run.Rng.Seed}:3");
+            if (!ButlerAddressFlow.IsRouteConsistent(redesigned, journey)) return null;
+            shared.ButlerAddress = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Butler after Act 2 Lacan.");
+            return canonical;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         bool fromLacan = journey is not null
             && (journey.RouteId == "UNCONSCIOUS_AND_NORM"

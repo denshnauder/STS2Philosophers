@@ -63,6 +63,9 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, GadamerLayeredBlueprint>();
         ModHelper.AddModelToPool<EventRelicPool, RicoeurDoubleTestimony>();
         ModHelper.AddModelToPool<EventRelicPool, BeauvoirTwoSignatures>();
+        ModHelper.AddModelToPool<EventRelicPool, FreudDreamFolder>();
+        ModHelper.AddModelToPool<EventRelicPool, LacanRevisedSlip>();
+        ModHelper.AddModelToPool<EventRelicPool, ButlerReprintedRegistry>();
         ModHelper.AddModelToPool<EventRelicPool, DescartesThinkingLens>();
         ModHelper.AddModelToPool<EventRelicPool, AristotleCategoryTablet>();
         ModHelper.AddModelToPool<EventRelicPool, RousseauUncarvedStone>();

@@ -185,6 +185,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckHumeKantKnowledgeAndHusserlAct3Async();
             await CheckLegislationBranchRelicsAsync();
             await CheckIntuitionBranchRelicsAsync();
+            await CheckSubtletyBranchRelicsAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -2917,6 +2918,119 @@ internal static class UnifiedQuestionPoolNativeChecks
             await sig.AfterPlayerTurnStart(ctx, f.Player);
             Check(sig.ShouldClearBlock(f.Player.Creature),
                 "Beauvoir Two Signatures retain-block flag must clear after next turn starts.");
+        }
+    }
+
+    private static async Task CheckSubtletyBranchRelicsAsync()
+    {
+        ModelDb.Inject(typeof(FreudDreamFolder));
+        ModelDb.Inject(typeof(LacanRevisedSlip));
+        ModelDb.Inject(typeof(ButlerReprintedRegistry));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.NeurosurgePower));
+
+        var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
+
+        // 1. FreudDreamFolder: end of turn presses 1 discard card; next turn take to hand at 0 cost OR exhaust + draw 2
+        {
+            var f = NewCombatFixture();
+            var folder = (FreudDreamFolder)ModelDb.Relic<FreudDreamFolder>().ToMutable();
+            Put(folder, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { folder });
+            await folder.BeforeCombatStart();
+
+            CardModel bash = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            f.PlayerState.DiscardPile.AddInternal(bash, silent: true);
+            await folder.AfterSideTurnEnd(ctx, CombatSide.Player, [f.Player.Creature]);
+            Check(!f.PlayerState.DiscardPile.Cards.Contains(bash), "Freud Dream Folder must remove pressed card from discard.");
+
+            await folder.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            var resolveMethod = typeof(FreudDreamFolder).GetMethod("ResolvePressedCardAsync", Methods)!;
+            await (Task<bool>)resolveMethod.Invoke(folder, [ctx, f.Player, (bool?)true])!;
+            Check(f.PlayerState.Hand.Cards.Contains(bash)
+                && folder.TryModifyEnergyCostInCombat(bash, 2m, out decimal zeroCost) && zeroCost == 0m,
+                "Freud Dream Folder taking revealed card must add to hand at 0 cost this turn.");
+
+            // Second turn: exhaust + draw 2
+            CardModel strike = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel d1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            CardModel d2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.DiscardPile.AddInternal(strike, silent: true);
+            f.PlayerState.DrawPile.AddInternal(d1, silent: true);
+            f.PlayerState.DrawPile.AddInternal(d2, silent: true);
+            await folder.AfterSideTurnEnd(ctx, CombatSide.Player, [f.Player.Creature]);
+            await folder.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            int handBefore = f.PlayerState.Hand.Cards.Count;
+            await (Task<bool>)resolveMethod.Invoke(folder, [ctx, f.Player, (bool?)false])!;
+            Check(f.PlayerState.ExhaustPile.Cards.Contains(strike)
+                && f.PlayerState.Hand.Cards.Count == handBefore + 2,
+                "Freud Dream Folder skipping revealed card must Exhaust it and draw 2 cards.");
+        }
+
+        // 2. LacanRevisedSlip: first single-target Attack applies 4 Neurosurge + 0-cost random hand card + 4 Neurosurge to 2nd enemy
+        {
+            var f = NewCombatFixture();
+            var enemy2 = f.AddEnemy(8);
+            var slip = (LacanRevisedSlip)ModelDb.Relic<LacanRevisedSlip>().ToMutable();
+            Put(slip, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { slip });
+            await slip.BeforeCombatStart();
+            await slip.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel strike = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel bash = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            f.PlayerState.Hand.AddInternal(bash, silent: true);
+
+            await slip.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = strike, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(f.Enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.NeurosurgePower>() == 4
+                && enemy2.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.NeurosurgePower>() == 4
+                && slip.TryModifyEnergyCostInCombat(bash, 2m, out decimal freeCost) && freeCost == 0m,
+                "Lacan Revised Slip must apply 4 Neurosurge to target and 2nd enemy and set random other hand card to 0 cost.");
+        }
+
+        // 3. ButlerReprintedRegistry: select 1 hand card -> -1 cost + Attack=+10 Block / Skill=12 AOE / Power=+1 Energy & draw 2
+        {
+            var f = NewCombatFixture();
+            var reg = (ButlerReprintedRegistry)ModelDb.Relic<ButlerReprintedRegistry>().ToMutable();
+            Put(reg, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { reg });
+            await reg.BeforeCombatStart();
+            await reg.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel atk = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            f.PlayerState.Hand.AddInternal(atk, silent: true);
+            var selectMethod = typeof(ButlerReprintedRegistry).GetMethod("SelectCardToRewriteAsync", Methods)!;
+            await (Task<CardModel?>)selectMethod.Invoke(reg, [ctx, f.Player, atk])!;
+            Check(reg.TryModifyEnergyCostInCombat(atk, 2m, out decimal discounted) && discounted == 1m,
+                "Butler Reprinted Registry must discount selected card by 1 this turn.");
+
+            await reg.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = atk, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(f.Player.Creature.Block == 10,
+                "Butler Reprinted Registry must grant 10 Block when rewritten Attack is played.");
+
+            // Next turn: Skill -> 12 damage to ALL enemies
+            await reg.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            CardModel skill = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.Hand.AddInternal(skill, silent: true);
+            await (Task<CardModel?>)selectMethod.Invoke(reg, [ctx, f.Player, skill])!;
+            int enemyHpBefore = f.Enemy.CurrentHp;
+            await reg.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = skill, Player = f.Player, Target = null, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(f.Enemy.CurrentHp == enemyHpBefore - 12,
+                "Butler Reprinted Registry must deal 12 damage to enemies when rewritten Skill is played.");
         }
     }
 }

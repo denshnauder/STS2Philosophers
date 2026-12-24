@@ -2,10 +2,35 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum LacanSignifierStage { Request, Interrupted, ResultClarified, ResultClaimed, ResultUnresolved }
+internal enum LacanSignifierStage
+{
+    Request, Interrupted, ResultClarified, ResultClaimed, ResultUnresolved,
+    // ENC-232 redesigned pages (Version == 2).
+    Act2FixedA,
+    Act2FixedB,
+    Act2FixedC,
+    Act2FixedD,
+    Act3FixedA,
+    Act3FixedB,
+    Act3FixedC,
+    Act3FixedD,
+}
 internal enum LacanSignifierAction
 {
     None, BindKeeper, BindCourier, BindArchivist, Clarify, ClaimNow, RefuseObject, Leave,
+    // ENC-232 redesigned actions (Version == 2).
+    ChooseAct2TraceRegistry,
+    ChooseAct2LeaveDoubtBlank,
+    ChooseAct2PunishCourier,
+    ConfirmAct2TurnNormRepetition,
+    ConfirmAct2KeepUnverifiedGap,
+    ConfirmAct2Farewell,
+    ChooseAct3SplitLines,
+    ChooseAct3LeaveTitleBlank,
+    ChooseAct3ReciteTitle,
+    ConfirmAct3SplitSpeakerSignifier,
+    ConfirmAct3KeepUnverifiedGap,
+    ConfirmAct3Farewell,
 }
 internal enum LacanSignifierStandard { None, Clarified, Claimed, Unresolved }
 internal enum LacanSpeaker { None, Keeper, Courier, Archivist }
@@ -20,6 +45,7 @@ internal enum LacanSpeaker { None, Keeper, Courier, Archivist }
 internal sealed class LacanSignifierState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "SIGMUND_FREUD__SELF_AND_OTHER__CORE";
     public const string AdoptedNodeId = "JACQUES_LACAN__SELF_AND_OTHER__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_087";
@@ -36,6 +62,24 @@ internal sealed class LacanSignifierState : IJsonOnDeserialized
     public bool EdgeCommitted { get; set; }
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
+    public bool RemovalApplied { get; set; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsRevisedSlip => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(LacanSignifierAction.ConfirmAct2TurnNormRepetition)
+            || ConfirmedActions.Contains(LacanSignifierAction.ConfirmAct3SplitSpeakerSignifier));
+
+    [JsonIgnore]
+    public bool GrantsDeckRemoval => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(LacanSignifierAction.ConfirmAct2KeepUnverifiedGap)
+            || ConfirmedActions.Contains(LacanSignifierAction.ConfirmAct3KeepUnverifiedGap));
+
+    [JsonIgnore]
+    public bool OpensButlerAct3 => IsRedesigned && ActIndex == 2 && Closed && EdgeCommitted
+        && ConfirmedActions is not null && ConfirmedActions.Contains(LacanSignifierAction.ConfirmAct2TurnNormRepetition);
 
     public int ActIndex { get; set; } = 2;
     public string EdgeId { get; set; } = CompletionEdgeId;
@@ -53,6 +97,18 @@ internal sealed class LacanSignifierState : IJsonOnDeserialized
     public static LacanSignifierState CreateAt(string instanceId, int actIndex, string edgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId };
 
+    public static LacanSignifierState CreateRedesignedAt(string instanceId, int actIndex) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = actIndex,
+        EdgeId = CompletionEdgeId,
+        Stage = actIndex == 2 ? LacanSignifierStage.Act2FixedA : LacanSignifierStage.Act3FixedA,
+        PendingAction = LacanSignifierAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
+
     public void NormalizeAfterLoad()
     {
         InstanceId ??= string.Empty;
@@ -66,6 +122,28 @@ internal sealed class LacanSignifierState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is not (2 or 3)
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != LacanSignifierAction.None
+                || PendingAction != LacanSignifierAction.None
+                    && !LacanSignifierFlow.Options(Stage).Contains(PendingAction))
+                return false;
+            var redesignedReplay = CreateRedesignedAt(InstanceId, ActIndex);
+            foreach (LacanSignifierAction action in ConfirmedActions)
+            {
+                if (redesignedReplay.Closed || !LacanSignifierFlow.Options(redesignedReplay.Stage).Contains(action))
+                    return false;
+                LacanSignifierFlow.Apply(redesignedReplay, action);
+            }
+            return Stage == redesignedReplay.Stage
+                && EdgeCommitted == redesignedReplay.EdgeCommitted
+                && FixedDeclined == redesignedReplay.FixedDeclined
+                && Closed == redesignedReplay.Closed;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
             || !Enum.IsDefined(Speaker)
@@ -101,6 +179,22 @@ internal static class LacanSignifierFlow
                 LacanSignifierAction.RefuseObject],
         LacanSignifierStage.ResultClarified or LacanSignifierStage.ResultClaimed
             or LacanSignifierStage.ResultUnresolved => [LacanSignifierAction.Leave],
+        LacanSignifierStage.Act2FixedA =>
+            [LacanSignifierAction.ChooseAct2TraceRegistry, LacanSignifierAction.ChooseAct2LeaveDoubtBlank, LacanSignifierAction.ChooseAct2PunishCourier],
+        LacanSignifierStage.Act2FixedB =>
+            [LacanSignifierAction.ConfirmAct2TurnNormRepetition],
+        LacanSignifierStage.Act2FixedC =>
+            [LacanSignifierAction.ConfirmAct2KeepUnverifiedGap],
+        LacanSignifierStage.Act2FixedD =>
+            [LacanSignifierAction.ConfirmAct2Farewell],
+        LacanSignifierStage.Act3FixedA =>
+            [LacanSignifierAction.ChooseAct3SplitLines, LacanSignifierAction.ChooseAct3LeaveTitleBlank, LacanSignifierAction.ChooseAct3ReciteTitle],
+        LacanSignifierStage.Act3FixedB =>
+            [LacanSignifierAction.ConfirmAct3SplitSpeakerSignifier],
+        LacanSignifierStage.Act3FixedC =>
+            [LacanSignifierAction.ConfirmAct3KeepUnverifiedGap],
+        LacanSignifierStage.Act3FixedD =>
+            [LacanSignifierAction.ConfirmAct3Farewell],
         _ => [],
     };
 
@@ -147,6 +241,54 @@ internal static class LacanSignifierFlow
             case LacanSignifierAction.Leave:
                 state.Closed = true;
                 break;
+            case LacanSignifierAction.ChooseAct2TraceRegistry:
+                state.Stage = LacanSignifierStage.Act2FixedB;
+                break;
+            case LacanSignifierAction.ChooseAct2LeaveDoubtBlank:
+                state.Stage = LacanSignifierStage.Act2FixedC;
+                break;
+            case LacanSignifierAction.ChooseAct2PunishCourier:
+                state.Stage = LacanSignifierStage.Act2FixedD;
+                break;
+            case LacanSignifierAction.ConfirmAct2TurnNormRepetition:
+                state.Standard = LacanSignifierStandard.Clarified;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case LacanSignifierAction.ConfirmAct2KeepUnverifiedGap:
+                state.Standard = LacanSignifierStandard.Unresolved;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case LacanSignifierAction.ConfirmAct2Farewell:
+                state.Standard = LacanSignifierStandard.Unresolved;
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
+            case LacanSignifierAction.ChooseAct3SplitLines:
+                state.Stage = LacanSignifierStage.Act3FixedB;
+                break;
+            case LacanSignifierAction.ChooseAct3LeaveTitleBlank:
+                state.Stage = LacanSignifierStage.Act3FixedC;
+                break;
+            case LacanSignifierAction.ChooseAct3ReciteTitle:
+                state.Stage = LacanSignifierStage.Act3FixedD;
+                break;
+            case LacanSignifierAction.ConfirmAct3SplitSpeakerSignifier:
+                state.Standard = LacanSignifierStandard.Clarified;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case LacanSignifierAction.ConfirmAct3KeepUnverifiedGap:
+                state.Standard = LacanSignifierStandard.Unresolved;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case LacanSignifierAction.ConfirmAct3Farewell:
+                state.Standard = LacanSignifierStandard.Unresolved;
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = LacanSignifierAction.None;
@@ -157,6 +299,24 @@ internal static class LacanSignifierFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == LacanSignifierAction.None) return false;
         LacanSignifierAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            if (action is LacanSignifierAction.ConfirmAct2TurnNormRepetition
+                or LacanSignifierAction.ConfirmAct2KeepUnverifiedGap
+                or LacanSignifierAction.ConfirmAct3SplitSpeakerSignifier
+                or LacanSignifierAction.ConfirmAct3KeepUnverifiedGap)
+            {
+                if (!journey.CompletedEdgeIds.Contains(state.EdgeId))
+                    graph.TryApply(journey, state.EdgeId);
+            }
+            else if (action is LacanSignifierAction.ConfirmAct2Farewell or LacanSignifierAction.ConfirmAct3Farewell)
+            {
+                if (!journey.DeclinedFixedActs.Contains(state.ActIndex))
+                    graph.TryDecline(journey, "Fixed", state.ActIndex);
+            }
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is LacanSignifierAction.Clarify or LacanSignifierAction.ClaimNow;
         bool declines = action == LacanSignifierAction.RefuseObject;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
@@ -170,6 +330,7 @@ internal static class LacanSignifierFlow
     public static bool IsRouteConsistent(LacanSignifierState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
         int declined = state.ActIndex;
         if (!state.EdgeCommitted && !state.FixedDeclined)
