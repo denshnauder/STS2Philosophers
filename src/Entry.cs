@@ -72,6 +72,9 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, GorgiasSealedWaxStamp>();
         ModHelper.AddModelToPool<EventRelicPool, OckhamNameScraper>();
         ModHelper.AddModelToPool<EventRelicPool, RussellDefiniteBadge>();
+        ModHelper.AddModelToPool<EventRelicPool, WittgensteinGameRuleCard>();
+        ModHelper.AddModelToPool<EventRelicPool, CarnapTranslationTable>();
+        ModHelper.AddModelToPool<EventRelicPool, AustinWitnessSeal>();
         ModHelper.AddModelToPool<EventRelicPool, RousseauUncarvedStone>();
 
         if (Interlocked.Exchange(ref _harmonyInitialized, 1) == 0)

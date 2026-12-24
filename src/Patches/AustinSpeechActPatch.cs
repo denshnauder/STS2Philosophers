@@ -34,6 +34,31 @@ internal static class AustinSpeechActPatch
         AustinSpeechAct? canonical = TryGetCanonicalEvent();
         if (journey is null || canonical is null || run.VisitedEventIds.Contains(canonical.Id)
             || journey.RetainedEnding) return null;
+
+        // ENC-233: Redesigned Act 3 ? Austin ONLY after Late Wittgenstein's qualifying choice (never from Russell).
+        if (shared.WittgensteinGame is { IsRedesigned: true } witt)
+        {
+            if (fixedEntry || !late) return null;
+            if (!witt.Closed || !witt.AdoptedLateAct3 || witt.RussellOpening) return null;
+            var player = run.Players[0];
+            bool hasEligibleRelic = player.GetRelicById(ModelDb.GetId<WittgensteinGameRuleCard>()) is not null
+                || player.GetRelicById(ModelDb.GetId<CarnapTranslationTable>()) is not null
+                || player.Relics.OfType<AristotleCategoryTablet>()
+                    .Any(relic => relic.ResolveVariant() == AristotleTabletVariant.Diagram);
+            if (!hasEligibleRelic) return null;
+
+            AustinSpeechActState? redesignedSaved = shared.AustinSpeechAct;
+            if (redesignedSaved is { Closed: true }) return null;
+            var redesignedCandidate = redesignedSaved is { IsRedesigned: true }
+                ? redesignedSaved
+                : AustinSpeechActState.CreateRedesigned($"AUSTIN_SPEECH_ACT:{run.Rng.Seed}:3");
+            if (!AustinSpeechActFlow.IsRouteConsistent(redesignedCandidate, journey)) return null;
+            shared.AustinSpeechAct = redesignedCandidate;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 question Austin.");
+            return canonical;
+        }
+
+        // Legacy path preserved below
         int actIndex = late ? 3 : 2;
         if (late)
         {

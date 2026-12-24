@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -58,9 +60,18 @@ public sealed class WittgensteinGame : EventModel
                 Block("WittgensteinGame entry persistence is unknown."); return;
             }
             if (state.PendingAction != WittgensteinGameAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved WittgensteinGame choice remains blocked for recovery."); return;
+            }
+            if (state.GrantsGameRuleCard && !await EnsureGameRuleCardGrantedAsync())
+            {
+                Block("WittgensteinGame could not verify Game Rule Card replacement on resume."); return;
+            }
+            if (state.GrantsCardRemoval && !state.CardRemovalResolved)
+            {
+                await EnsureCardRemovalResolvedAsync(state);
+                await RouteEventMapBoundary.PersistEventAsync(run, shared);
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -92,7 +103,7 @@ public sealed class WittgensteinGame : EventModel
             {
                 Block($"WittgensteinGame prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"WittgensteinGame choice could not commit: {action}."); return;
             }
@@ -106,15 +117,56 @@ public sealed class WittgensteinGame : EventModel
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, WittgensteinGameState state) =>
-        ReferenceEquals(shared.WittgensteinGame, state) && shared.WesternJourney is { } journey
-        && WittgensteinGameFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, WittgensteinGameState state)
+    {
+        if (!ReferenceEquals(shared.WittgensteinGame, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsCard = state.IsRedesigned && state.PendingAction is
+            WittgensteinGameAction.ConfirmAct2EarlyPicture
+            or WittgensteinGameAction.ConfirmAct3LateGame
+            or WittgensteinGameAction.ConfirmAct3RussellPicture;
+        bool grantsRemoval = state.IsRedesigned && state.PendingAction is
+            WittgensteinGameAction.ConfirmAct2EarlyBoundary
+            or WittgensteinGameAction.ConfirmAct3RussellBoundary;
+        if (!WittgensteinGameFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsCard && !await EnsureGameRuleCardGrantedAsync())
+            return false;
+        if (grantsRemoval)
+            await EnsureCardRemovalResolvedAsync(state);
+        return true;
+    }
+
+    private async Task<bool> EnsureGameRuleCardGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<WittgensteinGameRuleCard>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<RussellDefiniteBadge>())
+            ?? Owner.GetRelicById(ModelDb.GetId<CarnapTranslationTable>())
+            ?? Owner.GetRelicById(ModelDb.GetId<AristotleCategoryTablet>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        WittgensteinGameRuleCard card = (WittgensteinGameRuleCard)ModelDb.Relic<WittgensteinGameRuleCard>().ToMutable();
+        await RelicCmd.Obtain(card, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<WittgensteinGameRuleCard>()) is not null;
+    }
+
+    private async Task EnsureCardRemovalResolvedAsync(WittgensteinGameState state)
+    {
+        if (Owner is null || state.CardRemovalResolved) return;
+        state.CardRemovalResolved = true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.RemoveSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForRemoval(Owner, prefs);
+        foreach (CardModel card in selected)
+            await CardPileCmd.RemoveFromDeck(card);
+    }
 
     private bool IsActiveRoom(RunState run)
     {
         if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             || shared?.WittgensteinGame is not { } state) return false;
-        return RouteEventMapBoundary.IsActiveEvent(run, this, state.ActIndex - 1);
+        return RouteEventMapBoundary.IsActiveEvent(run, this, Math.Max(0, state.ActIndex - 1));
     }
 
     private void ShowConfirmedState(WittgensteinGameState state)
@@ -136,7 +188,11 @@ public sealed class WittgensteinGame : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{WittgensteinGameFlow.StageKey(stage)}.options.{WittgensteinGameFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action is WittgensteinGameAction.ConfirmAct2EarlyPicture
+                    or WittgensteinGameAction.ConfirmAct3LateGame
+                    or WittgensteinGameAction.ConfirmAct3RussellPicture
+                    ? HoverTipFactory.FromRelic<WittgensteinGameRuleCard>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

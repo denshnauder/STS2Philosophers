@@ -297,5 +297,17 @@
   "RUSSELL_DEFINITE_BADGE.definite.suffix": " (Definite Description)",
   "RUSSELL_DEFINITE_BADGE.definite.body": "After the first card you play each turn, if your hand contains exactly 1 card of some type (Attack, Skill, or Power), Upgrade that card for this combat, reduce its cost to 0 this turn, and gain 8 Stretch.",
   "RUSSELL_DEFINITE_BADGE.atomism.suffix": " (Logical Atomism)",
-  "RUSSELL_DEFINITE_BADGE.atomism.body": "At the start of combat and whenever you shuffle, add up to 2 singleton cards (cards appearing only once in your piles) from your draw pile to your hand; they deal +6 damage and grant +6 Block this turn."
+  "RUSSELL_DEFINITE_BADGE.atomism.body": "At the start of combat and whenever you shuffle, add up to 2 singleton cards (cards appearing only once in your piles) from your draw pile to your hand; they deal +6 damage and grant +6 Block this turn.",
+  "WITTGENSTEIN_GAME_RULE_CARD.title": "Language-Game Rule Card",
+  "WITTGENSTEIN_GAME_RULE_CARD.description": "At combat start, choose 'Same Cost' or 'Same Type' as this combat's rule. The first time each turn you play 2 consecutive cards matching the rule, return the 2nd card from your discard pile to your hand with 0 cost this turn and gain 4 Thorns.",
+  "WITTGENSTEIN_GAME_RULE_CARD.flavor": "Do not ask what hidden essence lies behind a word; watch how it is used.",
+  "WITTGENSTEIN_GAME_RULE_CARD.selectionPrompt": "Choose this combat's rule: Attack card = Same Cost, Skill card = Same Type",
+  "CARNAP_TRANSLATION_TABLE.title": "Translation Table",
+  "CARNAP_TRANSLATION_TABLE.description": "Each turn you may choose 1 Attack and 1 Skill in your hand (non-X cost) to swap their costs this turn, and increase both cards' damage and Block by +5 this turn.",
+  "CARNAP_TRANSLATION_TABLE.flavor": "Frameworks are tools; intertranslatability and utility matter more than empty metaphysics.",
+  "CARNAP_TRANSLATION_TABLE.selectAttackPrompt": "Choose 1 non-X Attack in hand to swap cost (optional)",
+  "CARNAP_TRANSLATION_TABLE.selectSkillPrompt": "Choose 1 non-X Skill in hand to swap cost with (optional)",
+  "AUSTIN_WITNESS_SEAL.title": "Witness Seal",
+  "AUSTIN_WITNESS_SEAL.description": "The first 2 Power cards you play each combat are played an additional time. The first time each turn you play a card with Exhaust, Retain, or Innate, gain 1 Buffer (up to 3 times per combat) and draw 2 cards.",
+  "AUSTIN_WITNESS_SEAL.flavor": "Once the procedure is complete, the utterance truly becomes an act."
 }

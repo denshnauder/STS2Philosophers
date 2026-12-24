@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace STS2Philosophers;
 
 internal enum CarnapFramework
@@ -14,6 +16,11 @@ internal enum CarnapFrameworkChoiceStage
     ResultTranslated,
     ResultLimited,
     ResultConvenient,
+    // Redesigned ENC-233
+    RedesignInvitation,
+    RedesignTranslateResult,
+    RedesignLimitsResult,
+    RedesignDeclineResult,
 }
 
 internal enum CarnapFrameworkChoiceAction
@@ -25,6 +32,14 @@ internal enum CarnapFrameworkChoiceAction
     PublishLimited,
     KeepConvenient,
     Leave,
+    // Redesigned ENC-233
+    RedesignTranslate,
+    RedesignLimits,
+    RedesignDecline,
+    ConfirmTranslateTable,
+    SkipTranslateTable,
+    ConfirmLimitsUpgrade,
+    LeaveCarnap,
 }
 
 internal enum CarnapFrameworkChoiceOutcome
@@ -40,12 +55,12 @@ internal sealed class CarnapFrameworkChoiceState : IEventGoldCostState
     public const int CurrentVersion = 1;
     public const string SourceNodeId = "ARISTOTLE__LANGUAGE_AND_MEANING__CORE";
     public const string RequiredQuestionAct = "2";
+    public const decimal RedesignTranslateGoldCost = 15m;
 
     public int Version { get; set; } = CurrentVersion;
     public string InstanceId { get; set; } = string.Empty;
-    /// <summary>The node that hosts this extra question (Aristotle legacy or early Wittgenstein).</summary>
+    public bool IsRedesigned { get; set; }
     public string SourceNode { get; set; } = SourceNodeId;
-    /// <summary>Legacy Ockham path requires question 2; early Wittgenstein's fixed room does not.</summary>
     public bool RequiresResolvedQuestion { get; set; } = true;
     public CarnapFrameworkChoiceStage Stage { get; set; }
     public CarnapFrameworkChoiceAction PendingAction { get; set; }
@@ -58,12 +73,30 @@ internal sealed class CarnapFrameworkChoiceState : IEventGoldCostState
     public bool CostPaid { get; set; }
     public decimal CostGoldBefore { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
     public decimal CostGoldAfter { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
+    public bool CardUpgradeResolved { get; set; }
     public bool Closed { get; set; }
+
+    [JsonIgnore]
+    public bool GrantsTranslationTable => IsRedesigned && ConfirmedActions is not null
+        && ConfirmedActions.Contains(CarnapFrameworkChoiceAction.ConfirmTranslateTable);
+
+    [JsonIgnore]
+    public bool GrantsCardUpgrade => IsRedesigned && ConfirmedActions is not null
+        && ConfirmedActions.Contains(CarnapFrameworkChoiceAction.ConfirmLimitsUpgrade);
 
     public static CarnapFrameworkChoiceState Create(string instanceId) => new()
     {
         InstanceId = instanceId,
         Stage = CarnapFrameworkChoiceStage.Rules,
+    };
+
+    public static CarnapFrameworkChoiceState CreateRedesigned(string instanceId) => new()
+    {
+        InstanceId = instanceId,
+        IsRedesigned = true,
+        SourceNode = WittgensteinGameState.AdoptedNodeId,
+        RequiresResolvedQuestion = false,
+        Stage = CarnapFrameworkChoiceStage.RedesignInvitation,
     };
 
     public void NormalizeAfterLoad()
@@ -80,8 +113,24 @@ internal sealed class CarnapFrameworkChoiceState : IEventGoldCostState
             || !Enum.IsDefined(Framework) || !Enum.IsDefined(Outcome)
             || ConfirmedActions is null || ConfirmedActions.Count > 3
             || (CostAttempted && Outcome == CarnapFrameworkChoiceOutcome.None)
-            || (CostPaid && !CostAttempted)
-            || (Stage == CarnapFrameworkChoiceStage.Rules) != (Framework == CarnapFramework.None)
+            || (CostPaid && !CostAttempted)) return false;
+
+        if (IsRedesigned)
+        {
+            CarnapFrameworkChoiceStage replay = CarnapFrameworkChoiceStage.RedesignInvitation;
+            bool closed = false;
+            foreach (CarnapFrameworkChoiceAction action in ConfirmedActions)
+            {
+                if (closed || !CarnapFrameworkChoiceFlow.Options(replay).Contains(action)) return false;
+                replay = CarnapFrameworkChoiceFlow.Next(replay, action);
+                closed = CarnapFrameworkChoiceFlow.ClosesEvent(action);
+            }
+            return replay == Stage && closed == Closed
+                && (PendingAction == CarnapFrameworkChoiceAction.None
+                    || !Closed && CarnapFrameworkChoiceFlow.Options(Stage).Contains(PendingAction));
+        }
+
+        if ((Stage == CarnapFrameworkChoiceStage.Rules) != (Framework == CarnapFramework.None)
             || TranslationBuilt != (Outcome == CarnapFrameworkChoiceOutcome.Translated)
             || CrossFrameworkLimitShown != (Outcome is CarnapFrameworkChoiceOutcome.Limited
                 or CarnapFrameworkChoiceOutcome.Convenient)
@@ -98,27 +147,27 @@ internal sealed class CarnapFrameworkChoiceState : IEventGoldCostState
                 _ => true,
             }) return false;
 
-        CarnapFrameworkChoiceStage replay = CarnapFrameworkChoiceStage.Rules;
+        CarnapFrameworkChoiceStage legacyReplay = CarnapFrameworkChoiceStage.Rules;
         CarnapFramework replayFramework = CarnapFramework.None;
-        bool closed = false;
+        bool legacyClosed = false;
         foreach (CarnapFrameworkChoiceAction action in ConfirmedActions)
         {
-            if (closed || !CarnapFrameworkChoiceFlow.Options(replay).Contains(action)) return false;
+            if (legacyClosed || !CarnapFrameworkChoiceFlow.Options(legacyReplay).Contains(action)) return false;
             replayFramework = action switch
             {
                 CarnapFrameworkChoiceAction.ChooseObservation => CarnapFramework.Observation,
                 CarnapFrameworkChoiceAction.ChooseRegion => CarnapFramework.Region,
                 _ => replayFramework,
             };
-            replay = CarnapFrameworkChoiceFlow.Next(replay, action);
-            closed = action == CarnapFrameworkChoiceAction.Leave;
+            legacyReplay = CarnapFrameworkChoiceFlow.Next(legacyReplay, action);
+            legacyClosed = action == CarnapFrameworkChoiceAction.Leave;
         }
-        return replay == Stage && closed == Closed && replayFramework == Framework
+        return legacyReplay == Stage && legacyClosed == Closed && replayFramework == Framework
             && (PendingAction == CarnapFrameworkChoiceAction.None
                 || !Closed && CarnapFrameworkChoiceFlow.Options(Stage).Contains(PendingAction));
     }
 
-    public decimal Cost => Outcome == CarnapFrameworkChoiceOutcome.Translated ? 15 : 0;
+    public decimal Cost => Outcome == CarnapFrameworkChoiceOutcome.Translated ? RedesignTranslateGoldCost : 0m;
 }
 
 internal static class CarnapFrameworkChoiceFlow
@@ -140,12 +189,22 @@ internal static class CarnapFrameworkChoiceFlow
         Apply(state, action);
         state.ConfirmedActions.Add(action);
         state.PendingAction = CarnapFrameworkChoiceAction.None;
+        if (state.IsRedesigned && !journey.SeenThinkerIds.Contains("RUDOLF_CARNAP"))
+            journey.SeenThinkerIds.Add("RUDOLF_CARNAP");
         return true;
     }
+
+    public static bool ClosesEvent(CarnapFrameworkChoiceAction action) => action is
+        CarnapFrameworkChoiceAction.Leave
+        or CarnapFrameworkChoiceAction.ConfirmTranslateTable
+        or CarnapFrameworkChoiceAction.SkipTranslateTable
+        or CarnapFrameworkChoiceAction.ConfirmLimitsUpgrade
+        or CarnapFrameworkChoiceAction.LeaveCarnap;
 
     public static IReadOnlyList<CarnapFrameworkChoiceAction> Options(CarnapFrameworkChoiceStage stage) =>
         stage switch
         {
+            // Legacy
             CarnapFrameworkChoiceStage.Rules =>
                 [CarnapFrameworkChoiceAction.ChooseObservation, CarnapFrameworkChoiceAction.ChooseRegion],
             CarnapFrameworkChoiceStage.Evidence =>
@@ -155,6 +214,16 @@ internal static class CarnapFrameworkChoiceFlow
             CarnapFrameworkChoiceStage.ResultTranslated or
             CarnapFrameworkChoiceStage.ResultLimited or
             CarnapFrameworkChoiceStage.ResultConvenient => [CarnapFrameworkChoiceAction.Leave],
+            // Redesigned ENC-233
+            CarnapFrameworkChoiceStage.RedesignInvitation =>
+                [CarnapFrameworkChoiceAction.RedesignTranslate, CarnapFrameworkChoiceAction.RedesignLimits,
+                    CarnapFrameworkChoiceAction.RedesignDecline],
+            CarnapFrameworkChoiceStage.RedesignTranslateResult =>
+                [CarnapFrameworkChoiceAction.ConfirmTranslateTable, CarnapFrameworkChoiceAction.SkipTranslateTable],
+            CarnapFrameworkChoiceStage.RedesignLimitsResult =>
+                [CarnapFrameworkChoiceAction.ConfirmLimitsUpgrade],
+            CarnapFrameworkChoiceStage.RedesignDeclineResult =>
+                [CarnapFrameworkChoiceAction.LeaveCarnap],
             _ => [],
         };
 
@@ -172,14 +241,25 @@ internal static class CarnapFrameworkChoiceFlow
                 CarnapFrameworkChoiceStage.ResultConvenient,
             (CarnapFrameworkChoiceStage.ResultTranslated or CarnapFrameworkChoiceStage.ResultLimited
                 or CarnapFrameworkChoiceStage.ResultConvenient, CarnapFrameworkChoiceAction.Leave) => stage,
+            (CarnapFrameworkChoiceStage.RedesignInvitation, CarnapFrameworkChoiceAction.RedesignTranslate) =>
+                CarnapFrameworkChoiceStage.RedesignTranslateResult,
+            (CarnapFrameworkChoiceStage.RedesignInvitation, CarnapFrameworkChoiceAction.RedesignLimits) =>
+                CarnapFrameworkChoiceStage.RedesignLimitsResult,
+            (CarnapFrameworkChoiceStage.RedesignInvitation, CarnapFrameworkChoiceAction.RedesignDecline) =>
+                CarnapFrameworkChoiceStage.RedesignDeclineResult,
+            (_, CarnapFrameworkChoiceAction.ConfirmTranslateTable
+                or CarnapFrameworkChoiceAction.SkipTranslateTable
+                or CarnapFrameworkChoiceAction.ConfirmLimitsUpgrade
+                or CarnapFrameworkChoiceAction.LeaveCarnap) => stage,
             _ => throw new InvalidOperationException($"Invalid Carnap transition {stage}/{action}."),
         };
 
     public static bool IsRouteConsistent(CarnapFrameworkChoiceState state, WesternJourneyState journey)
     {
+        if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         int minimumFixed = state.RequiresResolvedQuestion ? 2 : 3;
-        if (!state.IsUsable() || journey.RetainedEnding
-            || journey.CurrentNodeId != state.SourceNode
+        if (journey.CurrentNodeId != state.SourceNode
             || journey.LastFixedAct < minimumFixed
             || state.RequiresResolvedQuestion && !journey.ResolvedQuestionActs.Contains(2)
             || journey.CompletedEdgeIds.Contains("WESTERN_EDGE_029")
@@ -197,15 +277,7 @@ internal static class CarnapFrameworkChoiceFlow
 
     public static string StageKey(CarnapFrameworkChoiceStage stage) => ToUpperSnake(stage.ToString());
     public static string ActionKey(CarnapFrameworkChoiceAction action) => ToUpperSnake(action.ToString());
-    public static string DescriptionKey(CarnapFrameworkChoiceState state) => state.Stage switch
-    {
-        CarnapFrameworkChoiceStage.Rules => "RULES",
-        CarnapFrameworkChoiceStage.Evidence => "EVIDENCE",
-        CarnapFrameworkChoiceStage.ResultTranslated => "RESULT_TRANSLATED",
-        CarnapFrameworkChoiceStage.ResultLimited => "RESULT_LIMITED",
-        CarnapFrameworkChoiceStage.ResultConvenient => "RESULT_CONVENIENT",
-        _ => "RULES",
-    };
+    public static string DescriptionKey(CarnapFrameworkChoiceState state) => StageKey(state.Stage);
 
     private static void Apply(CarnapFrameworkChoiceState state, CarnapFrameworkChoiceAction action)
     {
@@ -235,6 +307,34 @@ internal static class CarnapFrameworkChoiceFlow
                 state.Stage = CarnapFrameworkChoiceStage.ResultConvenient;
                 break;
             case CarnapFrameworkChoiceAction.Leave:
+                state.Closed = true;
+                break;
+            // Redesigned ENC-233
+            case CarnapFrameworkChoiceAction.RedesignTranslate:
+                state.Stage = CarnapFrameworkChoiceStage.RedesignTranslateResult;
+                break;
+            case CarnapFrameworkChoiceAction.RedesignLimits:
+                state.Stage = CarnapFrameworkChoiceStage.RedesignLimitsResult;
+                break;
+            case CarnapFrameworkChoiceAction.RedesignDecline:
+                state.Stage = CarnapFrameworkChoiceStage.RedesignDeclineResult;
+                break;
+            case CarnapFrameworkChoiceAction.ConfirmTranslateTable:
+                state.TranslationBuilt = true;
+                state.Outcome = CarnapFrameworkChoiceOutcome.Translated;
+                state.Closed = true;
+                break;
+            case CarnapFrameworkChoiceAction.SkipTranslateTable:
+                state.Outcome = CarnapFrameworkChoiceOutcome.Convenient;
+                state.Closed = true;
+                break;
+            case CarnapFrameworkChoiceAction.ConfirmLimitsUpgrade:
+                state.CrossFrameworkLimitShown = true;
+                state.Outcome = CarnapFrameworkChoiceOutcome.Limited;
+                state.Closed = true;
+                break;
+            case CarnapFrameworkChoiceAction.LeaveCarnap:
+                state.Outcome = CarnapFrameworkChoiceOutcome.Convenient;
                 state.Closed = true;
                 break;
         }

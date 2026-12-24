@@ -22,7 +22,7 @@ internal static class CarnapFrameworkChoicePatch
 
     internal static EventModel? TrySelectNative(RunState run)
     {
-        if (!NativeQuestionNodeEvents.IsEntry(run)
+        if (FixedEntryScope.Active || !NativeQuestionNodeEvents.IsEntry(run)
             || run.Players.Count != 1 || run.CurrentActIndex != 1
             || !PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null)
             return null;
@@ -31,6 +31,29 @@ internal static class CarnapFrameworkChoicePatch
         CarnapFrameworkChoice? canonical = TryGetCanonicalEvent();
         if (journey is null || canonical is null || run.VisitedEventIds.Contains(canonical.Id)
             || journey.RetainedEnding) return null;
+
+        // ENC-233: Redesigned Act 2 ? Carnap after Act 2 Early Wittgenstein adoption.
+        if (shared.WittgensteinGame is { IsRedesigned: true } witt)
+        {
+            if (witt.ActIndex != 2 || !witt.Closed || !witt.AdoptedEarlyAct2) return null;
+            var player = run.Players[0];
+            bool hasEligibleRelic = player.GetRelicById(ModelDb.GetId<WittgensteinGameRuleCard>()) is not null
+                || player.Relics.OfType<AristotleCategoryTablet>()
+                    .Any(relic => relic.ResolveVariant() == AristotleTabletVariant.Diagram);
+            if (!hasEligibleRelic) return null;
+
+            CarnapFrameworkChoiceState? redesignedSaved = shared.CarnapFrameworkChoice;
+            if (redesignedSaved is { Closed: true }) return null;
+            var redesignedCandidate = redesignedSaved is { IsRedesigned: true }
+                ? redesignedSaved
+                : CarnapFrameworkChoiceState.CreateRedesigned($"CARNAP_FRAMEWORK_CHOICE:{run.Rng.Seed}:2");
+            if (!CarnapFrameworkChoiceFlow.IsRouteConsistent(redesignedCandidate, journey)) return null;
+            shared.CarnapFrameworkChoice = redesignedCandidate;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 2 question Carnap.");
+            return canonical;
+        }
+
+        // Legacy path preserved below
         bool earlyWittgenstein = journey.CurrentNodeId == WittgensteinGameState.AdoptedNodeId;
         string sourceNode = earlyWittgenstein
             ? WittgensteinGameState.AdoptedNodeId : CarnapFrameworkChoiceState.SourceNodeId;

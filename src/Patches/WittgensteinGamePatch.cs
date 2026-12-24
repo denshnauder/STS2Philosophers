@@ -18,7 +18,10 @@ internal static class WittgensteinGamePatch
         WesternJourneyState? journey = shared.WesternJourney;
         if (journey is null || !WittgensteinGameFlow.IsRouteConsistent(saved, journey)) return null;
         WittgensteinGame? canonical = TryGetCanonicalEvent();
-        return canonical is null || run.VisitedEventIds.Contains(canonical.Id) ? null : canonical;
+        if (canonical is null) return null;
+        // Allow resuming Act 3 Wittgenstein even if Act 2 Early Wittgenstein already marked canonical visited.
+        if (saved.ActIndex < 3 && run.VisitedEventIds.Contains(canonical.Id)) return null;
+        return canonical;
     }
 
     internal static EventModel? TrySelectNative(RunState run)
@@ -30,9 +33,72 @@ internal static class WittgensteinGamePatch
         WittgensteinGameState? saved = shared.WittgensteinGame;
         WittgensteinGame? canonical = TryGetCanonicalEvent();
         if (canonical is null) return null;
-        // The same event class owns the early act-two room and the late act-three
-        // room. A completed early room must not mark the whole person as visited:
-        // the late fixed phase is a new act with its own state.
+
+        // ENC-233: Redesigned Act 2 Early Wittgenstein (Diagram branch) and Act 3 Wittgenstein (2 distinct openings).
+        var player = run.Players[0];
+        bool hasDiagramTablet = player.Relics.OfType<AristotleCategoryTablet>()
+            .Any(relic => relic.ResolveVariant() == AristotleTabletVariant.Diagram);
+        bool hasRuleCard = player.GetRelicById(ModelDb.GetId<WittgensteinGameRuleCard>()) is not null;
+        bool hasTranslationTable = player.GetRelicById(ModelDb.GetId<CarnapTranslationTable>()) is not null;
+        bool hasRussellBadge = player.GetRelicById(ModelDb.GetId<RussellDefiniteBadge>()) is not null;
+
+        if (journey is not null && (hasDiagramTablet || hasRuleCard || hasTranslationTable
+            || hasRussellBadge || saved is { IsRedesigned: true }))
+        {
+            if (!fixedEntry) return null;
+
+            // Act 2 fixed: Early Wittgenstein (from Aristotle Diagram branch)
+            if (run.CurrentActIndex == 1 && hasDiagramTablet)
+            {
+                if (saved is { Closed: true } || run.VisitedEventIds.Contains(canonical.Id)) return null;
+                var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
+                    ? saved
+                    : WittgensteinGameState.CreateRedesignedAct2Early($"WITTGENSTEIN_GAME:{run.Rng.Seed}:2");
+                if (!WittgensteinGameFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.WittgensteinGame = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 Early Wittgenstein.");
+                return canonical;
+            }
+
+            // Act 3 fixed: Late Wittgenstein (from Act 2 Early Wittgenstein) OR Picture & Expression (from Act 2 Russell)
+            if (run.CurrentActIndex == 2)
+            {
+                // No duplicate in Act 3!
+                if (saved is { IsRedesigned: true, ActIndex: 3, Closed: true }) return null;
+
+                if (saved is { IsRedesigned: true, ActIndex: 3, Closed: false })
+                {
+                    if (!WittgensteinGameFlow.IsRouteConsistent(saved, journey)) return null;
+                    return canonical;
+                }
+
+                // Opening 1: Late Wittgenstein (Language Games) after Act 2 Early Wittgenstein adoption
+                if (saved is { IsRedesigned: true, ActIndex: 2, Closed: true, AdoptedEarlyAct2: true }
+                    && (hasRuleCard || hasTranslationTable || hasDiagramTablet))
+                {
+                    var act3Late = WittgensteinGameState.CreateRedesignedAct3Late($"WITTGENSTEIN_GAME:{run.Rng.Seed}:3");
+                    if (!WittgensteinGameFlow.IsRouteConsistent(act3Late, journey)) return null;
+                    shared.WittgensteinGame = act3Late;
+                    Log.Info("[STS2Philosophers] Presenting redesigned Act 3 Late Wittgenstein.");
+                    return canonical;
+                }
+
+                // Opening 2: Picture & Expression after Act 2 Russell adoption (either badge variant)
+                if (saved is null
+                    && shared.RussellAnalysis is { IsRedesigned: true, ActIndex: 2, Closed: true, Adopted: true }
+                    && hasRussellBadge)
+                {
+                    var act3Russell = WittgensteinGameState.CreateRedesignedAct3Russell($"WITTGENSTEIN_GAME:{run.Rng.Seed}:3");
+                    if (!WittgensteinGameFlow.IsRouteConsistent(act3Russell, journey)) return null;
+                    shared.WittgensteinGame = act3Russell;
+                    Log.Info("[STS2Philosophers] Presenting redesigned Act 3 Wittgenstein (Russell opening).");
+                    return canonical;
+                }
+            }
+            return null;
+        }
+
+        // Legacy path preserved below
         bool lateFixedPhase = fixedEntry && run.CurrentActIndex == 2;
         if (!lateFixedPhase && run.VisitedEventIds.Contains(canonical.Id)) return null;
         if (fixedEntry)

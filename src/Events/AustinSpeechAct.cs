@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Gold;
 using MegaCrit.Sts2.Core.Events;
@@ -70,6 +71,16 @@ public sealed class AustinSpeechAct : EventModel
                 return;
             }
             if (!await ApplyCostAsync(run, shared, state)) return;
+            if (state.GrantsWitnessSeal && !await EnsureWitnessSealGrantedAsync())
+            {
+                Block("AustinSpeechAct could not verify Witness Seal replacement on resume.");
+                return;
+            }
+            if (state.GrantsCardRemoval && !state.CardRemovalResolved)
+            {
+                await EnsureCardRemovalResolvedAsync(state);
+                await RouteEventMapBoundary.PersistEventAsync(run, shared);
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -119,6 +130,16 @@ public sealed class AustinSpeechAct : EventModel
                 return;
             }
             if (!await ApplyCostAsync(run, shared, state)) return;
+            if (state.GrantsWitnessSeal && !await EnsureWitnessSealGrantedAsync())
+            {
+                Block("AustinSpeechAct could not grant Witness Seal.");
+                return;
+            }
+            if (state.GrantsCardRemoval && !state.CardRemovalResolved)
+            {
+                await EnsureCardRemovalResolvedAsync(state);
+                await RouteEventMapBoundary.PersistEventAsync(run, shared);
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -134,7 +155,7 @@ public sealed class AustinSpeechAct : EventModel
     private async Task<bool> ApplyCostAsync(RunState run, PhilosophyRunState shared,
         AustinSpeechActState state)
     {
-        if (state.Outcome == AustinSpeechActOutcome.None) return true;
+        if (state.Outcome == AustinSpeechActOutcome.None || state.Cost <= 0m) return true;
         EventGoldCostOutcome outcome = await EventGoldCostProtocol.ApplyAsync(
             state,
             () => Owner is null ? null : (decimal?)Owner.Gold,
@@ -153,6 +174,31 @@ public sealed class AustinSpeechAct : EventModel
         }
     }
 
+    private async Task<bool> EnsureWitnessSealGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<AustinWitnessSeal>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<WittgensteinGameRuleCard>())
+            ?? Owner.GetRelicById(ModelDb.GetId<CarnapTranslationTable>())
+            ?? Owner.GetRelicById(ModelDb.GetId<AristotleCategoryTablet>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        AustinWitnessSeal seal = (AustinWitnessSeal)ModelDb.Relic<AustinWitnessSeal>().ToMutable();
+        await RelicCmd.Obtain(seal, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<AustinWitnessSeal>()) is not null;
+    }
+
+    private async Task EnsureCardRemovalResolvedAsync(AustinSpeechActState state)
+    {
+        if (Owner is null || state.CardRemovalResolved) return;
+        state.CardRemovalResolved = true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.RemoveSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForRemoval(Owner, prefs);
+        foreach (CardModel card in selected)
+            await CardPileCmd.RemoveFromDeck(card);
+    }
+
     private static bool CommitPending(PhilosophyRunState shared, AustinSpeechActState state) =>
         ReferenceEquals(shared.AustinSpeechAct, state)
         && shared.WesternJourney is { } journey
@@ -162,7 +208,7 @@ public sealed class AustinSpeechAct : EventModel
     {
         if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             || shared?.AustinSpeechAct is not { } state) return false;
-        return RouteEventMapBoundary.IsActiveEvent(run, this, state.ActIndex - 1);
+        return RouteEventMapBoundary.IsActiveEvent(run, this, Math.Max(0, state.ActIndex - 1));
     }
 
     private void ShowConfirmedState(AustinSpeechActState state)
@@ -185,7 +231,9 @@ public sealed class AustinSpeechAct : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{AustinSpeechActFlow.StageKey(stage)}.options.{AustinSpeechActFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == AustinSpeechActAction.ConfirmWitnessSeal
+                    ? HoverTipFactory.FromRelic<AustinWitnessSeal>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

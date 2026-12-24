@@ -188,6 +188,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckSubtletyBranchRelicsAsync();
             await CheckAristotleTabletVariantsAsync();
             await CheckAristotleBLineAsync();
+            await CheckAristotleCLineAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -3308,6 +3309,124 @@ internal static class UnifiedQuestionPoolNativeChecks
             Check(atomBadge.ModifyDamageAdditive(f2.Enemy, 8m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, f2.Player.Creature, single1, null) == 6m
                 && atomBadge.ModifyBlockAdditive(f2.Player.Creature, 5m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, single2, null) == 6m,
                 "RussellDefiniteBadge (LogicalAtomism) must grant +6 damage and +6 Block to pulled singletons.");
+        }
+    }
+
+    private static async Task CheckAristotleCLineAsync()
+    {
+        ModelDb.Inject(typeof(WittgensteinGameRuleCard));
+        ModelDb.Inject(typeof(CarnapTranslationTable));
+        ModelDb.Inject(typeof(AustinWitnessSeal));
+        ModelDb.Inject(typeof(WittgensteinGame));
+        ModelDb.Inject(typeof(CarnapFrameworkChoice));
+        ModelDb.Inject(typeof(AustinSpeechAct));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.ThornsPower));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.BufferPower));
+
+        var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
+
+        // 1. WittgensteinGameRuleCard: SameCost rule -> 2 consecutive 1-cost cards returns 2nd from discard at 0 cost + 4 Thorns
+        {
+            var f = NewCombatFixture();
+            var rule = (WittgensteinGameRuleCard)ModelDb.Relic<WittgensteinGameRuleCard>().ToMutable();
+            Put(rule, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { rule });
+            await rule.BeforeCombatStart();
+            await rule.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            var chooseMethod = typeof(WittgensteinGameRuleCard).GetMethod("HandleCombatStartRuleChoiceAsync", Methods)!;
+            var ruleEnumType = T("WittgensteinRuleKind");
+            object sameCost = Enum.Parse(ruleEnumType, "SameCost");
+            await (Task)chooseMethod.Invoke(rule, [ctx, f.Player, sameCost, false])!;
+
+            CardModel c1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel c2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.DiscardPile.AddInternal(c2, silent: true);
+
+            await rule.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = c1, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            await rule.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = c2, Player = f.Player, Target = null, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 1, PlayCount = 1,
+            });
+            Check(f.PlayerState.Hand.Cards.Contains(c2)
+                && rule.TryModifyEnergyCostInCombat(c2, 1m, out decimal zeroCost) && zeroCost == 0m
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.ThornsPower>() == 4,
+                "WittgensteinGameRuleCard must return 2nd matching card at 0 cost and grant 4 Thorns.");
+        }
+
+        // 2. CarnapTranslationTable: swap cost of 1 Attack (Bash=2) and 1 Skill (Defend=1) + +5 damage & +5 Block
+        {
+            var f = NewCombatFixture();
+            var table = (CarnapTranslationTable)ModelDb.Relic<CarnapTranslationTable>().ToMutable();
+            Put(table, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { table });
+            await table.BeforeCombatStart();
+            await table.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel bash = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            CardModel defend = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.Hand.AddInternal(bash, silent: true);
+            f.PlayerState.Hand.AddInternal(defend, silent: true);
+
+            var swapMethod = typeof(CarnapTranslationTable).GetMethod("HandleTurnSwapAsync", Methods)!;
+            bool swapped = await (Task<bool>)swapMethod.Invoke(table, [ctx, f.Player, bash, defend, false])!;
+            Check(swapped
+                && table.TryModifyEnergyCostInCombat(bash, 2m, out decimal newBash) && newBash == 1m
+                && table.TryModifyEnergyCostInCombat(defend, 1m, out decimal newDefend) && newDefend == 2m
+                && table.ModifyDamageAdditive(f.Enemy, 8m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, f.Player.Creature, bash, null) == 5m
+                && table.ModifyBlockAdditive(f.Player.Creature, 5m, MegaCrit.Sts2.Core.ValueProps.ValueProp.Move, defend, null) == 5m,
+                "CarnapTranslationTable must swap Attack/Skill costs and grant +5 damage and +5 Block.");
+        }
+
+        // 3. AustinWitnessSeal: first 2 Powers replay (+1 playCount); keyword card grants 1 Buffer (max 3) + draw 2
+        {
+            var f = NewCombatFixture();
+            var seal = (AustinWitnessSeal)ModelDb.Relic<AustinWitnessSeal>().ToMutable();
+            Put(seal, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { seal });
+            await seal.BeforeCombatStart();
+            await seal.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel inflame = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Inflame))), f.Player);
+            Check(seal.ModifyCardPlayCount(inflame, null, 1) == 2, "AustinWitnessSeal must replay 1st Power.");
+            await seal.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = inflame, Player = f.Player, Target = null, ResultPile = PileType.None,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 2,
+            });
+            Check(seal.ModifyCardPlayCount(inflame, null, 1) == 2, "AustinWitnessSeal must replay 2nd Power.");
+            await seal.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = inflame, Player = f.Player, Target = null, ResultPile = PileType.None,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 2,
+            });
+            Check(seal.ModifyCardPlayCount(inflame, null, 1) == 1, "AustinWitnessSeal must NOT replay 3rd Power.");
+
+            CardModel exhaustCard = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            MegaCrit.Sts2.Core.Commands.CardCmd.ApplyKeyword(exhaustCard, CardKeyword.Exhaust);
+            CardModel d1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            CardModel d2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(d1, silent: true);
+            f.PlayerState.DrawPile.AddInternal(d2, silent: true);
+            int handBefore = f.PlayerState.Hand.Cards.Count;
+            await seal.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = exhaustCard, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Exhaust,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.BufferPower>() == 1
+                && f.PlayerState.Hand.Cards.Count == handBefore + 2,
+                "AustinWitnessSeal must grant 1 Buffer and draw 2 cards on first Exhaust/Retain/Innate card each turn.");
         }
     }
 }

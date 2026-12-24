@@ -297,5 +297,17 @@
   "RUSSELL_DEFINITE_BADGE.definite.suffix": "（唯一指称）",
   "RUSSELL_DEFINITE_BADGE.definite.body": "每回合你首次打出牌后，若手中恰巧只有1张某类型的牌（攻击、技能或能力），使该牌在本场战斗中升级、本回合耗能变为0，并使你获得8点拉伸。",
   "RUSSELL_DEFINITE_BADGE.atomism.suffix": "（逻辑原子）",
-  "RUSSELL_DEFINITE_BADGE.atomism.body": "每场战斗开始及每次洗牌时，从抽牌堆将至多2张牌堆中仅此1张的独份牌加入手中，且它们本回合造成的伤害与获得的格挡提高6点。"
+  "RUSSELL_DEFINITE_BADGE.atomism.body": "每场战斗开始及每次洗牌时，从抽牌堆将至多2张牌堆中仅此1张的独份牌加入手中，且它们本回合造成的伤害与获得的格挡提高6点。",
+  "WITTGENSTEIN_GAME_RULE_CARD.title": "游戏规则卡",
+  "WITTGENSTEIN_GAME_RULE_CARD.description": "每场战斗开始时选择「同费」或「同类」作为本场规则；每回合你首次连续打出2张满足规则的牌时，将后一张牌从弃牌堆拿回手中，本回合耗能变为0，并使你获得4点荆棘。",
+  "WITTGENSTEIN_GAME_RULE_CARD.flavor": "别问词的背后藏着什么神秘本质，看它在人手里怎么用就是了。",
+  "WITTGENSTEIN_GAME_RULE_CARD.selectionPrompt": "选择本场规则：攻击示例代表「同费」，技能示例代表「同类」",
+  "CARNAP_TRANSLATION_TABLE.title": "翻译对照表",
+  "CARNAP_TRANSLATION_TABLE.description": "每回合可选择手中1张攻击牌与1张技能牌互换本回合费用（X费不可选），并使这两张牌本回合造成的伤害与获得的格挡各提高5点。",
+  "CARNAP_TRANSLATION_TABLE.flavor": "框架只是工具，能互译、能派上用场，比空谈谁更实在要紧得多。",
+  "CARNAP_TRANSLATION_TABLE.selectAttackPrompt": "选择手中1张非X费攻击牌参与费用互换（可跳过）",
+  "CARNAP_TRANSLATION_TABLE.selectSkillPrompt": "选择手中1张非X费技能牌与之互换本回合费用（可跳过）",
+  "AUSTIN_WITNESS_SEAL.title": "见证封签",
+  "AUSTIN_WITNESS_SEAL.description": "每场战斗你打出的前2张能力牌额外打出一次；每回合你首次打出带有消耗、保留或固有词条的牌时，获得1层缓冲（每场战斗至多3次）并抽2张牌。",
+  "AUSTIN_WITNESS_SEAL.flavor": "程序补全了，话语这才真正成了行动。"
 }

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace STS2Philosophers;
 
 internal enum AustinSpeechActStage
@@ -7,6 +9,11 @@ internal enum AustinSpeechActStage
     ResultCompleted,
     ResultWithdrawn,
     ResultPending,
+    // Redesigned ENC-233
+    RedesignInvitation,
+    RedesignCompleteResult,
+    RedesignWithdrawResult,
+    RedesignIgnoreResult,
 }
 
 internal enum AustinSpeechActAction
@@ -19,6 +26,14 @@ internal enum AustinSpeechActAction
     Withdraw,
     RecordPromise,
     Leave,
+    // Redesigned ENC-233
+    RedesignComplete,
+    RedesignWithdraw,
+    RedesignIgnore,
+    ConfirmWitnessSeal,
+    LeaveAustinB,
+    ConfirmWithdrawRemove,
+    LeaveAustinD,
 }
 
 internal enum AustinSpeechActOutcome
@@ -37,6 +52,7 @@ internal sealed class AustinSpeechActState : IEventGoldCostState
 
     public int Version { get; set; } = CurrentVersion;
     public string InstanceId { get; set; } = string.Empty;
+    public bool IsRedesigned { get; set; }
     public int ActIndex { get; set; } = 2;
     public AustinSpeechActStage Stage { get; set; }
     public AustinSpeechActAction PendingAction { get; set; }
@@ -53,7 +69,16 @@ internal sealed class AustinSpeechActState : IEventGoldCostState
     public bool CostPaid { get; set; }
     public decimal CostGoldBefore { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
     public decimal CostGoldAfter { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
+    public bool CardRemovalResolved { get; set; }
     public bool Closed { get; set; }
+
+    [JsonIgnore]
+    public bool GrantsWitnessSeal => IsRedesigned && ConfirmedActions is not null
+        && ConfirmedActions.Contains(AustinSpeechActAction.ConfirmWitnessSeal);
+
+    [JsonIgnore]
+    public bool GrantsCardRemoval => IsRedesigned && ConfirmedActions is not null
+        && ConfirmedActions.Contains(AustinSpeechActAction.ConfirmWithdrawRemove);
 
     public static AustinSpeechActState Create(string instanceId) => CreateAt(instanceId, 2);
 
@@ -62,6 +87,14 @@ internal sealed class AustinSpeechActState : IEventGoldCostState
         InstanceId = instanceId,
         ActIndex = actIndex,
         Stage = AustinSpeechActStage.Station,
+    };
+
+    public static AustinSpeechActState CreateRedesigned(string instanceId) => new()
+    {
+        InstanceId = instanceId,
+        IsRedesigned = true,
+        ActIndex = 3,
+        Stage = AustinSpeechActStage.RedesignInvitation,
     };
 
     public void NormalizeAfterLoad()
@@ -76,7 +109,25 @@ internal sealed class AustinSpeechActState : IEventGoldCostState
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || !Enum.IsDefined(Outcome) || ConfirmedActions is null
-            || ConfirmedActions.Count > 6 || CheckCount is < 0 or > 2
+            || ConfirmedActions.Count > 6) return false;
+
+        if (IsRedesigned)
+        {
+            AustinSpeechActStage replay = AustinSpeechActStage.RedesignInvitation;
+            bool closed = false;
+            foreach (AustinSpeechActAction action in ConfirmedActions)
+            {
+                if (closed || !Available(replay, 0, false, false, false).Contains(action))
+                    return false;
+                replay = Next(replay, 0, action);
+                closed = ClosesEvent(action);
+            }
+            return replay == Stage && closed == Closed
+                && (PendingAction == AustinSpeechActAction.None
+                    || !Closed && Available(Stage, 0, false, false, false).Contains(PendingAction));
+        }
+
+        if (CheckCount is < 0 or > 2
             || (CostAttempted && Outcome == AustinSpeechActOutcome.None)
             || (CostPaid && !CostAttempted)
             || UnauthorizedSignatureDiscovered != (CheckCount == 2)
@@ -92,12 +143,12 @@ internal sealed class AustinSpeechActState : IEventGoldCostState
                 _ => true,
             }) return false;
 
-        AustinSpeechActStage replay = AustinSpeechActStage.Station;
+        AustinSpeechActStage legacyReplay = AustinSpeechActStage.Station;
         int checks = 0;
-        bool authorization = false, presence = false, procedure = false, closed = false;
+        bool authorization = false, presence = false, procedure = false, legacyClosed = false;
         foreach (AustinSpeechActAction action in ConfirmedActions)
         {
-            if (closed || !Available(replay, checks, authorization, presence, procedure).Contains(action))
+            if (legacyClosed || !Available(legacyReplay, checks, authorization, presence, procedure).Contains(action))
                 return false;
             switch (action)
             {
@@ -108,10 +159,10 @@ internal sealed class AustinSpeechActState : IEventGoldCostState
                 case AustinSpeechActAction.CheckProcedure:
                     procedure = true; checks++; break;
             }
-            replay = Next(replay, checks, action);
-            closed = action == AustinSpeechActAction.Leave;
+            legacyReplay = Next(legacyReplay, checks, action);
+            legacyClosed = action == AustinSpeechActAction.Leave;
         }
-        return replay == Stage && closed == Closed && checks == CheckCount
+        return legacyReplay == Stage && legacyClosed == Closed && checks == CheckCount
             && authorization == AuthorizationChecked && presence == PresenceChecked
             && procedure == ProcedureChecked
             && (PendingAction == AustinSpeechActAction.None
@@ -119,7 +170,14 @@ internal sealed class AustinSpeechActState : IEventGoldCostState
                     PresenceChecked, ProcedureChecked).Contains(PendingAction));
     }
 
-    public decimal Cost => Outcome == AustinSpeechActOutcome.Withdrawn ? 10 : 0;
+    public decimal Cost => !IsRedesigned && Outcome == AustinSpeechActOutcome.Withdrawn ? 10m : 0m;
+
+    public static bool ClosesEvent(AustinSpeechActAction action) => action is
+        AustinSpeechActAction.Leave
+        or AustinSpeechActAction.ConfirmWitnessSeal
+        or AustinSpeechActAction.LeaveAustinB
+        or AustinSpeechActAction.ConfirmWithdrawRemove
+        or AustinSpeechActAction.LeaveAustinD;
 
     public static IReadOnlyList<AustinSpeechActAction> Available(AustinSpeechActStage stage,
         int checkCount, bool authorization, bool presence, bool procedure) => stage switch
@@ -142,6 +200,16 @@ internal sealed class AustinSpeechActState : IEventGoldCostState
                 AustinSpeechActAction.RecordPromise],
         AustinSpeechActStage.ResultCompleted or AustinSpeechActStage.ResultWithdrawn
             or AustinSpeechActStage.ResultPending => [AustinSpeechActAction.Leave],
+        // Redesigned ENC-233
+        AustinSpeechActStage.RedesignInvitation =>
+            [AustinSpeechActAction.RedesignComplete, AustinSpeechActAction.RedesignWithdraw,
+                AustinSpeechActAction.RedesignIgnore],
+        AustinSpeechActStage.RedesignCompleteResult =>
+            [AustinSpeechActAction.ConfirmWitnessSeal, AustinSpeechActAction.LeaveAustinB],
+        AustinSpeechActStage.RedesignWithdrawResult =>
+            [AustinSpeechActAction.ConfirmWithdrawRemove],
+        AustinSpeechActStage.RedesignIgnoreResult =>
+            [AustinSpeechActAction.LeaveAustinD],
         _ => [],
     };
 
@@ -160,6 +228,15 @@ internal sealed class AustinSpeechActState : IEventGoldCostState
             AustinSpeechActStage.ResultPending,
         (AustinSpeechActStage.ResultCompleted or AustinSpeechActStage.ResultWithdrawn
             or AustinSpeechActStage.ResultPending, AustinSpeechActAction.Leave) => stage,
+        // Redesigned ENC-233
+        (AustinSpeechActStage.RedesignInvitation, AustinSpeechActAction.RedesignComplete) =>
+            AustinSpeechActStage.RedesignCompleteResult,
+        (AustinSpeechActStage.RedesignInvitation, AustinSpeechActAction.RedesignWithdraw) =>
+            AustinSpeechActStage.RedesignWithdrawResult,
+        (AustinSpeechActStage.RedesignInvitation, AustinSpeechActAction.RedesignIgnore) =>
+            AustinSpeechActStage.RedesignIgnoreResult,
+        (_, AustinSpeechActAction.ConfirmWitnessSeal or AustinSpeechActAction.LeaveAustinB
+            or AustinSpeechActAction.ConfirmWithdrawRemove or AustinSpeechActAction.LeaveAustinD) => stage,
         _ => throw new InvalidOperationException($"Invalid Austin transition {stage}/{action}."),
     };
 }
@@ -187,12 +264,15 @@ internal static class AustinSpeechActFlow
         Apply(state, action);
         state.ConfirmedActions.Add(action);
         state.PendingAction = AustinSpeechActAction.None;
+        if (state.IsRedesigned && !journey.SeenThinkerIds.Contains("JOHN_LANGSHAW_AUSTIN"))
+            journey.SeenThinkerIds.Add("JOHN_LANGSHAW_AUSTIN");
         return true;
     }
 
     public static bool IsRouteConsistent(AustinSpeechActState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         if (state.ActIndex == 3)
         {
             if (journey.CurrentNodeId != AustinSpeechActState.LateSourceNodeId
@@ -219,11 +299,7 @@ internal static class AustinSpeechActFlow
     public static string DescriptionKey(AustinSpeechActState state) => state.Stage switch
     {
         AustinSpeechActStage.Station => state.CheckCount == 0 ? "STATION" : "STATION_CHECKED",
-        AustinSpeechActStage.Evidence => "EVIDENCE",
-        AustinSpeechActStage.ResultCompleted => "RESULT_COMPLETED",
-        AustinSpeechActStage.ResultWithdrawn => "RESULT_WITHDRAWN",
-        AustinSpeechActStage.ResultPending => "RESULT_PENDING",
-        _ => "STATION",
+        _ => StageKey(state.Stage),
     };
 
     private static void Apply(AustinSpeechActState state, AustinSpeechActAction action)
@@ -251,6 +327,29 @@ internal static class AustinSpeechActFlow
                 state.Stage = AustinSpeechActStage.ResultPending;
                 break;
             case AustinSpeechActAction.Leave:
+                state.Closed = true;
+                break;
+            // Redesigned ENC-233
+            case AustinSpeechActAction.RedesignComplete:
+                state.Stage = AustinSpeechActStage.RedesignCompleteResult;
+                break;
+            case AustinSpeechActAction.RedesignWithdraw:
+                state.Stage = AustinSpeechActStage.RedesignWithdrawResult;
+                break;
+            case AustinSpeechActAction.RedesignIgnore:
+                state.Stage = AustinSpeechActStage.RedesignIgnoreResult;
+                break;
+            case AustinSpeechActAction.ConfirmWitnessSeal:
+                state.Outcome = AustinSpeechActOutcome.Completed;
+                state.Closed = true;
+                break;
+            case AustinSpeechActAction.ConfirmWithdrawRemove:
+                state.Outcome = AustinSpeechActOutcome.Withdrawn;
+                state.Closed = true;
+                break;
+            case AustinSpeechActAction.LeaveAustinB:
+            case AustinSpeechActAction.LeaveAustinD:
+                state.Outcome = AustinSpeechActOutcome.Pending;
                 state.Closed = true;
                 break;
         }

@@ -285,5 +285,8 @@
     <Compile Include="..\..\src\Relics\Gorgias\GorgiasSealedWaxStampState.cs" Link="GorgiasSealedWaxStampState.cs" />
     <Compile Include="..\..\src\Relics\Ockham\OckhamNameScraperState.cs" Link="OckhamNameScraperState.cs" />
     <Compile Include="..\..\src\Relics\Russell\RussellDefiniteBadgeState.cs" Link="RussellDefiniteBadgeState.cs" />
+    <Compile Include="..\..\src\Relics\Wittgenstein\WittgensteinGameRuleCardState.cs" Link="WittgensteinGameRuleCardState.cs" />
+    <Compile Include="..\..\src\Relics\Carnap\CarnapTranslationTableState.cs" Link="CarnapTranslationTableState.cs" />
+    <Compile Include="..\..\src\Relics\Austin\AustinWitnessSealState.cs" Link="AustinWitnessSealState.cs" />
   </ItemGroup>
 </Project>

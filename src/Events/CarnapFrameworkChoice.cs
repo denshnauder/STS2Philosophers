@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Gold;
 using MegaCrit.Sts2.Core.Events;
@@ -69,6 +70,16 @@ public sealed class CarnapFrameworkChoice : EventModel
                 return;
             }
             if (!await ApplyCostAsync(run, shared, state)) return;
+            if (state.GrantsTranslationTable && !await EnsureTranslationTableGrantedAsync())
+            {
+                Block("CarnapFrameworkChoice could not verify Translation Table replacement on resume.");
+                return;
+            }
+            if (state.GrantsCardUpgrade && !state.CardUpgradeResolved)
+            {
+                await EnsureCardUpgradeResolvedAsync(state);
+                await RouteEventMapBoundary.PersistEventAsync(run, shared);
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -101,6 +112,12 @@ public sealed class CarnapFrameworkChoice : EventModel
                 || state.ConfirmedActions.Count != expectedActionCount
                 || state.PendingAction != CarnapFrameworkChoiceAction.None || state.Closed
                 || !CarnapFrameworkChoiceFlow.TryPrepare(state, action)) return;
+            if (state.IsRedesigned && action == CarnapFrameworkChoiceAction.ConfirmTranslateTable
+                && Owner.Gold < CarnapFrameworkChoiceState.RedesignTranslateGoldCost)
+            {
+                state.PendingAction = CarnapFrameworkChoiceAction.None;
+                return;
+            }
             _ready = false;
             SetEventState(PageDescription(state), LockedOptions());
             if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
@@ -119,6 +136,16 @@ public sealed class CarnapFrameworkChoice : EventModel
                 return;
             }
             if (!await ApplyCostAsync(run, shared, state)) return;
+            if (state.GrantsTranslationTable && !await EnsureTranslationTableGrantedAsync())
+            {
+                Block("CarnapFrameworkChoice could not grant Translation Table.");
+                return;
+            }
+            if (state.GrantsCardUpgrade && !state.CardUpgradeResolved)
+            {
+                await EnsureCardUpgradeResolvedAsync(state);
+                await RouteEventMapBoundary.PersistEventAsync(run, shared);
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -134,7 +161,7 @@ public sealed class CarnapFrameworkChoice : EventModel
     private async Task<bool> ApplyCostAsync(RunState run, PhilosophyRunState shared,
         CarnapFrameworkChoiceState state)
     {
-        if (state.Outcome == CarnapFrameworkChoiceOutcome.None) return true;
+        if (state.Outcome == CarnapFrameworkChoiceOutcome.None || state.Cost <= 0m) return true;
         EventGoldCostOutcome outcome = await EventGoldCostProtocol.ApplyAsync(
             state,
             () => Owner is null ? null : (decimal?)Owner.Gold,
@@ -150,6 +177,33 @@ public sealed class CarnapFrameworkChoice : EventModel
                 return false;
             default:
                 return true;
+        }
+    }
+
+    private async Task<bool> EnsureTranslationTableGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<CarnapTranslationTable>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<WittgensteinGameRuleCard>())
+            ?? Owner.GetRelicById(ModelDb.GetId<AristotleCategoryTablet>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        CarnapTranslationTable table = (CarnapTranslationTable)ModelDb.Relic<CarnapTranslationTable>().ToMutable();
+        await RelicCmd.Obtain(table, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<CarnapTranslationTable>()) is not null;
+    }
+
+    private async Task EnsureCardUpgradeResolvedAsync(CarnapFrameworkChoiceState state)
+    {
+        if (Owner is null || state.CardUpgradeResolved) return;
+        state.CardUpgradeResolved = true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.UpgradeSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForUpgrade(Owner, prefs);
+        foreach (CardModel card in selected)
+        {
+            if (card.IsUpgradable)
+                CardCmd.Upgrade(card);
         }
     }
 
@@ -175,11 +229,19 @@ public sealed class CarnapFrameworkChoice : EventModel
         string instanceId = state.InstanceId;
         CarnapFrameworkChoiceStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
+        bool canAffordTranslate = Owner is not null && Owner.Gold >= CarnapFrameworkChoiceState.RedesignTranslateGoldCost;
         return CarnapFrameworkChoiceFlow.Options(stage)
-            .Select(action => new EventOption(this,
-                () => Choose(state, instanceId, stage, actionCount, action),
-                $"{LocalizationRoot}.pages.{CarnapFrameworkChoiceFlow.StageKey(stage)}.options.{CarnapFrameworkChoiceFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+            .Select(action =>
+            {
+                bool disabled = state.IsRedesigned && action == CarnapFrameworkChoiceAction.ConfirmTranslateTable
+                    && !canAffordTranslate;
+                return new EventOption(this,
+                    disabled ? null : () => Choose(state, instanceId, stage, actionCount, action),
+                    $"{LocalizationRoot}.pages.{CarnapFrameworkChoiceFlow.StageKey(stage)}.options.{CarnapFrameworkChoiceFlow.ActionKey(action)}",
+                    action == CarnapFrameworkChoiceAction.ConfirmTranslateTable
+                        ? HoverTipFactory.FromRelic<CarnapTranslationTable>()
+                        : Array.Empty<IHoverTip>());
+            })
             .ToArray();
     }
 

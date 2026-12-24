@@ -139,6 +139,7 @@ try { DescartesIntuitionBranchChecks.Run(); } catch (Exception e) { failures.Add
 try { DescartesSubtletyBranchChecks.Run(); } catch (Exception e) { failures.Add("DescartesSubtletyBranchChecks: " + e.Message); }
 try { AristotleTabletChecks.Run(); } catch (Exception e) { failures.Add("AristotleTabletChecks: " + e.Message); }
 try { AristotleBLineChecks.Run(); } catch (Exception e) { failures.Add("AristotleBLineChecks: " + e.Message); }
+try { AristotleCLineChecks.Run(); } catch (Exception e) { failures.Add("AristotleCLineChecks: " + e.Message); }
 try { LaterActRelicEligibilityChecks.Run(); } catch (Exception e) { failures.Add("LaterActRelicEligibilityChecks: " + e.Message); }
 try { HanFeiPublicStandardChecks.Run(); } catch (Exception e) { failures.Add("HanFeiPublicStandardChecks: " + e.Message); }
 try { ZenoRouteStateChecks.Run(); } catch (Exception e) { failures.Add("ZenoRouteStateChecks: " + e.Message); }
