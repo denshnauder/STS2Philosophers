@@ -57,23 +57,19 @@ internal static class RawlsPositionPatch
             return canonical;
         }
 
-        // ENC-231 Entry 2: Act 3 fixed handover to redesigned Rawls after Mill (from Bentham, holding SocratesBalanceWeight).
-        string? millRequiredEdge = journey is null ? null
-            : journey.CompletedEdgeIds.Contains(RawlsPositionState.EarlyMillRequiredEdgeId)
-                ? RawlsPositionState.EarlyMillRequiredEdgeId
-                : journey.CompletedEdgeIds.Contains(RawlsPositionState.MillRequiredEdgeId)
-                    ? RawlsPositionState.MillRequiredEdgeId
-                    : null;
+        // ENC-231 Entry 2: Act 3 fixed handover to redesigned Rawls after Act 2 Mill (from early Bentham, holding SocratesBalanceWeight).
+        // Default Act 3 Mill (WESTERN_EDGE_169) ends in Act 3 and must not open a second Act 3 fixed room.
         if (FixedEntryScope.Active
             && run.CurrentActIndex == 2
             && journey is not null
-            && millRequiredEdge is not null
+            && journey.CompletedEdgeIds.Contains(RawlsPositionState.EarlyMillRequiredEdgeId)
+            && !journey.CompletedEdgeIds.Contains(RawlsPositionState.MillRequiredEdgeId)
             && run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not null
-            && (shared.MillHarm is null || shared.MillHarm is { Closed: true, EdgeCommitted: true }))
+            && (shared.MillHarm is null || shared.MillHarm is { ActIndex: 2, Closed: true, EdgeCommitted: true }))
         {
             var millRawls = saved ?? RawlsPositionState.CreateRedesigned(
                 $"RAWLS_POSITION:{run.Rng.Seed}:3",
-                millRequiredEdge,
+                RawlsPositionState.EarlyMillRequiredEdgeId,
                 RawlsOpeningSource.MillBentham);
             if (!RawlsPositionFlow.IsRouteConsistent(millRawls, journey)) return null;
             shared.RawlsPosition = millRawls;

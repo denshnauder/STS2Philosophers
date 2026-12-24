@@ -2,8 +2,37 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum GadamerFusionStage { Invitation, ResultFusion, ResultHistory, ResultKept, Echo }
-internal enum GadamerFusionAction { None, HorizonFusion, EffectiveHistory, KeepHeidegger, Leave, HearEcho }
+internal enum GadamerFusionStage
+{
+    Invitation, ResultFusion, ResultHistory, ResultKept, Echo,
+    // ENC-232 redesigned pages (Version == 2): Gadamer Act 3 + in-page Ricoeur.
+    RedesignedA,
+    RedesignedB,
+    RedesignedC,
+    RedesignedD,
+    RicoeurA,
+    RicoeurB,
+    RicoeurC,
+    RicoeurD,
+}
+internal enum GadamerFusionAction
+{
+    None, HorizonFusion, EffectiveHistory, KeepHeidegger, Leave, HearEcho,
+    // ENC-232 redesigned actions (Version == 2).
+    ChooseOverlayMap,
+    ChooseAnnotationLineage,
+    ChooseScrapeAnnotations,
+    ConfirmHorizonFusion,
+    ConfirmFarewellFromHistory,
+    ChooseReadInterlayerLedger,
+    ConfirmFarewell,
+    ChooseConfrontAccounts,
+    ChooseDoubleFrame,
+    ChooseSealLedgerBack,
+    ConfirmDoubleTestimony,
+    ConfirmKeepBothInterpretations,
+    ConfirmRicoeurLeave,
+}
 internal enum GadamerFusionStandard { None, Fusion, History, Heideggerian }
 
 /// <summary>
@@ -14,6 +43,7 @@ internal enum GadamerFusionStandard { None, Fusion, History, Heideggerian }
 internal sealed class GadamerFusionState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "MARTIN_HEIDEGGER__SELF_AND_OTHER__CORE";
     public const string AdoptedNodeId = "HANS_GEORG_GADAMER__SELF_AND_OTHER__CORE";
     public const string RequiredEdgeId = "";
@@ -34,11 +64,40 @@ internal sealed class GadamerFusionState : IJsonOnDeserialized
     public bool QuestionDeclined { get; set; }
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
+    public bool TransformApplied { get; set; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsLayeredBlueprint => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(GadamerFusionAction.ConfirmHorizonFusion);
+
+    [JsonIgnore]
+    public bool GrantsDoubleTestimony => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(GadamerFusionAction.ConfirmDoubleTestimony);
+
+    [JsonIgnore]
+    public bool GrantsDeckTransform => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(GadamerFusionAction.ConfirmKeepBothInterpretations);
 
     public static GadamerFusionState Create(string instanceId) => new() { InstanceId = instanceId };
 
     public static GadamerFusionState CreateAt(string instanceId, int actIndex, string edgeId, bool fixedMode) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId, FixedMode = fixedMode };
+
+    public static GadamerFusionState CreateRedesignedAct3(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 3,
+        EdgeId = FixedCompletionEdgeId,
+        FixedMode = true,
+        Stage = GadamerFusionStage.RedesignedA,
+        PendingAction = GadamerFusionAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -52,6 +111,28 @@ internal sealed class GadamerFusionState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex != 3
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 4
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != GadamerFusionAction.None
+                || PendingAction != GadamerFusionAction.None
+                    && !GadamerFusionFlow.Options(Stage).Contains(PendingAction))
+                return false;
+            var redesignedReplay = CreateRedesignedAct3(InstanceId);
+            foreach (GadamerFusionAction action in ConfirmedActions)
+            {
+                if (redesignedReplay.Closed || !GadamerFusionFlow.Options(redesignedReplay.Stage).Contains(action))
+                    return false;
+                GadamerFusionFlow.Apply(redesignedReplay, action);
+            }
+            return Stage == redesignedReplay.Stage
+                && EdgeCommitted == redesignedReplay.EdgeCommitted
+                && FixedDeclined == redesignedReplay.FixedDeclined
+                && Closed == redesignedReplay.Closed;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
             || ConfirmedActions is null || ConfirmedActions.Count > 3
@@ -81,6 +162,22 @@ internal static class GadamerFusionFlow
         GadamerFusionStage.ResultFusion or GadamerFusionStage.ResultHistory
             or GadamerFusionStage.ResultKept => [GadamerFusionAction.HearEcho, GadamerFusionAction.Leave],
         GadamerFusionStage.Echo => [GadamerFusionAction.Leave],
+        GadamerFusionStage.RedesignedA =>
+            [GadamerFusionAction.ChooseOverlayMap, GadamerFusionAction.ChooseAnnotationLineage, GadamerFusionAction.ChooseScrapeAnnotations],
+        GadamerFusionStage.RedesignedB =>
+            [GadamerFusionAction.ConfirmHorizonFusion],
+        GadamerFusionStage.RedesignedC =>
+            [GadamerFusionAction.ConfirmFarewellFromHistory, GadamerFusionAction.ChooseReadInterlayerLedger],
+        GadamerFusionStage.RedesignedD =>
+            [GadamerFusionAction.ConfirmFarewell],
+        GadamerFusionStage.RicoeurA =>
+            [GadamerFusionAction.ChooseConfrontAccounts, GadamerFusionAction.ChooseDoubleFrame, GadamerFusionAction.ChooseSealLedgerBack],
+        GadamerFusionStage.RicoeurB =>
+            [GadamerFusionAction.ConfirmDoubleTestimony],
+        GadamerFusionStage.RicoeurC =>
+            [GadamerFusionAction.ConfirmKeepBothInterpretations],
+        GadamerFusionStage.RicoeurD =>
+            [GadamerFusionAction.ConfirmRicoeurLeave],
         _ => [],
     };
 
@@ -118,6 +215,57 @@ internal static class GadamerFusionFlow
             case GadamerFusionAction.Leave:
                 state.Closed = true;
                 break;
+            case GadamerFusionAction.ChooseOverlayMap:
+                state.Stage = GadamerFusionStage.RedesignedB;
+                break;
+            case GadamerFusionAction.ChooseAnnotationLineage:
+                state.Stage = GadamerFusionStage.RedesignedC;
+                break;
+            case GadamerFusionAction.ChooseScrapeAnnotations:
+                state.Stage = GadamerFusionStage.RedesignedD;
+                break;
+            case GadamerFusionAction.ConfirmHorizonFusion:
+                state.Standard = GadamerFusionStandard.Fusion;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case GadamerFusionAction.ConfirmFarewellFromHistory:
+                state.Standard = GadamerFusionStandard.History;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case GadamerFusionAction.ChooseReadInterlayerLedger:
+                state.Stage = GadamerFusionStage.RicoeurA;
+                break;
+            case GadamerFusionAction.ConfirmFarewell:
+                state.Standard = GadamerFusionStandard.Heideggerian;
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
+            case GadamerFusionAction.ChooseConfrontAccounts:
+                state.Stage = GadamerFusionStage.RicoeurB;
+                break;
+            case GadamerFusionAction.ChooseDoubleFrame:
+                state.Stage = GadamerFusionStage.RicoeurC;
+                break;
+            case GadamerFusionAction.ChooseSealLedgerBack:
+                state.Stage = GadamerFusionStage.RicoeurD;
+                break;
+            case GadamerFusionAction.ConfirmDoubleTestimony:
+                state.Standard = GadamerFusionStandard.History;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case GadamerFusionAction.ConfirmKeepBothInterpretations:
+                state.Standard = GadamerFusionStandard.History;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case GadamerFusionAction.ConfirmRicoeurLeave:
+                state.Standard = GadamerFusionStandard.Heideggerian;
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = GadamerFusionAction.None;
@@ -128,6 +276,24 @@ internal static class GadamerFusionFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == GadamerFusionAction.None) return false;
         GadamerFusionAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            if (action is GadamerFusionAction.ConfirmHorizonFusion
+                or GadamerFusionAction.ConfirmFarewellFromHistory
+                or GadamerFusionAction.ConfirmDoubleTestimony
+                or GadamerFusionAction.ConfirmKeepBothInterpretations)
+            {
+                if (!journey.CompletedEdgeIds.Contains(state.EdgeId))
+                    graph.TryApply(journey, state.EdgeId);
+            }
+            else if (action is GadamerFusionAction.ConfirmFarewell or GadamerFusionAction.ConfirmRicoeurLeave)
+            {
+                if (!journey.DeclinedFixedActs.Contains(state.ActIndex))
+                    graph.TryDecline(journey, "Fixed", state.ActIndex);
+            }
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is GadamerFusionAction.HorizonFusion or GadamerFusionAction.EffectiveHistory;
         bool declines = action == GadamerFusionAction.KeepHeidegger;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
@@ -143,6 +309,7 @@ internal static class GadamerFusionFlow
     public static bool IsRouteConsistent(GadamerFusionState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         string required = state.FixedMode ? GadamerFusionState.FixedRequiredEdgeId : GadamerFusionState.RequiredEdgeId;
         if (required.Length > 0 && !journey.CompletedEdgeIds.Contains(required)) return false;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);

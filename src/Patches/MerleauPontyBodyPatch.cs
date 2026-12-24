@@ -28,6 +28,27 @@ internal static class MerleauPontyBodyPatch
         MerleauPontyBodyState? saved = shared.MerleauPontyBody;
         MerleauPontyBody? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 2 or Act 3 fixed Merleau-Ponty after Husserl Embodied (holding DescartesThinkingLens).
+        if (FixedEntryScope.Active && journey is not null
+            && run.Players[0].GetRelicById(ModelDb.GetId<DescartesThinkingLens>()) is not null)
+        {
+            bool act2Entry = run.CurrentActIndex == 1
+                && shared.HusserlEpoche is { IsRedesigned: true, OpensMerleauPontyAct2: true };
+            bool act3Entry = run.CurrentActIndex == 2
+                && shared.HusserlEpoche is { IsRedesigned: true, OpensMerleauPontyAct3: true };
+            if (act2Entry || act3Entry)
+            {
+                int actNumber = act2Entry ? 2 : 3;
+                var redesigned = saved ?? MerleauPontyBodyState.CreateRedesignedAt(
+                    $"MERLEAU_PONTY_BODY:{run.Rng.Seed}:{actNumber}", actNumber);
+                if (!MerleauPontyBodyFlow.IsRouteConsistent(redesigned, journey)) return null;
+                shared.MerleauPontyBody = redesigned;
+                Log.Info($"[STS2Philosophers] Presenting redesigned Act {actNumber} fixed Merleau-Ponty after Husserl.");
+                return canonical;
+            }
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

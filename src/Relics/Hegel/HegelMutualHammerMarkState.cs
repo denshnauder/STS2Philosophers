@@ -20,6 +20,12 @@ internal sealed class HegelMutualHammerMarkState
         LastAttackCardId = null;
     }
 
+    public bool WouldTriggerOnNextAttack(string cardId) =>
+        !TriggeredThisTurn
+        && !string.IsNullOrEmpty(LastAttackCardId)
+        && !string.IsNullOrEmpty(cardId)
+        && !string.Equals(LastAttackCardId, cardId, StringComparison.Ordinal);
+
     public bool ObserveAttack(string cardId)
     {
         bool matched = !TriggeredThisTurn

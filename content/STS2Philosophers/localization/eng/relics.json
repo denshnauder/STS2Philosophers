@@ -245,5 +245,21 @@
   "HEGEL_MUTUAL_HAMMER_MARK.flavor": "Only when recognition flows both ways do two self-consciousnesses stand in broad daylight.",
   "MARX_LABOR_LEDGER.title": "Labor Hours Ledger",
   "MARX_LABOR_LEDGER.description": "Whenever you spend a cumulative 4 Energy, randomly Upgrade 1 card in your hand for this combat, gain 2 Regen, and deal 14 damage to ALL enemies.",
-  "MARX_LABOR_LEDGER.flavor": "Lift the ledger veil that turns living labor into dead things, and the smith sees the power in his own hands."
+  "MARX_LABOR_LEDGER.flavor": "Lift the ledger veil that turns living labor into dead things, and the smith sees the power in his own hands.",
+  "HEIDEGGER_NOTCHED_HAMMER.title": "Notched Hammer",
+  "HEIDEGGER_NOTCHED_HAMMER.description": "The first time you play a Skill each turn, set the highest-cost card in your hand to 0 cost this turn. Whenever you draw an Unplayable card, immediately Exhaust it, gain 12 Block, and deal 12 damage to ALL enemies.",
+  "HEIDEGGER_NOTCHED_HAMMER.flavor": "Only when the handle cracks and ceases to be ready-to-hand does the whole web of concern reveal itself.",
+  "MERLEAU_PONTY_BLIND_CANE.title": "Blind Cane",
+  "MERLEAU_PONTY_BLIND_CANE.description": "Before drawing each turn, look at the top 2 cards of your draw pile and discard any number of them. Whenever you discard a card, gain 4 Vigor and 4 Stretch (up to 2 times per turn).",
+  "MERLEAU_PONTY_BLIND_CANE.flavor": "Once the wooden cane becomes an extension of the palm, the darkened steps open directly to your stride.",
+  "MERLEAU_PONTY_BLIND_CANE.selectionPrompt": "Choose any number of cards to discard",
+  "GADAMER_LAYERED_BLUEPRINT.title": "Layered Blueprint",
+  "GADAMER_LAYERED_BLUEPRINT.description": "At the start of each combat, draw 1 card from the top and 1 card from the bottom of your draw pile. The first time each turn you play a 2nd distinct card type, add an Upgraded, 0-cost Exhaust copy of the earliest card in your discard pile into your hand.",
+  "GADAMER_LAYERED_BLUEPRINT.flavor": "When the horizon of the past fuses with today's question, the old map comes alive again.",
+  "RICOEUR_DOUBLE_TESTIMONY.title": "Double Testimony",
+  "RICOEUR_DOUBLE_TESTIMONY.description": "The first time you play an Attack each turn, put a Skill from your draw pile into your hand and reduce its cost by 1 this turn. The first time you play a Skill each turn, put an Attack from your draw pile into your hand and reduce its cost by 1 this turn.",
+  "RICOEUR_DOUBLE_TESTIMONY.flavor": "Let two conflicting accounts confront one another through the crucible of suspicion.",
+  "BEAUVOIR_TWO_SIGNATURES.title": "Two Signatures",
+  "BEAUVOIR_TWO_SIGNATURES.description": "The first time you play a 0-cost card each turn, gain 8 Vigor and draw 1 card. The first time you play a card costing 2 or more each turn, gain 10 Block and retain your Block at the start of your next turn.",
+  "BEAUVOIR_TWO_SIGNATURES.flavor": "Bound by situation yet free to reshape the armor—freedom is forged in ambiguity."
 }

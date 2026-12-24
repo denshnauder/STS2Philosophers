@@ -88,15 +88,15 @@ public sealed class MarxLaborLedger : RelicModel
 
             if (Owner.Creature.CombatState is { } cs)
             {
-                List<Creature> enemies = cs.Enemies.Where(e => e.IsAlive).ToList();
-                if (enemies.Count > 0)
+                foreach (Creature enemy in cs.Enemies.Where(e => e.IsAlive).ToArray())
                 {
                     await CreatureCmd.Damage(
                         choiceContext,
-                        enemies,
+                        enemy,
                         MarxLaborLedgerState.AllEnemiesDamage,
                         ValueProp.Unpowered,
-                        Owner.Creature);
+                        null,
+                        null);
                 }
             }
         }

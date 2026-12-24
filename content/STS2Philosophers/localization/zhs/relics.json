@@ -245,5 +245,21 @@
   "HEGEL_MUTUAL_HAMMER_MARK.flavor": "只有当承认是双向对流的时候，两颗自我意识才算真正站在了光天化日底下。",
   "MARX_LABOR_LEDGER.title": "工时账本",
   "MARX_LABOR_LEDGER.description": "每当你累计消耗4点能量时，随机将你手牌中1张牌在本场战斗中升级，获得2层再生，并对所有敌人造成14点伤害。",
-  "MARX_LABOR_LEDGER.flavor": "先把那层把活生生的人力遮成死物件的账幕挑开，打铁的人才能认出自己手里真正握着的力量。"
+  "MARX_LABOR_LEDGER.flavor": "先把那层把活生生的人力遮成死物件的账幕挑开，打铁的人才能认出自己手里真正握着的力量。",
+  "HEIDEGGER_NOTCHED_HAMMER.title": "缺齿的锤子",
+  "HEIDEGGER_NOTCHED_HAMMER.description": "每回合你首次打出一张技能牌时，将你手牌中耗能最高的1张牌本回合耗能变为0；每当你抽到无法打出的牌时，立刻将其消耗，获得12点格挡并对所有敌人造成12点伤害。",
+  "HEIDEGGER_NOTCHED_HAMMER.flavor": "只有在槌柄裂开、变得不顺手的那一刻，藏在背后的整张操心之网才豁然显露。",
+  "MERLEAU_PONTY_BLIND_CANE.title": "盲杖",
+  "MERLEAU_PONTY_BLIND_CANE.description": "每回合开始抽牌前，检视抽牌堆顶的2张牌，可将其中任意张直接弃置；你每弃置1张牌，获得4点活力与4点拉伸（每回合至多触发2次）。",
+  "MERLEAU_PONTY_BLIND_CANE.flavor": "当木杖真正成了手掌的延伸，黑暗里的石阶自然就向你敞开了。",
+  "MERLEAU_PONTY_BLIND_CANE.selectionPrompt": "选择任意张牌直接弃置",
+  "GADAMER_LAYERED_BLUEPRINT.title": "双层图纸",
+  "GADAMER_LAYERED_BLUEPRINT.description": "每场战斗开始时，从你的抽牌堆顶和抽牌堆底各抽1张牌；每回合你首次打出第2种不同类型的牌时，将你弃牌堆中最先进入的1张牌复制一张升级副本加入手中（本回合耗能变为0，打出后消耗）。",
+  "GADAMER_LAYERED_BLUEPRINT.flavor": "当古人的视域与今日的发问交融在一处，旧图纸才在今天重新活了过来。",
+  "RICOEUR_DOUBLE_TESTIMONY.title": "双面证词",
+  "RICOEUR_DOUBLE_TESTIMONY.description": "每回合你首次打出一张攻击牌时，从抽牌堆将1张技能牌加入手中且本回合耗能减1；每回合你首次打出一张技能牌时，从抽牌堆将1张攻击牌加入手中且本回合耗能减1。",
+  "RICOEUR_DOUBLE_TESTIMONY.flavor": "让两份互相揭短的记录当面对质，穿过怀疑的火炉，再看今日之渠该如何守。",
+  "BEAUVOIR_TWO_SIGNATURES.title": "两份署名",
+  "BEAUVOIR_TWO_SIGNATURES.description": "每回合你首次打出耗能为0的牌时，获得8点活力并抽1张牌；每回合你首次打出耗能至少为2的牌时，获得10点格挡，且下回合开始时保留你的格挡。",
+  "BEAUVOIR_TWO_SIGNATURES.flavor": "正视我们既受制于处境、又能越出处境去行动的这份含混，自由才成了脚下实实在在的道路。"
 }

@@ -118,7 +118,9 @@ public sealed class HusserlEpoche : EventModel
     {
         if (!ReferenceEquals(shared.HusserlEpoche, state) || shared.WesternJourney is not { } journey)
             return false;
-        bool grantsClip = state.IsRedesigned && state.PendingAction == HusserlEpocheAction.ConfirmAct3DescribeAppearance;
+        bool grantsClip = state.IsRedesigned && state.PendingAction is HusserlEpocheAction.ConfirmAct3DescribeAppearance
+            or HusserlEpocheAction.ConfirmAct1Appearance
+            or HusserlEpocheAction.ConfirmAct2Appearance;
         if (!HusserlEpocheFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
             return false;
         if (grantsClip && !await EnsureEpocheClipGrantedAsync())
@@ -176,7 +178,11 @@ public sealed class HusserlEpoche : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{HusserlEpocheFlow.StageKey(stage)}.options.{OptionKey(state, action)}",
-                Array.Empty<IHoverTip>()))
+                action is HusserlEpocheAction.ConfirmAct3DescribeAppearance
+                    or HusserlEpocheAction.ConfirmAct1Appearance
+                    or HusserlEpocheAction.ConfirmAct2Appearance
+                    ? HoverTipFactory.FromRelic<HusserlEpocheClip>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

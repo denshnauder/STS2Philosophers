@@ -93,13 +93,15 @@ internal static class UnifiedQuestionPoolNativeChecks
         ModelDb.Inject(typeof(MultiplayerScalingModel));
         Set(fixture.Player, "Deck", new CardPile(MegaCrit.Sts2.Core.Entities.Cards.PileType.Deck));
         Set(fixture.Player, "_runState", run);
+        Set(fixture.Player, "<RelicGrabBag>k__BackingField", new RelicGrabBag());
+        Set(run, "<SharedRelicGrabBag>k__BackingField", new RelicGrabBag());
         Set(fixture.Combat, "RunState", run);
         PoolMap map = new();
         Set(run, "Map", map);
         Set(run, "_visitedMapCoords", new List<MapCoord> { map.Point.coord });
         Set(run, "_mapPointHistory", Enumerable.Range(0, actIndex + 1).Select(_ => new List<MapPointHistoryEntry>
         {
-            new() { MapPointType = MapPointType.Monster, Rooms = [new() { RoomType = RoomType.Monster }] },
+            new() { MapPointType = MapPointType.Monster, Rooms = [new() { RoomType = RoomType.Monster }], PlayerStats = [new() { PlayerId = fixture.Player.NetId }] },
         }).ToList());
         Set(run, "_visitedEventIds", new HashSet<ModelId>());
         Set(run, "UnlockState", new UnlockState(Array.Empty<string>(), Array.Empty<ModelId>(), 1));
@@ -182,6 +184,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckLockeAndBerkeleyAsync();
             await CheckHumeKantKnowledgeAndHusserlAct3Async();
             await CheckLegislationBranchRelicsAsync();
+            await CheckIntuitionBranchRelicsAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -2082,6 +2085,16 @@ internal static class UnifiedQuestionPoolNativeChecks
         }
     }
 
+    private static NativeRuntimeFixture NewCombatFixture()
+    {
+        var (f, run, _, _, _) = BuildRun(typeof(PlatoCivicSeal), actIndex: 0, vanillaCount: 1, seed: "combat-check", inCombat: true);
+        var room = (CombatRoom)RuntimeHelpers.GetUninitializedObject(typeof(CombatRoom));
+        Set(run, "_currentRooms", new List<AbstractRoom> { room });
+        Set(CombatManager.Instance, "History", new MegaCrit.Sts2.Core.Combat.History.CombatHistory());
+        Set(RunManager.Instance, "State", null);
+        return f;
+    }
+
     private static async Task CheckRawlsAndVeilClothAsync()
     {
         ModelDb.Inject(typeof(KantCityGateRule));
@@ -2089,14 +2102,13 @@ internal static class UnifiedQuestionPoolNativeChecks
         ModelDb.Inject(typeof(MontesquieuThreeCabinetCharter));
         ModelDb.Inject(typeof(RawlsVeilCloth));
         ModelDb.Inject(typeof(RawlsPosition));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.Whirlwind));
 
-        var fixedScopeField = T("FixedEntryScope").GetField("Active", Methods)
-            ?? T("FixedEntryScope").GetField("<Active>k__BackingField", Methods);
-        var fixedScopeProp = T("FixedEntryScope").GetProperty("Active", Methods);
+        IDisposable? fixedScopeLease = null;
         void SetFixedScope(bool active)
         {
-            if (fixedScopeProp?.CanWrite == true) fixedScopeProp.SetValue(null, active);
-            else if (fixedScopeField is not null) fixedScopeField.SetValue(null, active);
+            if (active) fixedScopeLease ??= (IDisposable?)Call("FixedEntryScope", "Begin");
+            else { fixedScopeLease?.Dispose(); fixedScopeLease = null; }
         }
 
         // 1. Kant Act 2 Weigh + KantCityGateRule -> Act 3 fixed Rawls (KantInstitutions opening)
@@ -2106,7 +2118,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             object shared = ConfigurePlatoRoute(run, fixture, "CHECKS_AND_JUSTICE", "division");
             KantCityGateRule gateRule = (KantCityGateRule)ModelDb.Relic<KantCityGateRule>().ToMutable();
             Put(gateRule, "RuleVariantPayload", "weigh");
-            Set(gateRule, "Owner", fixture.Player);
+            Put(gateRule, "Owner", fixture.Player);
             Set(fixture.Player, "_relics", new List<RelicModel> { gateRule });
 
             object kantState = Call("KantUniversalizationState", "CreateRedesigned",
@@ -2128,7 +2140,7 @@ internal static class UnifiedQuestionPoolNativeChecks
 
                 // Simulate B -> GuaranteeMinimum relic swap (idempotent on re-call)
                 var rawlsEvent = (RawlsPosition)ModelDb.Event<RawlsPosition>().ToMutable();
-                Set(rawlsEvent, "Owner", fixture.Player);
+                Set(rawlsEvent, "<Owner>k__BackingField", fixture.Player);
                 var ensureMethod = typeof(RawlsPosition).GetMethod("EnsureVeilClothGrantedAsync", Methods)!;
                 Check(await (Task<bool>)ensureMethod.Invoke(rawlsEvent, [rawlsState])!,
                     "EnsureVeilClothGrantedAsync must succeed on Kant route.");
@@ -2154,7 +2166,7 @@ internal static class UnifiedQuestionPoolNativeChecks
 
             // Wrong relic: MontesquieuThreeCabinetCharter must NOT open redesigned Rawls
             MontesquieuThreeCabinetCharter charter = (MontesquieuThreeCabinetCharter)ModelDb.Relic<MontesquieuThreeCabinetCharter>().ToMutable();
-            Set(charter, "Owner", fixture.Player);
+            Put(charter, "Owner", fixture.Player);
             Set(fixture.Player, "_relics", new List<RelicModel> { charter });
 
             SetFixedScope(true);
@@ -2166,7 +2178,7 @@ internal static class UnifiedQuestionPoolNativeChecks
                 // Swap in Urgent KantCityGateRule -> opens Rawls!
                 KantCityGateRule urgentRule = (KantCityGateRule)ModelDb.Relic<KantCityGateRule>().ToMutable();
                 Put(urgentRule, "RuleVariantPayload", "urgent");
-                Set(urgentRule, "Owner", fixture.Player);
+                Put(urgentRule, "Owner", fixture.Player);
                 Set(fixture.Player, "_relics", new List<RelicModel> { urgentRule });
                 EventModel? picked = (EventModel?)Call("RawlsPositionPatch", "TrySelectNative", run);
                 Check(picked is RawlsPosition, "Act 2 Kant Urgent + KantCityGateRule must open Act 3 fixed Rawls.");
@@ -2185,7 +2197,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             ((HashSet<string>)Get(journey, "CompletedEdgeIds")!).Add("WESTERN_EDGE_066");
 
             SocratesBalanceWeight weight = (SocratesBalanceWeight)ModelDb.Relic<SocratesBalanceWeight>().ToMutable();
-            Set(weight, "Owner", fixture.Player);
+            Put(weight, "Owner", fixture.Player);
             Set(fixture.Player, "_relics", new List<RelicModel> { weight });
 
             SetFixedScope(true);
@@ -2200,7 +2212,7 @@ internal static class UnifiedQuestionPoolNativeChecks
                     "Mill opening must create redesigned Rawls with BLIND_RATION_SACKS_MILL.");
 
                 var rawlsEvent = (RawlsPosition)ModelDb.Event<RawlsPosition>().ToMutable();
-                Set(rawlsEvent, "Owner", fixture.Player);
+                Set(rawlsEvent, "<Owner>k__BackingField", fixture.Player);
                 var ensureMethod = typeof(RawlsPosition).GetMethod("EnsureVeilClothGrantedAsync", Methods)!;
                 Check(await (Task<bool>)ensureMethod.Invoke(rawlsEvent, [rawlsState])!,
                     "EnsureVeilClothGrantedAsync must succeed on Mill route.");
@@ -2216,9 +2228,9 @@ internal static class UnifiedQuestionPoolNativeChecks
         //    hit non-X -> 0 cost on first play only -> consumed after AfterCardPlayed,
         //    hit X-cost -> no discount, and end-of-turn restores unplayed cost.
         {
-            var combatFixture = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var combatFixture = NewCombatFixture();
             RawlsVeilCloth cloth = (RawlsVeilCloth)ModelDb.Relic<RawlsVeilCloth>().ToMutable();
-            Set(cloth, "Owner", combatFixture.Player);
+            Put(cloth, "Owner", combatFixture.Player);
             Set(combatFixture.Player, "_relics", new List<RelicModel> { cloth });
             var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
 
@@ -2302,9 +2314,13 @@ internal static class UnifiedQuestionPoolNativeChecks
                 "X-cost Whirlwind must be excluded from 0-cost discount.");
 
             // Turn 5: Designate Bash, draw it (0-cost armed), do NOT play it -> AfterSideTurnEnd restores cost!
-            combatFixture.PlayerState.DrawPile.AddInternal(bash, silent: true);
+            if (combatFixture.PlayerState.Hand.Cards.Contains(bash))
+                combatFixture.PlayerState.Hand.RemoveInternal(bash, silent: true);
+            if (!combatFixture.PlayerState.DrawPile.Cards.Contains(bash))
+                combatFixture.PlayerState.DrawPile.AddInternal(bash, silent: true);
             await cloth.BeforeSideTurnStart(ctx, CombatSide.Player, [combatFixture.Player.Creature], combatFixture.Combat);
             await (Task<CardModel?>)designateMethod.Invoke(cloth, [ctx, combatFixture.Player, bash, false])!;
+            combatFixture.PlayerState.DrawPile.RemoveInternal(bash, silent: true);
             combatFixture.PlayerState.Hand.AddInternal(bash, silent: true);
             await ResolveNameAsync();
             Check(cloth.TryModifyEnergyCostInCombat(bash, 2m, out decimal armedCost) && armedCost == 0m,
@@ -2327,10 +2343,10 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         // 1. Empirical (审实): attacking enemy -> 1st Skill -1 cost; non-attacking -> 1st Attack -1 cost + draw 1
         {
-            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var f = NewCombatFixture();
             var lens = (DescartesThinkingLens)ModelDb.Relic<DescartesThinkingLens>().ToMutable();
             Put(lens, "LensVariantPayload", "empirical");
-            Set(lens, "Owner", f.Player);
+            Put(lens, "Owner", f.Player);
             Set(f.Player, "_relics", new List<RelicModel> { lens });
             await lens.BeforeCombatStart();
 
@@ -2361,10 +2377,10 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         // 2. Legislation (立法): Combat start 3 Plating; first 2 consecutive same-cost cards -> 4 Stretch + 4 Vigor
         {
-            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var f = NewCombatFixture();
             var lens = (DescartesThinkingLens)ModelDb.Relic<DescartesThinkingLens>().ToMutable();
             Put(lens, "LensVariantPayload", "legislation");
-            Set(lens, "Owner", f.Player);
+            Put(lens, "Owner", f.Player);
             Set(f.Player, "_relics", new List<RelicModel> { lens });
             await lens.BeforeCombatStart();
             await lens.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
@@ -2398,10 +2414,10 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         // 3. Intuition (直观): BeforeHandDraw top-2 move-to-bottom + BeforeFlush Retain 1 hand card
         {
-            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var f = NewCombatFixture();
             var lens = (DescartesThinkingLens)ModelDb.Relic<DescartesThinkingLens>().ToMutable();
             Put(lens, "LensVariantPayload", "intuition");
-            Set(lens, "Owner", f.Player);
+            Put(lens, "Owner", f.Player);
             Set(f.Player, "_relics", new List<RelicModel> { lens });
             await lens.BeforeCombatStart();
             await lens.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
@@ -2428,10 +2444,10 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         // 4. Subtlety (察微): First discard or exhaust per turn -> +2 Energy, +1 Draw, +1 Dazed in discard pile
         {
-            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var f = NewCombatFixture();
             var lens = (DescartesThinkingLens)ModelDb.Relic<DescartesThinkingLens>().ToMutable();
             Put(lens, "LensVariantPayload", "subtlety");
-            Set(lens, "Owner", f.Player);
+            Put(lens, "Owner", f.Player);
             Set(f.Player, "_relics", new List<RelicModel> { lens });
             await lens.BeforeCombatStart();
             await lens.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
@@ -2473,10 +2489,10 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         // 1. LockeCargoLedger (WitnessMemory): combat start draw 2; shuffle pick up to 2 cards -> hand + 0 cost this turn
         {
-            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var f = NewCombatFixture();
             var ledger = (LockeCargoLedger)ModelDb.Relic<LockeCargoLedger>().ToMutable();
             Put(ledger, "LedgerVariantPayload", "witness_memory");
-            Set(ledger, "Owner", f.Player);
+            Put(ledger, "Owner", f.Player);
             Set(f.Player, "_relics", new List<RelicModel> { ledger });
             await ledger.BeforeCombatStart();
 
@@ -2505,9 +2521,9 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         // 2. BerkeleySecondObserverSeal: combat start 2 Buffer; end of turn Retain up to 2 cards with -1 cost next turn
         {
-            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var f = NewCombatFixture();
             var seal = (BerkeleySecondObserverSeal)ModelDb.Relic<BerkeleySecondObserverSeal>().ToMutable();
-            Set(seal, "Owner", f.Player);
+            Put(seal, "Owner", f.Player);
             Set(f.Player, "_relics", new List<RelicModel> { seal });
             await seal.BeforeCombatStart();
             await seal.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
@@ -2543,10 +2559,10 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         // 1. HumeRouteLedger (LimitedInference): predict Attack on drawn Attack -> +1 Energy + upgraded 0-cost copy in hand
         {
-            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var f = NewCombatFixture();
             var hume = (HumeRouteLedger)ModelDb.Relic<HumeRouteLedger>().ToMutable();
             Put(hume, "LedgerVariantPayload", "limited_inference");
-            Set(hume, "Owner", f.Player);
+            Put(hume, "Owner", f.Player);
             Set(f.Player, "_relics", new List<RelicModel> { hume });
             await hume.BeforeCombatStart();
             await hume.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
@@ -2565,10 +2581,10 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         // 2. HumeRouteLedger (EmpiricalBoundaryWithBlock): inspect top 3 -> put 1 bottom -> play inspected drawn card -> +1 Energy + 8 Block
         {
-            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var f = NewCombatFixture();
             var hume = (HumeRouteLedger)ModelDb.Relic<HumeRouteLedger>().ToMutable();
             Put(hume, "LedgerVariantPayload", "empirical_boundary_block");
-            Set(hume, "Owner", f.Player);
+            Put(hume, "Owner", f.Player);
             Set(f.Player, "_relics", new List<RelicModel> { hume });
             await hume.BeforeCombatStart();
             await hume.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
@@ -2600,9 +2616,9 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         // 3. HusserlEpocheClip: Turn 1 clip 1 hand card + draw 1; Turn 2 return upgraded + 0-cost this turn
         {
-            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var f = NewCombatFixture();
             var clip = (HusserlEpocheClip)ModelDb.Relic<HusserlEpocheClip>().ToMutable();
-            Set(clip, "Owner", f.Player);
+            Put(clip, "Owner", f.Player);
             Set(f.Player, "_relics", new List<RelicModel> { clip });
             await clip.BeforeCombatStart();
             await clip.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
@@ -2641,9 +2657,9 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         // 1. FichteSelfPositedRuler: combat start 4 Plating; <=3 manual plays -> +3 Plating + retrieve 1 from discard (0 cost next turn)
         {
-            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var f = NewCombatFixture();
             var ruler = (FichteSelfPositedRuler)ModelDb.Relic<FichteSelfPositedRuler>().ToMutable();
-            Set(ruler, "Owner", f.Player);
+            Put(ruler, "Owner", f.Player);
             Set(f.Player, "_relics", new List<RelicModel> { ruler });
             await ruler.BeforeCombatStart();
             await ruler.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
@@ -2667,15 +2683,17 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         // 2. HegelMutualHammerMark: 2 consecutive differently-named Attacks -> 2 Vulnerable (once per turn)
         {
-            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var f = NewCombatFixture();
             var mark = (HegelMutualHammerMark)ModelDb.Relic<HegelMutualHammerMark>().ToMutable();
-            Set(mark, "Owner", f.Player);
+            Put(mark, "Owner", f.Player);
             Set(f.Player, "_relics", new List<RelicModel> { mark });
             await mark.BeforeCombatStart();
             await mark.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
 
             CardModel strike = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
             CardModel bash = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            f.PlayerState.DiscardPile.AddInternal(strike, silent: true);
+            f.PlayerState.DiscardPile.AddInternal(bash, silent: true);
             CardPlay MkPlay(CardModel c) => new()
             {
                 Card = c, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
@@ -2689,6 +2707,8 @@ internal static class UnifiedQuestionPoolNativeChecks
             await mark.AfterCardPlayed(ctx, MkPlay(strike));
             Check(f.Enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VulnerablePower>() == 0,
                 "Same-named consecutive attacks must not trigger Hegel Hammer Mark.");
+            Check(mark.ModifyCardPlayCount(bash, f.Enemy, 1) == 2,
+                "Hegel Hammer Mark must increase playCount to 2 on 2nd consecutive differently-named Attack.");
             await mark.AfterCardPlayed(ctx, MkPlay(bash));
             Check(f.Enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VulnerablePower>() >= 2,
                 "Two consecutive differently-named Attacks must apply 2 Vulnerable.");
@@ -2696,9 +2716,9 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         // 3. MarxLaborLedger: cumulative 4 Energy spent -> upgrade 1 hand card, +2 Regen, 14 AOE damage
         {
-            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var f = NewCombatFixture();
             var marx = (MarxLaborLedger)ModelDb.Relic<MarxLaborLedger>().ToMutable();
-            Set(marx, "Owner", f.Player);
+            Put(marx, "Owner", f.Player);
             Set(f.Player, "_relics", new List<RelicModel> { marx });
             await marx.BeforeCombatStart();
 
@@ -2721,6 +2741,182 @@ internal static class UnifiedQuestionPoolNativeChecks
                 && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.RegenPower>() == 2
                 && f.Enemy.CurrentHp == enemyHpBefore - 14,
                 "Cumulative 4 Energy spent must upgrade 1 hand card, grant 2 Regen, and deal 14 damage to enemies.");
+        }
+    }
+
+    private static async Task CheckIntuitionBranchRelicsAsync()
+    {
+        ModelDb.Inject(typeof(HeideggerNotchedHammer));
+        ModelDb.Inject(typeof(MerleauPontyBlindCane));
+        ModelDb.Inject(typeof(GadamerLayeredBlueprint));
+        ModelDb.Inject(typeof(RicoeurDoubleTestimony));
+        ModelDb.Inject(typeof(BeauvoirTwoSignatures));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.VigorPower));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.StretchPower));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.Dazed));
+
+        var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
+
+        // 1. HeideggerNotchedHammer: first Skill sets highest-cost hand card to 0; drawing Unplayable exhausts + 12 Block + 12 AOE
+        {
+            var f = NewCombatFixture();
+            var hammer = (HeideggerNotchedHammer)ModelDb.Relic<HeideggerNotchedHammer>().ToMutable();
+            Put(hammer, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { hammer });
+            await hammer.BeforeCombatStart();
+            await hammer.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel defend = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            CardModel bash = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            CardModel strike = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            f.PlayerState.Hand.AddInternal(strike, silent: true);
+            f.PlayerState.Hand.AddInternal(bash, silent: true);
+
+            await hammer.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = defend, Player = f.Player, Target = null, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(hammer.TryModifyEnergyCostInCombat(bash, 2m, out decimal bashCost) && bashCost == 0m,
+                "Heidegger Notched Hammer must set highest-cost hand card (Bash) to 0 cost after first Skill.");
+
+            CardModel dazed = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Dazed))), f.Player);
+            f.PlayerState.Hand.AddInternal(dazed, silent: true);
+            int enemyHpBefore = f.Enemy.CurrentHp;
+            await hammer.AfterCardDrawn(ctx, dazed, fromHandDraw: true);
+            Check(f.PlayerState.ExhaustPile.Cards.Contains(dazed)
+                && f.Player.Creature.Block == 12
+                && f.Enemy.CurrentHp == enemyHpBefore - 12,
+                "Heidegger Notched Hammer must exhaust drawn Unplayable card, gain 12 Block, and deal 12 damage.");
+        }
+
+        // 2. MerleauPontyBlindCane: discard triggers grant 4 Vigor + 4 Stretch (max 2 per turn)
+        {
+            var f = NewCombatFixture();
+            var cane = (MerleauPontyBlindCane)ModelDb.Relic<MerleauPontyBlindCane>().ToMutable();
+            Put(cane, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { cane });
+            await cane.BeforeCombatStart();
+            await cane.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel c1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            await cane.AfterCardDiscarded(ctx, c1);
+            await cane.AfterCardDiscarded(ctx, c1);
+            await cane.AfterCardDiscarded(ctx, c1);
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VigorPower>() == 8
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.StretchPower>() == 8,
+                "Merleau-Ponty Blind Cane must grant 4 Vigor + 4 Stretch up to 2 discards per turn.");
+        }
+
+        // 3. GadamerLayeredBlueprint: 2nd distinct CardType copies earliest discard card upgraded, 0-cost, Exhaust
+        {
+            var f = NewCombatFixture();
+            var bp = (GadamerLayeredBlueprint)ModelDb.Relic<GadamerLayeredBlueprint>().ToMutable();
+            Put(bp, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { bp });
+            await bp.BeforeCombatStart();
+            await bp.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel earliest = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            CardModel later = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.DiscardPile.AddInternal(earliest, silent: true);
+            f.PlayerState.DiscardPile.AddInternal(later, silent: true);
+
+            CardModel strike = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel defend = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            int handBefore = f.PlayerState.Hand.Cards.Count;
+            await bp.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = strike, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(f.PlayerState.Hand.Cards.Count == handBefore, "First card type must not trigger Gadamer Blueprint yet.");
+            await bp.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = defend, Player = f.Player, Target = null, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 1, PlayCount = 1,
+            });
+            CardModel? copy = f.PlayerState.Hand.Cards.LastOrDefault();
+            Check(copy is not null
+                && copy.IsUpgraded
+                && copy.Keywords.Contains(CardKeyword.Exhaust)
+                && bp.TryModifyEnergyCostInCombat(copy, 2m, out decimal copyCost) && copyCost == 0m,
+                "Gadamer Layered Blueprint must add an Upgraded, 0-cost, Exhaust copy of earliest discard card.");
+        }
+
+        // 4. RicoeurDoubleTestimony: Attack pulls Skill (-1 cost), Skill pulls Attack (-1 cost)
+        {
+            var f = NewCombatFixture();
+            var testimony = (RicoeurDoubleTestimony)ModelDb.Relic<RicoeurDoubleTestimony>().ToMutable();
+            Put(testimony, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { testimony });
+            await testimony.BeforeCombatStart();
+            await testimony.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel drawSkill = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            CardModel drawAttack = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(drawSkill, silent: true);
+            f.PlayerState.DrawPile.AddInternal(drawAttack, silent: true);
+
+            CardModel strike = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            await testimony.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = strike, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(f.PlayerState.Hand.Cards.Contains(drawSkill)
+                && testimony.TryModifyEnergyCostInCombat(drawSkill, 1m, out decimal skillCost) && skillCost == 0m,
+                "Ricoeur Double Testimony must pull 1 Skill with -1 cost on first Attack.");
+
+            await testimony.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = drawSkill, Player = f.Player, Target = null, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 1, PlayCount = 1,
+            });
+            Check(f.PlayerState.Hand.Cards.Contains(drawAttack)
+                && testimony.TryModifyEnergyCostInCombat(drawAttack, 2m, out decimal atkCost) && atkCost == 1m,
+                "Ricoeur Double Testimony must pull 1 Attack with -1 cost on first Skill.");
+        }
+
+        // 5. BeauvoirTwoSignatures: 0-cost -> 8 Vigor + draw 1; >=2-cost -> 10 Block + retain Block next turn
+        {
+            var f = NewCombatFixture();
+            var sig = (BeauvoirTwoSignatures)ModelDb.Relic<BeauvoirTwoSignatures>().ToMutable();
+            Put(sig, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { sig });
+            await sig.BeforeCombatStart();
+            await sig.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel zeroCard = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel highCard = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            CardModel drawCard = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(drawCard, silent: true);
+            await sig.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = zeroCard, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VigorPower>() == 8
+                && f.PlayerState.Hand.Cards.Contains(drawCard),
+                "Beauvoir Two Signatures must grant 8 Vigor and draw 1 on first 0-cost card.");
+
+            await sig.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = highCard, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 2, EnergyValue = 2, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 1, PlayCount = 1,
+            });
+            Check(f.Player.Creature.Block == 10 && !sig.ShouldClearBlock(f.Player.Creature),
+                "Beauvoir Two Signatures must grant 10 Block and retain Block at next turn start on >=2-cost card.");
+            await sig.AfterPlayerTurnStart(ctx, f.Player);
+            Check(sig.ShouldClearBlock(f.Player.Creature),
+                "Beauvoir Two Signatures retain-block flag must clear after next turn starts.");
         }
     }
 }

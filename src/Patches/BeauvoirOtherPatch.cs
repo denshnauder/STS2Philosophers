@@ -30,6 +30,20 @@ internal static class BeauvoirOtherPatch
         BeauvoirOtherState? saved = shared.BeauvoirOther;
         BeauvoirOther? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 3 fixed Beauvoir after Act 2 Merleau-Ponty.
+        if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
+            && shared.MerleauPontyBody is { IsRedesigned: true, OpensBeauvoirAct3: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<MerleauPontyBlindCane>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<DescartesThinkingLens>()) is not null))
+        {
+            var redesigned = saved ?? BeauvoirOtherState.CreateRedesignedAct3($"BEAUVOIR_OTHER:{run.Rng.Seed}:3");
+            if (!BeauvoirOtherFlow.IsRouteConsistent(redesigned, journey)) return null;
+            shared.BeauvoirOther = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Beauvoir after Act 2 Merleau-Ponty.");
+            return canonical;
+        }
         if (fixedEntry)
         {
             if (journey is null || run.CurrentActIndex != 2 || journey.LastFixedAct != 3

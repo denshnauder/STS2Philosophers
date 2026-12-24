@@ -135,6 +135,7 @@ try { EpictetusGuidePracticeChecks.Run(); } catch (Exception e) { failures.Add("
 try { MarcusAureliusCampPracticeChecks.Run(); } catch (Exception e) { failures.Add("MarcusAureliusCampPracticeChecks: " + e.Message); }
 try { PyrrhoReportedCrossingChecks.Run(); } catch (Exception e) { failures.Add("PyrrhoReportedCrossingChecks: " + e.Message); }
 try { DescartesMethodicReconstructionChecks.Run(); } catch (Exception e) { failures.Add("DescartesMethodicReconstructionChecks: " + e.Message); }
+try { DescartesIntuitionBranchChecks.Run(); } catch (Exception e) { failures.Add("DescartesIntuitionBranchChecks: " + e.Message); }
 try { LaterActRelicEligibilityChecks.Run(); } catch (Exception e) { failures.Add("LaterActRelicEligibilityChecks: " + e.Message); }
 try { HanFeiPublicStandardChecks.Run(); } catch (Exception e) { failures.Add("HanFeiPublicStandardChecks: " + e.Message); }
 try { ZenoRouteStateChecks.Run(); } catch (Exception e) { failures.Add("ZenoRouteStateChecks: " + e.Message); }

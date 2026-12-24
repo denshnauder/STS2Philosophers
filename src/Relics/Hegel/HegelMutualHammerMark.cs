@@ -19,7 +19,6 @@ public sealed class HegelMutualHammerMark : RelicModel
 {
     private readonly HegelMutualHammerMarkState _state = new();
     private HashSet<CardPlay>? _callbacks;
-    private bool _replaying;
 
     public override RelicRarity Rarity => RelicRarity.None;
 
@@ -36,7 +35,6 @@ public sealed class HegelMutualHammerMark : RelicModel
     {
         _state.BeginCombat();
         _callbacks = null;
-        _replaying = false;
         return Task.CompletedTask;
     }
 
@@ -44,7 +42,6 @@ public sealed class HegelMutualHammerMark : RelicModel
     {
         _state.BeginCombat();
         _callbacks = null;
-        _replaying = false;
         return Task.CompletedTask;
     }
 
@@ -62,10 +59,19 @@ public sealed class HegelMutualHammerMark : RelicModel
         return Task.CompletedTask;
     }
 
+    public override int ModifyCardPlayCount(CardModel card, Creature? target, int playCount)
+    {
+        if (!IsMutable || Owner is null || card.Owner != Owner || card.Type != CardType.Attack)
+            return playCount;
+        if (_state.WouldTriggerOnNextAttack(card.Id.Entry))
+            return playCount + 1;
+        return playCount;
+    }
+
     public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
         if (!IsMutable || Owner is null || !ReferenceEquals(cardPlay.Player, Owner)) return;
-        if (cardPlay.IsAutoPlay || _replaying) return;
+        if (cardPlay.IsAutoPlay || !cardPlay.IsFirstInSeries) return;
 
         _callbacks ??= new(ReferenceEqualityComparer.Instance);
         if (!_callbacks.Add(cardPlay)) return;
@@ -90,16 +96,6 @@ public sealed class HegelMutualHammerMark : RelicModel
                 HegelMutualHammerMarkState.VulnerableAmount,
                 Owner.Creature,
                 cardPlay.Card);
-        }
-
-        _replaying = true;
-        try
-        {
-            await CardCmd.AutoPlay(choiceContext, cardPlay.Card, cardPlay.Target);
-        }
-        finally
-        {
-            _replaying = false;
         }
     }
 }

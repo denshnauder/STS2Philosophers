@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -58,10 +59,15 @@ public sealed class MerleauPontyBody : EventModel
                 Block("MerleauPontyBody entry persistence is unknown."); return;
             }
             if (state.PendingAction != MerleauPontyBodyAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved MerleauPontyBody choice remains blocked for recovery."); return;
             }
+            if (state.GrantsBlindCane && !await EnsureBlindCaneGrantedAsync())
+            {
+                Block("MerleauPontyBody could not verify Blind Cane replacement on resume."); return;
+            }
+            if (state.GrantsContrastHeal && !await EnsureContrastHealAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"MerleauPontyBody entry failed: {exception}"); }
@@ -92,7 +98,7 @@ public sealed class MerleauPontyBody : EventModel
             {
                 Block($"MerleauPontyBody prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"MerleauPontyBody choice could not commit: {action}."); return;
             }
@@ -100,15 +106,45 @@ public sealed class MerleauPontyBody : EventModel
             {
                 Block($"MerleauPontyBody committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsContrastHeal && !await EnsureContrastHealAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"MerleauPontyBody choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, MerleauPontyBodyState state) =>
-        ReferenceEquals(shared.MerleauPontyBody, state) && shared.WesternJourney is { } journey
-        && MerleauPontyBodyFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, MerleauPontyBodyState state)
+    {
+        if (!ReferenceEquals(shared.MerleauPontyBody, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsCane = state.IsRedesigned && state.PendingAction == MerleauPontyBodyAction.ConfirmBodyPerception;
+        if (!MerleauPontyBodyFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsCane && !await EnsureBlindCaneGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureBlindCaneGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<MerleauPontyBlindCane>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        MerleauPontyBlindCane cane = (MerleauPontyBlindCane)ModelDb.Relic<MerleauPontyBlindCane>().ToMutable();
+        await RelicCmd.Obtain(cane, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<MerleauPontyBlindCane>()) is not null;
+    }
+
+    private async Task<bool> EnsureContrastHealAppliedAsync(RunState run, PhilosophyRunState shared, MerleauPontyBodyState state)
+    {
+        if (state.HealApplied || Owner is null) return true;
+        await CreatureCmd.Heal(Owner.Creature, MerleauPontyBodyState.ContrastHealAmount);
+        state.HealApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     private bool IsActiveRoom(RunState run)
     {
@@ -138,7 +174,9 @@ public sealed class MerleauPontyBody : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{MerleauPontyBodyFlow.StageKey(stage)}.options.{MerleauPontyBodyFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == MerleauPontyBodyAction.ConfirmBodyPerception
+                    ? HoverTipFactory.FromRelic<MerleauPontyBlindCane>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -164,7 +202,12 @@ public sealed class MerleauPontyBody : EventModel
         else Log.Error($"[STS2Philosophers] {reason}");
     }
 
-    private MegaCrit.Sts2.Core.Localization.LocString PageDescription(MerleauPontyBodyState state) =>
-        L10NLookup($"{LocalizationRoot}.pages.{MerleauPontyBodyFlow.DescriptionKey(state)}.description");
+    private MegaCrit.Sts2.Core.Localization.LocString PageDescription(MerleauPontyBodyState state)
+    {
+        string key = state.IsRedesigned && state.Stage == MerleauPontyBodyStage.RedesignedA
+            ? (state.ActIndex == 2 ? "REDESIGNED_A_ACT2" : "REDESIGNED_A_ACT3")
+            : MerleauPontyBodyFlow.DescriptionKey(state);
+        return L10NLookup($"{LocalizationRoot}.pages.{key}.description");
+    }
 
 }

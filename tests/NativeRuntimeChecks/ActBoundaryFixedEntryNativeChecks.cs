@@ -815,7 +815,10 @@ internal static class ActBoundaryFixedEntryNativeChecks
         Check((int)Get(rawls, "ActIndex") == 3
             && (string)Get(rawls, "RequiredEdgeId") == "WESTERN_EDGE_066",
             "Rawls's closing record follows Mill's early 066 handover.");
-        foreach (string name in new[] { "DraftMinimum", "Execute", "Leave" })
+        string[] rawlsActions = (bool)Get(rawls, "IsRedesigned")
+            ? ["ChooseColdestParapet", "GuaranteeMinimum"]
+            : ["DraftMinimum", "Execute", "Leave"];
+        foreach (string name in rawlsActions)
         {
             object value = Enum.Parse(T("RawlsPositionAction"), name);
             Check((bool)Call("RawlsPositionFlow", "TryPrepare", rawls, value)!
@@ -1200,7 +1203,10 @@ internal static class ActBoundaryFixedEntryNativeChecks
         journey = Get(shared, "WesternJourney");
         Check((int)Get(rawls, "ActIndex") == 3 && (string)Get(rawls, "RequiredEdgeId") == "WESTERN_EDGE_172",
             "Rawls's real closing record follows Kant's 172 handover.");
-        foreach (string name in new[] { "DraftMinimum", "Execute", "Leave" })
+        string[] rawlsActions = (bool)Get(rawls, "IsRedesigned")
+            ? ["ChooseColdestParapet", "GuaranteeMinimum"]
+            : ["DraftMinimum", "Execute", "Leave"];
+        foreach (string name in rawlsActions)
         {
             object value = Enum.Parse(T("RawlsPositionAction"), name);
             Check((bool)Call("RawlsPositionFlow", "TryPrepare", rawls, value)!

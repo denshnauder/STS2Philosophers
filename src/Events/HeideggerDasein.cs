@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -58,10 +60,15 @@ public sealed class HeideggerDasein : EventModel
                 Block("HeideggerDasein entry persistence is unknown."); return;
             }
             if (state.PendingAction != HeideggerDaseinAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved HeideggerDasein choice remains blocked for recovery."); return;
             }
+            if (state.GrantsNotchedHammer && !await EnsureNotchedHammerGrantedAsync())
+            {
+                Block("HeideggerDasein could not verify Notched Hammer replacement on resume."); return;
+            }
+            if (state.GrantsDeckUpgrade && !await EnsureDeckUpgradeAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"HeideggerDasein entry failed: {exception}"); }
@@ -92,7 +99,7 @@ public sealed class HeideggerDasein : EventModel
             {
                 Block($"HeideggerDasein prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"HeideggerDasein choice could not commit: {action}."); return;
             }
@@ -100,22 +107,59 @@ public sealed class HeideggerDasein : EventModel
             {
                 Block($"HeideggerDasein committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsDeckUpgrade && !await EnsureDeckUpgradeAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"HeideggerDasein choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, HeideggerDaseinState state) =>
-        ReferenceEquals(shared.HeideggerDasein, state) && shared.WesternJourney is { } journey
-        && HeideggerDaseinFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, HeideggerDaseinState state)
+    {
+        if (!ReferenceEquals(shared.HeideggerDasein, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsHammer = state.IsRedesigned && state.PendingAction == HeideggerDaseinAction.ConfirmRecordSituation;
+        if (!HeideggerDaseinFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsHammer && !await EnsureNotchedHammerGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureNotchedHammerGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<HeideggerNotchedHammer>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<HusserlEpocheClip>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        HeideggerNotchedHammer hammer = (HeideggerNotchedHammer)ModelDb.Relic<HeideggerNotchedHammer>().ToMutable();
+        await RelicCmd.Obtain(hammer, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<HeideggerNotchedHammer>()) is not null;
+    }
+
+    private async Task<bool> EnsureDeckUpgradeAppliedAsync(RunState run, PhilosophyRunState shared, HeideggerDaseinState state)
+    {
+        if (state.UpgradeApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.UpgradeSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForUpgrade(Owner, prefs);
+        foreach (CardModel card in selected)
+        {
+            if (card.IsUpgradable)
+                CardCmd.Upgrade(card);
+        }
+        state.UpgradeApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     private bool IsActiveRoom(RunState run)
     {
         int actIndex = 1;
         if (PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.HeideggerDasein is { } state)
-            actIndex = state.EdgeId == "WESTERN_EDGE_101" ? 2 : 1;
+            actIndex = state.IsRedesigned ? Math.Max(0, state.ActIndex - 1)
+                : (state.EdgeId == "WESTERN_EDGE_101" ? 2 : 1);
         return RouteEventMapBoundary.IsActiveEvent(run, this, actIndex);
     }
 
@@ -138,7 +182,9 @@ public sealed class HeideggerDasein : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{HeideggerDaseinFlow.StageKey(stage)}.options.{HeideggerDaseinFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == HeideggerDaseinAction.ConfirmRecordSituation
+                    ? HoverTipFactory.FromRelic<HeideggerNotchedHammer>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -166,7 +212,12 @@ public sealed class HeideggerDasein : EventModel
         else Log.Error($"[STS2Philosophers] {reason}");
     }
 
-    private MegaCrit.Sts2.Core.Localization.LocString PageDescription(HeideggerDaseinState state) =>
-        L10NLookup($"{LocalizationRoot}.pages.{HeideggerDaseinFlow.DescriptionKey(state)}.description");
+    private MegaCrit.Sts2.Core.Localization.LocString PageDescription(HeideggerDaseinState state)
+    {
+        string key = state.IsRedesigned && state.Stage == HeideggerDaseinStage.RedesignedA
+            ? (state.ActIndex == 2 ? "REDESIGNED_A_ACT2" : "REDESIGNED_A_ACT3")
+            : HeideggerDaseinFlow.DescriptionKey(state);
+        return L10NLookup($"{LocalizationRoot}.pages.{key}.description");
+    }
 
 }

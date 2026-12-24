@@ -30,6 +30,27 @@ internal static class HeideggerDaseinPatch
         HeideggerDaseinState? saved = shared.HeideggerDasein;
         HeideggerDasein? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 2 or Act 3 fixed Heidegger after Husserl Appearance (holding HusserlEpocheClip).
+        if (fixedEntry && journey is not null
+            && run.Players[0].GetRelicById(ModelDb.GetId<HusserlEpocheClip>()) is not null)
+        {
+            bool act2Entry = run.CurrentActIndex == 1
+                && shared.HusserlEpoche is { IsRedesigned: true, OpensHeideggerAct2: true };
+            bool act3Entry = run.CurrentActIndex == 2
+                && shared.HusserlEpoche is { IsRedesigned: true, OpensHeideggerAct3: true };
+            if (act2Entry || act3Entry)
+            {
+                int actNumber = act2Entry ? 2 : 3;
+                var redesigned = saved ?? HeideggerDaseinState.CreateRedesignedAt(
+                    $"HEIDEGGER_DASEIN:{run.Rng.Seed}:{actNumber}", actNumber);
+                if (!HeideggerDaseinFlow.IsRouteConsistent(redesigned, journey)) return null;
+                shared.HeideggerDasein = redesigned;
+                Log.Info($"[STS2Philosophers] Presenting redesigned Act {actNumber} fixed Heidegger after Husserl.");
+                return canonical;
+            }
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

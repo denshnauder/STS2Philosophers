@@ -2,8 +2,26 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum MerleauPontyBodyStage { Invitation, ResultBody, ResultObjective, ResultKept }
-internal enum MerleauPontyBodyAction { None, BodyAsSubject, ObjectiveBody, KeepHusserl, Leave }
+internal enum MerleauPontyBodyStage
+{
+    Invitation, ResultBody, ResultObjective, ResultKept,
+    // ENC-232 redesigned pages (Version == 2).
+    RedesignedA,
+    RedesignedB,
+    RedesignedC,
+    RedesignedD,
+}
+internal enum MerleauPontyBodyAction
+{
+    None, BodyAsSubject, ObjectiveBody, KeepHusserl, Leave,
+    // ENC-232 redesigned actions (Version == 2).
+    ChooseWalkWithCane,
+    ChooseParallelNotes,
+    ChooseConfiscateCane,
+    ConfirmBodyPerception,
+    ConfirmObjectiveContrast,
+    ConfirmFarewell,
+}
 internal enum MerleauPontyBodyStandard { None, Body, Objective, Husserlian }
 
 /// <summary>
@@ -14,6 +32,8 @@ internal enum MerleauPontyBodyStandard { None, Body, Objective, Husserlian }
 internal sealed class MerleauPontyBodyState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
+    public const decimal ContrastHealAmount = 14m;
     public const string SourceNodeId = "EDMUND_HUSSERL__SELF_AND_OTHER__CORE";
     public const string AdoptedNodeId = "MAURICE_MERLEAU_PONTY__SELF_AND_OTHER__CORE";
     public const string CompletionEdgeId = "WESTERN_EDGE_074";
@@ -33,6 +53,24 @@ internal sealed class MerleauPontyBodyState : IJsonOnDeserialized
     public bool EdgeCommitted { get; set; }
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
+    public bool HealApplied { get; set; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsBlindCane => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(MerleauPontyBodyAction.ConfirmBodyPerception);
+
+    [JsonIgnore]
+    public bool GrantsContrastHeal => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(MerleauPontyBodyAction.ConfirmObjectiveContrast);
+
+    [JsonIgnore]
+    public bool OpensBeauvoirAct3 => IsRedesigned && ActIndex == 2 && Closed && EdgeCommitted
+        && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(MerleauPontyBodyAction.ConfirmBodyPerception)
+            || ConfirmedActions.Contains(MerleauPontyBodyAction.ConfirmObjectiveContrast));
 
     public int ActIndex { get; set; } = 1;
     public string EdgeId { get; set; } = CompletionEdgeId;
@@ -41,6 +79,19 @@ internal sealed class MerleauPontyBodyState : IJsonOnDeserialized
 
     public static MerleauPontyBodyState CreateAt(string instanceId, int actIndex, string edgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId };
+
+    public static MerleauPontyBodyState CreateRedesignedAt(string instanceId, int actIndex) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = actIndex,
+        EdgeId = CompletionEdgeId,
+        RoutePlaced = true,
+        Stage = MerleauPontyBodyStage.RedesignedA,
+        PendingAction = MerleauPontyBodyAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -54,6 +105,28 @@ internal sealed class MerleauPontyBodyState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is not (2 or 3)
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != MerleauPontyBodyAction.None
+                || PendingAction != MerleauPontyBodyAction.None
+                    && !MerleauPontyBodyFlow.Options(Stage).Contains(PendingAction))
+                return false;
+            var redesignedReplay = CreateRedesignedAt(InstanceId, ActIndex);
+            foreach (MerleauPontyBodyAction action in ConfirmedActions)
+            {
+                if (redesignedReplay.Closed || !MerleauPontyBodyFlow.Options(redesignedReplay.Stage).Contains(action))
+                    return false;
+                MerleauPontyBodyFlow.Apply(redesignedReplay, action);
+            }
+            return Stage == redesignedReplay.Stage
+                && EdgeCommitted == redesignedReplay.EdgeCommitted
+                && FixedDeclined == redesignedReplay.FixedDeclined
+                && Closed == redesignedReplay.Closed;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
             || ConfirmedActions is null || ConfirmedActions.Count > 4
@@ -82,6 +155,14 @@ internal static class MerleauPontyBodyFlow
         MerleauPontyBodyStage.ResultBody or MerleauPontyBodyStage.ResultObjective
             or MerleauPontyBodyStage.ResultKept =>
             [MerleauPontyBodyAction.Leave],
+        MerleauPontyBodyStage.RedesignedA =>
+            [MerleauPontyBodyAction.ChooseWalkWithCane, MerleauPontyBodyAction.ChooseParallelNotes, MerleauPontyBodyAction.ChooseConfiscateCane],
+        MerleauPontyBodyStage.RedesignedB =>
+            [MerleauPontyBodyAction.ConfirmBodyPerception],
+        MerleauPontyBodyStage.RedesignedC =>
+            [MerleauPontyBodyAction.ConfirmObjectiveContrast],
+        MerleauPontyBodyStage.RedesignedD =>
+            [MerleauPontyBodyAction.ConfirmFarewell],
         _ => [],
     };
 
@@ -115,6 +196,30 @@ internal static class MerleauPontyBodyFlow
             case MerleauPontyBodyAction.Leave:
                 state.Closed = true;
                 break;
+            case MerleauPontyBodyAction.ChooseWalkWithCane:
+                state.Stage = MerleauPontyBodyStage.RedesignedB;
+                break;
+            case MerleauPontyBodyAction.ChooseParallelNotes:
+                state.Stage = MerleauPontyBodyStage.RedesignedC;
+                break;
+            case MerleauPontyBodyAction.ChooseConfiscateCane:
+                state.Stage = MerleauPontyBodyStage.RedesignedD;
+                break;
+            case MerleauPontyBodyAction.ConfirmBodyPerception:
+                state.Standard = MerleauPontyBodyStandard.Body;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case MerleauPontyBodyAction.ConfirmObjectiveContrast:
+                state.Standard = MerleauPontyBodyStandard.Objective;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case MerleauPontyBodyAction.ConfirmFarewell:
+                state.Standard = MerleauPontyBodyStandard.Husserlian;
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = MerleauPontyBodyAction.None;
@@ -125,6 +230,21 @@ internal static class MerleauPontyBodyFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == MerleauPontyBodyAction.None) return false;
         MerleauPontyBodyAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            if (action is MerleauPontyBodyAction.ConfirmBodyPerception or MerleauPontyBodyAction.ConfirmObjectiveContrast)
+            {
+                if (!journey.CompletedEdgeIds.Contains(state.EdgeId))
+                    graph.TryApply(journey, state.EdgeId);
+            }
+            else if (action == MerleauPontyBodyAction.ConfirmFarewell)
+            {
+                if (!journey.DeclinedFixedActs.Contains(state.ActIndex))
+                    graph.TryDecline(journey, "Fixed", state.ActIndex);
+            }
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is MerleauPontyBodyAction.BodyAsSubject or MerleauPontyBodyAction.ObjectiveBody;
         bool declines = action == MerleauPontyBodyAction.KeepHusserl;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
@@ -139,6 +259,7 @@ internal static class MerleauPontyBodyFlow
     public static bool IsRouteConsistent(MerleauPontyBodyState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
         if (!state.EdgeCommitted && !state.FixedDeclined)
             return journey.LastFixedAct == (state.RoutePlaced ? state.ActIndex : 2) && !adopted

@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -58,10 +60,19 @@ public sealed class GadamerFusion : EventModel
                 Block("GadamerFusion entry persistence is unknown."); return;
             }
             if (state.PendingAction != GadamerFusionAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved GadamerFusion choice remains blocked for recovery."); return;
             }
+            if (state.GrantsLayeredBlueprint && !await EnsureLayeredBlueprintGrantedAsync())
+            {
+                Block("GadamerFusion could not verify Layered Blueprint replacement on resume."); return;
+            }
+            if (state.GrantsDoubleTestimony && !await EnsureDoubleTestimonyGrantedAsync())
+            {
+                Block("GadamerFusion could not verify Double Testimony replacement on resume."); return;
+            }
+            if (state.GrantsDeckTransform && !await EnsureDeckTransformAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"GadamerFusion entry failed: {exception}"); }
@@ -92,7 +103,7 @@ public sealed class GadamerFusion : EventModel
             {
                 Block($"GadamerFusion prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"GadamerFusion choice could not commit: {action}."); return;
             }
@@ -100,15 +111,68 @@ public sealed class GadamerFusion : EventModel
             {
                 Block($"GadamerFusion committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsDeckTransform && !await EnsureDeckTransformAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"GadamerFusion choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, GadamerFusionState state) =>
-        ReferenceEquals(shared.GadamerFusion, state) && shared.WesternJourney is { } journey
-        && GadamerFusionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, GadamerFusionState state)
+    {
+        if (!ReferenceEquals(shared.GadamerFusion, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsBlueprint = state.IsRedesigned && state.PendingAction == GadamerFusionAction.ConfirmHorizonFusion;
+        bool grantsTestimony = state.IsRedesigned && state.PendingAction == GadamerFusionAction.ConfirmDoubleTestimony;
+        if (!GadamerFusionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsBlueprint && !await EnsureLayeredBlueprintGrantedAsync())
+            return false;
+        if (grantsTestimony && !await EnsureDoubleTestimonyGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureLayeredBlueprintGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<GadamerLayeredBlueprint>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<HeideggerNotchedHammer>())
+            ?? Owner.GetRelicById(ModelDb.GetId<HusserlEpocheClip>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        GadamerLayeredBlueprint blueprint = (GadamerLayeredBlueprint)ModelDb.Relic<GadamerLayeredBlueprint>().ToMutable();
+        await RelicCmd.Obtain(blueprint, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<GadamerLayeredBlueprint>()) is not null;
+    }
+
+    private async Task<bool> EnsureDoubleTestimonyGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<RicoeurDoubleTestimony>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<HeideggerNotchedHammer>())
+            ?? Owner.GetRelicById(ModelDb.GetId<HusserlEpocheClip>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        RicoeurDoubleTestimony testimony = (RicoeurDoubleTestimony)ModelDb.Relic<RicoeurDoubleTestimony>().ToMutable();
+        await RelicCmd.Obtain(testimony, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<RicoeurDoubleTestimony>()) is not null;
+    }
+
+    private async Task<bool> EnsureDeckTransformAppliedAsync(RunState run, PhilosophyRunState shared, GadamerFusionState state)
+    {
+        if (state.TransformApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.TransformSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForTransformation(Owner, prefs);
+        foreach (CardModel card in selected)
+        {
+            await CardCmd.TransformToRandom(card, Owner.RunState.Rng.Niche);
+        }
+        state.TransformApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 2);
 
@@ -131,7 +195,12 @@ public sealed class GadamerFusion : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{GadamerFusionFlow.StageKey(stage)}.options.{GadamerFusionFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action switch
+                {
+                    GadamerFusionAction.ConfirmHorizonFusion => HoverTipFactory.FromRelic<GadamerLayeredBlueprint>(),
+                    GadamerFusionAction.ConfirmDoubleTestimony => HoverTipFactory.FromRelic<RicoeurDoubleTestimony>(),
+                    _ => Array.Empty<IHoverTip>(),
+                }))
             .ToArray();
     }
 

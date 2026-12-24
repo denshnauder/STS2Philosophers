@@ -30,6 +30,20 @@ internal static class GadamerFusionPatch
         GadamerFusionState? saved = shared.GadamerFusion;
         GadamerFusion? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 3 fixed Gadamer (with in-page Ricoeur) after Act 2 Heidegger.
+        if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
+            && shared.HeideggerDasein is { IsRedesigned: true, OpensGadamerAct3: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<HeideggerNotchedHammer>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<HusserlEpocheClip>()) is not null))
+        {
+            var redesigned = saved ?? GadamerFusionState.CreateRedesignedAct3($"GADAMER_FUSION:{run.Rng.Seed}:3");
+            if (!GadamerFusionFlow.IsRouteConsistent(redesigned, journey)) return null;
+            shared.GadamerFusion = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Gadamer after Act 2 Heidegger.");
+            return canonical;
+        }
         if (fixedEntry)
         {
             if (journey is null || run.CurrentActIndex != 2

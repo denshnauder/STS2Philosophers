@@ -153,6 +153,11 @@
     <Compile Include="..\..\src\Relics\Fichte\FichteSelfPositedRulerState.cs" Link="FichteSelfPositedRulerState.cs" />
     <Compile Include="..\..\src\Relics\Hegel\HegelMutualHammerMarkState.cs" Link="HegelMutualHammerMarkState.cs" />
     <Compile Include="..\..\src\Relics\Marx\MarxLaborLedgerState.cs" Link="MarxLaborLedgerState.cs" />
+    <Compile Include="..\..\src\Relics\Heidegger\HeideggerNotchedHammerState.cs" Link="HeideggerNotchedHammerState.cs" />
+    <Compile Include="..\..\src\Relics\MerleauPonty\MerleauPontyBlindCaneState.cs" Link="MerleauPontyBlindCaneState.cs" />
+    <Compile Include="..\..\src\Relics\Gadamer\GadamerLayeredBlueprintState.cs" Link="GadamerLayeredBlueprintState.cs" />
+    <Compile Include="..\..\src\Relics\Ricoeur\RicoeurDoubleTestimonyState.cs" Link="RicoeurDoubleTestimonyState.cs" />
+    <Compile Include="..\..\src\Relics\Beauvoir\BeauvoirTwoSignaturesState.cs" Link="BeauvoirTwoSignaturesState.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeInterceptionPolicy.cs" Link="PhilosophersGazeInterceptionPolicy.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeContinuationPolicy.cs" Link="PhilosophersGazeContinuationPolicy.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeContinuationCandidateSource.cs" Link="PhilosophersGazeContinuationCandidateSource.cs" />

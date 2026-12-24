@@ -43,6 +43,30 @@ internal static class HusserlEpochePatch
             Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Husserl after Act 2 Hume.");
             return canonical;
         }
+
+        // ENC-232: Redesigned Act 1 ? Husserl and Act 2 fixed Husserl on Descartes Intuition branch.
+        bool hasIntuitionLens = run.Players[0].Relics.OfType<DescartesThinkingLens>()
+            .Any(relic => relic.ResolveVariant() == DescartesLensVariant.Intuition);
+        if (hasIntuitionLens && journey is not null)
+        {
+            if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
+            {
+                var act1 = saved ?? HusserlEpocheState.CreateRedesignedAt($"HUSSERL_EPOCHE:{run.Rng.Seed}:1", 1);
+                if (!HusserlEpocheFlow.IsRouteConsistent(act1, journey)) return null;
+                shared.HusserlEpoche = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 question Husserl.");
+                return canonical;
+            }
+            if (FixedEntryScope.Active && run.CurrentActIndex == 1)
+            {
+                var act2 = saved ?? HusserlEpocheState.CreateRedesignedAt($"HUSSERL_EPOCHE:{run.Rng.Seed}:2", 2);
+                if (!HusserlEpocheFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.HusserlEpoche = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Husserl.");
+                return canonical;
+            }
+            return null;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes
