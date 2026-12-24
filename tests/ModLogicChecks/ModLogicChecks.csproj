@@ -145,6 +145,7 @@
     <Compile Include="..\..\src\Relics\Kant\KantCityGateRuleState.cs" Link="KantCityGateRuleState.cs" />
     <Compile Include="..\..\src\Relics\Aquinas\AquinasSideGateKeyState.cs" Link="AquinasSideGateKeyState.cs" />
     <Compile Include="..\..\src\Relics\Rawls\RawlsVeilClothState.cs" Link="RawlsVeilClothState.cs" />
+    <Compile Include="..\..\src\Relics\Descartes\DescartesThinkingLensState.cs" Link="DescartesThinkingLensState.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeInterceptionPolicy.cs" Link="PhilosophersGazeInterceptionPolicy.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeContinuationPolicy.cs" Link="PhilosophersGazeContinuationPolicy.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeContinuationCandidateSource.cs" Link="PhilosophersGazeContinuationCandidateSource.cs" />

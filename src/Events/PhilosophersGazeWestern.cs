@@ -52,6 +52,11 @@ public sealed partial class PhilosophersGaze
             return ShowEastPage(PhilosophersGazePage.PLATO_A);
         }
 
+        if (thinkerId == "DESCARTES")
+        {
+            return ShowEastPage(PhilosophersGazePage.DESCARTES_A);
+        }
+
         List<EventOption> options = [];
         foreach (WesternProblem problem in WesternRouteCatalog.Problems.Where(p => p.EntryThinkerId == thinkerId))
         {
@@ -102,6 +107,15 @@ public sealed partial class PhilosophersGaze
                 seal.ConfigureVariant(string.Equals(routeId, "SYMPATHY_AND_PUBLIC_ACTION", StringComparison.Ordinal)
                     ? PlatoCivicSealVariant.Exchange
                     : PlatoCivicSealVariant.Division);
+            if (owned is DescartesThinkingLens lens)
+                lens.ConfigureVariant(routeId switch
+                {
+                    "EXPERIENCE_AND_SELF" => DescartesLensVariant.Empirical,
+                    "AUTONOMY_AND_HISTORY" => DescartesLensVariant.Legislation,
+                    "APPEARANCE_AND_INTERPRETATION" => DescartesLensVariant.Intuition,
+                    "UNCONSCIOUS_AND_NORM" => DescartesLensVariant.Subtlety,
+                    _ => DescartesLensVariant.None,
+                });
             if (!WesternEntryPolicy.RecordObtained(state, candidates, thinkerId, problemId, relic.Id.Entry, routeId)) return;
             SetEventFinished(resultPage is { } page
                 ? PageDescription(page)

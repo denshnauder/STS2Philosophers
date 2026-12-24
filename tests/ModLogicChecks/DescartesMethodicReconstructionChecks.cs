@@ -12,6 +12,7 @@ internal static class DescartesMethodicReconstructionChecks
         TriggerRequiresTheKnowledgeRouteAfterSextusAtANaturalFork();
         LocalizationCoversEveryPageAndOption();
         EventDoesNotRewardDisbeliefOrChangeDoctrine();
+        DescartesActOneEightPagesAndFourLensVariantsWork();
         Console.WriteLine("Descartes methodic reconstruction checks passed.");
     }
 
@@ -187,6 +188,91 @@ internal static class DescartesMethodicReconstructionChecks
             $"Action {action} should be legal from {state.Stage}.");
         Assert(DescartesMethodicReconstructionFlow.TryCommitPending(state),
             $"Action {action} should commit from its saved pending state.");
+    }
+
+    private static void DescartesActOneEightPagesAndFourLensVariantsWork()
+    {
+        // Act 1 8-page flow checks: A -> M1/M2/F, M1 -> B/C, M2 -> D/E, B/C/D/E obtain variants, F leaves
+        Assert(PhilosophersGazeFlowPolicy.GetOptions(PhilosophersGazePage.DESCARTES_A).SequenceEqual([
+                PhilosophersGazeOption.DescartesM1,
+                PhilosophersGazeOption.DescartesM2,
+                PhilosophersGazeOption.DescartesF,
+            ]),
+            "Descartes A must expose M1, M2, F.");
+        static PhilosophersGazeTransition Step(PhilosophersGazePage p, PhilosophersGazeOption o)
+        {
+            Assert(PhilosophersGazeFlowPolicy.TryGetTransition(p, o, out var t), $"Transition {p}->{o} must exist.");
+            return t;
+        }
+        Assert(Step(PhilosophersGazePage.DESCARTES_A, PhilosophersGazeOption.DescartesM1)
+            is { IsNavigation: true, Destination: PhilosophersGazePage.DESCARTES_M1 },
+            "Descartes A -> M1.");
+        Assert(Step(PhilosophersGazePage.DESCARTES_M1, PhilosophersGazeOption.DescartesB)
+            is { IsNavigation: true, Destination: PhilosophersGazePage.DESCARTES_B },
+            "Descartes M1 -> B.");
+        Assert(Step(PhilosophersGazePage.DESCARTES_M1, PhilosophersGazeOption.DescartesC)
+            is { IsNavigation: true, Destination: PhilosophersGazePage.DESCARTES_C },
+            "Descartes M1 -> C.");
+        Assert(Step(PhilosophersGazePage.DESCARTES_A, PhilosophersGazeOption.DescartesM2)
+            is { IsNavigation: true, Destination: PhilosophersGazePage.DESCARTES_M2 },
+            "Descartes A -> M2.");
+        Assert(Step(PhilosophersGazePage.DESCARTES_M2, PhilosophersGazeOption.DescartesD)
+            is { IsNavigation: true, Destination: PhilosophersGazePage.DESCARTES_D },
+            "Descartes M2 -> D.");
+        Assert(Step(PhilosophersGazePage.DESCARTES_M2, PhilosophersGazeOption.DescartesE)
+            is { IsNavigation: true, Destination: PhilosophersGazePage.DESCARTES_E },
+            "Descartes M2 -> E.");
+        Assert(Step(PhilosophersGazePage.DESCARTES_A, PhilosophersGazeOption.DescartesF)
+            is { IsNavigation: true, Destination: PhilosophersGazePage.DESCARTES_F },
+            "Descartes A -> F.");
+        Assert(Step(PhilosophersGazePage.DESCARTES_B, PhilosophersGazeOption.DescartesLensEmpirical)
+            is { IsNavigation: false, Effect: PhilosophersGazeEffect.ObtainDescartesLensEmpirical },
+            "Descartes B grants Empirical lens.");
+        Assert(Step(PhilosophersGazePage.DESCARTES_C, PhilosophersGazeOption.DescartesLensLegislation)
+            is { IsNavigation: false, Effect: PhilosophersGazeEffect.ObtainDescartesLensLegislation },
+            "Descartes C grants Legislation lens.");
+        Assert(Step(PhilosophersGazePage.DESCARTES_D, PhilosophersGazeOption.DescartesLensIntuition)
+            is { IsNavigation: false, Effect: PhilosophersGazeEffect.ObtainDescartesLensIntuition },
+            "Descartes D grants Intuition lens.");
+        Assert(Step(PhilosophersGazePage.DESCARTES_E, PhilosophersGazeOption.DescartesLensSubtlety)
+            is { IsNavigation: false, Effect: PhilosophersGazeEffect.ObtainDescartesLensSubtlety },
+            "Descartes E grants Subtlety lens.");
+        Assert(Step(PhilosophersGazePage.DESCARTES_F, PhilosophersGazeOption.DescartesFarewell)
+            is { IsNavigation: false, Effect: PhilosophersGazeEffect.None },
+            "Descartes F leaves without relic.");
+
+        // Pure state checks for all 4 lens variants
+        var s = new DescartesThinkingLensState();
+        s.BeginCombat();
+        s.SampleEmpiricalIntent(anyLivingEnemyIntendsAttack: true);
+        Assert(s.CanDiscountEmpirical(isSkill: true, isAttack: false, costsX: false)
+            && !s.CanDiscountEmpirical(isSkill: false, isAttack: true, costsX: false),
+            "Empirical attacking intent discounts Skill only.");
+        Assert(s.TryConsumeEmpirical(isSkill: true, isAttack: false) == DescartesEmpiricalOutcome.SkillDiscountConsumed
+            && !s.CanDiscountEmpirical(isSkill: true, isAttack: false, costsX: false),
+            "Empirical skill discount consumed once.");
+
+        s.BeginTurn();
+        s.SampleEmpiricalIntent(anyLivingEnemyIntendsAttack: false);
+        Assert(s.CanDiscountEmpirical(isSkill: false, isAttack: true, costsX: false),
+            "Empirical non-attacking intent discounts Attack.");
+        Assert(s.TryConsumeEmpirical(isSkill: false, isAttack: true) == DescartesEmpiricalOutcome.AttackDiscountAndDraw,
+            "Empirical non-attacking first Attack triggers discount and draw.");
+
+        s.BeginCombat();
+        Assert(s.TryClaimLegislationOpening() && !s.TryClaimLegislationOpening(),
+            "Legislation combat opening triggers once.");
+        Assert(!s.ObserveLegislationCardPlayed(1) && s.ObserveLegislationCardPlayed(1) && !s.ObserveLegislationCardPlayed(1),
+            "Legislation consecutive same-cost triggers once per turn.");
+
+        s.BeginTurn();
+        Assert(s.TryClaimIntuitionTopCheck() && !s.TryClaimIntuitionTopCheck()
+            && s.TryClaimIntuitionRetain() && !s.TryClaimIntuitionRetain(),
+            "Intuition top check and retain each claim once per turn.");
+
+        s.BeginTurn();
+        Assert(s.TryClaimSubtletyDiscardOrExhaust() && !s.TryClaimSubtletyDiscardOrExhaust(),
+            "Subtlety discard/exhaust claims once per turn.");
     }
 
     private static void Assert(bool condition, string message)

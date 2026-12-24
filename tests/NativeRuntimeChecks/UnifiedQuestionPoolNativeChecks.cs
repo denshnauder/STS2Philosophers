@@ -178,6 +178,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckKantAndCityGateRuleAsync();
             await CheckAquinasAndSideGateKeyAsync();
             await CheckRawlsAndVeilClothAsync();
+            await CheckDescartesThinkingLensFourVariantsAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -2308,6 +2309,152 @@ internal static class UnifiedQuestionPoolNativeChecks
             await cloth.AfterSideTurnEnd(ctx, CombatSide.Player, [combatFixture.Player.Creature]);
             Check(!cloth.TryModifyEnergyCostInCombat(bash, 2m, out _),
                 "Unplayed designated card's 0-cost must restore at end of turn.");
+        }
+    }
+
+    private static async Task CheckDescartesThinkingLensFourVariantsAsync()
+    {
+        ModelDb.Inject(typeof(DescartesThinkingLens));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.Dazed));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.PlatingPower));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.StretchPower));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.VigorPower));
+
+        var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
+
+        // 1. Empirical (审实): attacking enemy -> 1st Skill -1 cost; non-attacking -> 1st Attack -1 cost + draw 1
+        {
+            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var lens = (DescartesThinkingLens)ModelDb.Relic<DescartesThinkingLens>().ToMutable();
+            Put(lens, "LensVariantPayload", "empirical");
+            Set(lens, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { lens });
+            await lens.BeforeCombatStart();
+
+            CardModel skill = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            CardModel atk = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel drawCard = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+
+            // Turn 1: No enemy intending to attack -> 1st Attack -1 cost + draw 1
+            f.PlayerState.DrawPile.AddInternal(drawCard, silent: true);
+            await lens.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            await lens.AfterPlayerTurnStart(ctx, f.Player);
+            Check(lens.TryModifyEnergyCostInCombat(atk, 1m, out decimal atkCost) && atkCost == 0m,
+                "Empirical (no attack intent) must discount 1st Attack by 1.");
+            Check(!lens.TryModifyEnergyCostInCombat(skill, 1m, out _),
+                "Empirical (no attack intent) must not discount Skill.");
+            int handBefore = f.PlayerState.Hand.Cards.Count;
+            await lens.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = atk, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(f.PlayerState.Hand.Cards.Count == handBefore + 1,
+                "Empirical (no attack intent) must draw 1 on 1st Attack.");
+            Check(!lens.TryModifyEnergyCostInCombat(atk, 1m, out _),
+                "Empirical discount must be consumed after 1st Attack.");
+        }
+
+        // 2. Legislation (立法): Combat start 3 Plating; first 2 consecutive same-cost cards -> 4 Stretch + 4 Vigor
+        {
+            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var lens = (DescartesThinkingLens)ModelDb.Relic<DescartesThinkingLens>().ToMutable();
+            Put(lens, "LensVariantPayload", "legislation");
+            Set(lens, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { lens });
+            await lens.BeforeCombatStart();
+            await lens.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            await lens.AfterPlayerTurnStart(ctx, f.Player);
+
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.PlatingPower>() == 3,
+                "Legislation must grant 3 Plating at combat start.");
+
+            CardModel s1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel s2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            CardModel s3 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+
+            CardPlay PlayOf(CardModel c, int cost) => new()
+            {
+                Card = c, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = cost, EnergyValue = cost, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            };
+
+            await lens.AfterCardPlayed(ctx, PlayOf(s1, 1));
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.StretchPower>() == 0,
+                "Single card must not trigger Legislation.");
+            await lens.AfterCardPlayed(ctx, PlayOf(s2, 1));
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.StretchPower>() == 4
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VigorPower>() == 4,
+                "Two consecutive same-cost cards must grant 4 Stretch and 4 Vigor.");
+            await lens.AfterCardPlayed(ctx, PlayOf(s3, 1));
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.StretchPower>() == 4,
+                "Legislation consecutive reward must trigger only once per turn.");
+        }
+
+        // 3. Intuition (直观): BeforeHandDraw top-2 move-to-bottom + BeforeFlush Retain 1 hand card
+        {
+            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var lens = (DescartesThinkingLens)ModelDb.Relic<DescartesThinkingLens>().ToMutable();
+            Put(lens, "LensVariantPayload", "intuition");
+            Set(lens, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { lens });
+            await lens.BeforeCombatStart();
+            await lens.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel top1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel top2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            CardModel bottom = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(top1, silent: true);
+            f.PlayerState.DrawPile.AddInternal(top2, silent: true);
+            f.PlayerState.DrawPile.AddInternal(bottom, silent: true);
+
+            var topMethod = typeof(DescartesThinkingLens).GetMethod("HandleIntuitionTopTwoAsync", Methods)!;
+            CardModel? moved = await (Task<CardModel?>)topMethod.Invoke(lens, [ctx, f.Player, top1, false])!;
+            Check(ReferenceEquals(moved, top1) && ReferenceEquals(f.PlayerState.DrawPile.Cards.Last(), top1),
+                "Intuition must move selected top-2 card to bottom of draw pile.");
+
+            CardModel handCard = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.Hand.AddInternal(handCard, silent: true);
+            var retainMethod = typeof(DescartesThinkingLens).GetMethod("HandleIntuitionRetainAsync", Methods)!;
+            CardModel? retained = await (Task<CardModel?>)retainMethod.Invoke(lens, [ctx, f.Player, handCard, false])!;
+            Check(ReferenceEquals(retained, handCard) && handCard.ShouldRetainThisTurn,
+                "Intuition must give selected hand card single-turn Retain.");
+        }
+
+        // 4. Subtlety (察微): First discard or exhaust per turn -> +2 Energy, +1 Draw, +1 Dazed in discard pile
+        {
+            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var lens = (DescartesThinkingLens)ModelDb.Relic<DescartesThinkingLens>().ToMutable();
+            Put(lens, "LensVariantPayload", "subtlety");
+            Set(lens, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { lens });
+            await lens.BeforeCombatStart();
+            await lens.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel draw1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel draw2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            CardModel disc1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel ex1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(draw1, silent: true);
+            f.PlayerState.DrawPile.AddInternal(draw2, silent: true);
+
+            int energyBefore = f.PlayerState.Energy;
+            int handBefore = f.PlayerState.Hand.Cards.Count;
+            await lens.AfterCardDiscarded(ctx, disc1);
+            Check(f.PlayerState.Energy == energyBefore + 2
+                && f.PlayerState.Hand.Cards.Count == handBefore + 1
+                && f.PlayerState.DiscardPile.Cards.Any(c => c is MegaCrit.Sts2.Core.Models.Cards.Dazed),
+                "Subtlety first discard must grant +2 Energy, +1 Draw, and add 1 Dazed to discard pile.");
+
+            // Second event (exhaust) in same turn must NOT trigger again
+            int energyAfterFirst = f.PlayerState.Energy;
+            int dazedCount = f.PlayerState.DiscardPile.Cards.Count(c => c is MegaCrit.Sts2.Core.Models.Cards.Dazed);
+            await lens.AfterCardExhausted(ctx, ex1, causedByEthereal: false);
+            Check(f.PlayerState.Energy == energyAfterFirst
+                && f.PlayerState.DiscardPile.Cards.Count(c => c is MegaCrit.Sts2.Core.Models.Cards.Dazed) == dazedCount,
+                "Subtlety must trigger only once per turn across both discard and exhaust.");
         }
     }
 }

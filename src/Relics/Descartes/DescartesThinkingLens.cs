@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -6,6 +7,9 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Multiplayer.Game;
 using MegaCrit.Sts2.Core.Rooms;
@@ -19,6 +23,75 @@ public sealed class DescartesThinkingLens : WesternPracticeRelic
 {
     protected override string ProblemId => "SELF_AND_OTHER";
     protected override string ResourceName => "descartes_thinking_lens";
+
+    private const string TitleSuffixVarName = "LensTitleSuffix";
+    private const string EffectBodyVarName = "LensEffectBody";
+
+    private readonly DescartesThinkingLensState _lensState = new();
+    private string _lensVariantPayload = string.Empty;
+    private HashSet<CardPlay>? _lensCallbacks;
+
+    [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
+    public string LensVariantPayload
+    {
+        get => _lensVariantPayload;
+        private set
+        {
+            AssertMutable();
+            _lensVariantPayload = DescartesThinkingLensState.EncodeVariant(
+                DescartesThinkingLensState.ParseVariant(value));
+            SyncLensDynamicVars();
+        }
+    }
+
+    internal DescartesLensVariant ResolveVariant() =>
+        DescartesThinkingLensState.ParseVariant(_lensVariantPayload);
+
+    internal void ConfigureVariant(DescartesLensVariant variant)
+    {
+        AssertMutable();
+        _lensVariantPayload = DescartesThinkingLensState.EncodeVariant(variant);
+        SyncLensDynamicVars();
+    }
+
+    protected override IEnumerable<DynamicVar> CanonicalVars =>
+    [
+        new StringVar(TitleSuffixVarName, string.Empty),
+        new StringVar(EffectBodyVarName, string.Empty),
+    ];
+
+    private void SyncLensDynamicVars()
+    {
+        if (!IsMutable) return;
+        DescartesLensVariant variant = ResolveVariant();
+        string suffixKey = variant switch
+        {
+            DescartesLensVariant.Empirical => "DESCARTES_THINKING_LENS.empirical.suffix",
+            DescartesLensVariant.Legislation => "DESCARTES_THINKING_LENS.legislation.suffix",
+            DescartesLensVariant.Intuition => "DESCARTES_THINKING_LENS.intuition.suffix",
+            DescartesLensVariant.Subtlety => "DESCARTES_THINKING_LENS.subtlety.suffix",
+            _ => string.Empty,
+        };
+        string bodyKey = variant switch
+        {
+            DescartesLensVariant.Empirical => "DESCARTES_THINKING_LENS.empirical.body",
+            DescartesLensVariant.Legislation => "DESCARTES_THINKING_LENS.legislation.body",
+            DescartesLensVariant.Intuition => "DESCARTES_THINKING_LENS.intuition.body",
+            DescartesLensVariant.Subtlety => "DESCARTES_THINKING_LENS.subtlety.body",
+            _ => "DESCARTES_THINKING_LENS.legacy.body",
+        };
+        try
+        {
+            if (DynamicVars.TryGetValue(TitleSuffixVarName, out DynamicVar? suffix) && suffix is StringVar sv)
+                sv.StringValue = suffixKey.Length > 0 ? new LocString("relics", suffixKey).GetRawText() : string.Empty;
+            if (DynamicVars.TryGetValue(EffectBodyVarName, out DynamicVar? body) && body is StringVar bv)
+                bv.StringValue = new LocString("relics", bodyKey).GetRawText();
+        }
+        catch
+        {
+            // Headless runtime checks without a loaded LocManager skip UI text sync.
+        }
+    }
 
     private SpinozaCombatPracticeState? _spinozaPractice;
     private string? _invalidSpinozaPayload;
@@ -124,6 +197,12 @@ public sealed class DescartesThinkingLens : WesternPracticeRelic
 
     public override async Task BeforeCombatStart()
     {
+        _lensState.BeginCombat();
+        _lensCallbacks = null;
+        SyncLensDynamicVars();
+        if (ResolveVariant() != DescartesLensVariant.None)
+            return;
+
         await base.BeforeCombatStart();
         if (_invalidSpinozaPayload is null
             && TryGetSpinozaDisposition(out _)
@@ -144,12 +223,31 @@ public sealed class DescartesThinkingLens : WesternPracticeRelic
             _hegelCallbacks = null;
     }
 
+    public override Task AfterCombatEnd(CombatRoom room)
+    {
+        _lensState.BeginCombat();
+        _lensCallbacks = null;
+        return ResolveVariant() != DescartesLensVariant.None
+            ? Task.CompletedTask
+            : base.AfterCombatEnd(room);
+    }
+
     public override async Task BeforeSideTurnStart(
         PlayerChoiceContext choiceContext,
         CombatSide side,
         IReadOnlyList<Creature> participants,
         ICombatState combatState)
     {
+        if (ResolveVariant() != DescartesLensVariant.None)
+        {
+            if (side == CombatSide.Player && Owner is not null && participants.Contains(Owner.Creature))
+            {
+                _lensState.BeginTurn();
+                _lensCallbacks = null;
+            }
+            return;
+        }
+
         await base.BeforeSideTurnStart(choiceContext, side, participants, combatState);
         if (side != CombatSide.Player
             || Owner is not { } owner
@@ -163,8 +261,197 @@ public sealed class DescartesThinkingLens : WesternPracticeRelic
         LeibnizPractice.StartTurn(key, state.TurnNumber);
     }
 
+    public override async Task BeforeHandDraw(
+        Player player,
+        PlayerChoiceContext choiceContext,
+        ICombatState combatState)
+    {
+        if (ResolveVariant() == DescartesLensVariant.Intuition)
+        {
+            await HandleIntuitionTopTwoAsync(choiceContext, player);
+            return;
+        }
+        await base.BeforeHandDraw(player, choiceContext, combatState);
+    }
+
+    public override async Task AfterPlayerTurnStart(PlayerChoiceContext choiceContext, Player player)
+    {
+        DescartesLensVariant variant = ResolveVariant();
+        if (variant != DescartesLensVariant.None)
+        {
+            if (!IsMutable || Owner is null || !ReferenceEquals(player, Owner)) return;
+            if (variant == DescartesLensVariant.Empirical)
+            {
+                bool anyAttacking = Owner.Creature.CombatState is { } cs
+                    && cs.Enemies.Any(e => e.IsAlive && e.Monster is { IntendsToAttack: true });
+                _lensState.SampleEmpiricalIntent(anyAttacking);
+            }
+            else if (variant == DescartesLensVariant.Legislation && _lensState.TryClaimLegislationOpening())
+            {
+                Flash();
+                await PowerCmd.Apply<PlatingPower>(
+                    choiceContext,
+                    Owner.Creature,
+                    DescartesThinkingLensState.LegislationOpeningPlating,
+                    Owner.Creature,
+                    null);
+            }
+            return;
+        }
+
+        await base.AfterPlayerTurnStart(choiceContext, player);
+    }
+
+    public override bool TryModifyEnergyCostInCombat(CardModel card, decimal cost, out decimal modifiedCost)
+    {
+        DescartesLensVariant variant = ResolveVariant();
+        if (variant != DescartesLensVariant.None)
+        {
+            modifiedCost = cost;
+            if (variant != DescartesLensVariant.Empirical || !IsMutable || Owner is null || card.Owner != Owner)
+                return false;
+            if (!_lensState.EmpiricalIntentSampled && Owner.Creature.CombatState is { } cs)
+            {
+                bool anyAttacking = cs.Enemies.Any(e => e.IsAlive && e.Monster is { IntendsToAttack: true });
+                _lensState.SampleEmpiricalIntent(anyAttacking);
+            }
+            if (!_lensState.CanDiscountEmpirical(
+                card.Type == CardType.Skill,
+                card.Type == CardType.Attack,
+                card.EnergyCost.CostsX))
+            {
+                return false;
+            }
+            modifiedCost = Math.Max(0m, cost - 1m);
+            return modifiedCost != cost;
+        }
+
+        return base.TryModifyEnergyCostInCombat(card, cost, out modifiedCost);
+    }
+
+    public override async Task BeforeFlush(PlayerChoiceContext choiceContext, Player player)
+    {
+        if (ResolveVariant() == DescartesLensVariant.Intuition)
+        {
+            await HandleIntuitionRetainAsync(choiceContext, player);
+            return;
+        }
+        await base.BeforeFlush(choiceContext, player);
+    }
+
+    public override async Task AfterCardDiscarded(PlayerChoiceContext choiceContext, CardModel card)
+    {
+        if (ResolveVariant() == DescartesLensVariant.Subtlety)
+        {
+            await HandleSubtletyDiscardOrExhaustAsync(choiceContext, card);
+            return;
+        }
+        await base.AfterCardDiscarded(choiceContext, card);
+    }
+
+    public override async Task AfterCardExhausted(
+        PlayerChoiceContext choiceContext,
+        CardModel card,
+        bool causedByEthereal)
+    {
+        if (ResolveVariant() == DescartesLensVariant.Subtlety)
+        {
+            await HandleSubtletyDiscardOrExhaustAsync(choiceContext, card);
+            return;
+        }
+        await base.AfterCardExhausted(choiceContext, card, causedByEthereal);
+    }
+
+    internal async Task<CardModel?> HandleIntuitionTopTwoAsync(
+        PlayerChoiceContext choiceContext,
+        Player player,
+        CardModel? preselectedToBottom = null,
+        bool skipSelection = false)
+    {
+        if (!IsMutable || Owner is null || !ReferenceEquals(player, Owner)
+            || ResolveVariant() != DescartesLensVariant.Intuition
+            || !_lensState.TryClaimIntuitionTopCheck())
+        {
+            return null;
+        }
+        if (Owner.PlayerCombatState is not { } combat || combat.DrawPile.Cards.Count == 0 || skipSelection)
+            return null;
+
+        List<CardModel> topTwo = combat.DrawPile.Cards.Take(2).ToList();
+        CardModel? selected;
+        if (preselectedToBottom is not null)
+        {
+            selected = topTwo.FirstOrDefault(c => ReferenceEquals(c, preselectedToBottom));
+        }
+        else
+        {
+            var prefs = new CardSelectorPrefs(
+                new LocString("relics", "DESCARTES_THINKING_LENS.intuition.topPrompt"), 0, 1);
+            selected = (await CardSelectCmd.FromSimpleGrid(choiceContext, topTwo, Owner, prefs)).FirstOrDefault();
+        }
+
+        if (selected is null) return null;
+        Flash();
+        combat.DrawPile.MoveToBottomInternal(selected);
+        return selected;
+    }
+
+    internal async Task<CardModel?> HandleIntuitionRetainAsync(
+        PlayerChoiceContext choiceContext,
+        Player player,
+        CardModel? preselectedRetain = null,
+        bool skipSelection = false)
+    {
+        if (!IsMutable || Owner is null || !ReferenceEquals(player, Owner)
+            || ResolveVariant() != DescartesLensVariant.Intuition
+            || !_lensState.TryClaimIntuitionRetain())
+        {
+            return null;
+        }
+        if (Owner.PlayerCombatState is not { } combat || combat.Hand.Cards.Count == 0 || skipSelection)
+            return null;
+
+        List<CardModel> handCards = combat.Hand.Cards.ToList();
+        CardModel? selected;
+        if (preselectedRetain is not null)
+        {
+            selected = handCards.FirstOrDefault(c => ReferenceEquals(c, preselectedRetain));
+        }
+        else
+        {
+            var prefs = new CardSelectorPrefs(
+                new LocString("relics", "DESCARTES_THINKING_LENS.intuition.retainPrompt"), 0, 1);
+            selected = (await CardSelectCmd.FromSimpleGrid(choiceContext, handCards, Owner, prefs)).FirstOrDefault();
+        }
+
+        if (selected is null) return null;
+        Flash();
+        selected.GiveSingleTurnRetain();
+        return selected;
+    }
+
+    private async Task HandleSubtletyDiscardOrExhaustAsync(PlayerChoiceContext choiceContext, CardModel card)
+    {
+        if (!IsMutable || Owner is null || !ReferenceEquals(card.Owner, Owner)
+            || ResolveVariant() != DescartesLensVariant.Subtlety
+            || !_lensState.TryClaimSubtletyDiscardOrExhaust())
+        {
+            return;
+        }
+
+        Flash();
+        await PlayerCmd.GainEnergy(DescartesThinkingLensState.SubtletyEnergy, Owner);
+        await CardPileCmd.Draw(choiceContext, DescartesThinkingLensState.SubtletyDraw, Owner);
+        if (Owner.Creature.CombatState is CombatState combatState)
+        {
+            CardModel dazed = combatState.CreateCard(ModelDb.Card<Dazed>(), Owner);
+            await CardPileCmd.Add(dazed, PileType.Discard, CardPilePosition.Bottom, this);
+        }
+    }
+
     public override async Task AfterPlayerTurnStartLate(PlayerChoiceContext choiceContext, Player player)
     {
+        if (ResolveVariant() != DescartesLensVariant.None) return;
         await base.AfterPlayerTurnStartLate(choiceContext, player);
         if (!ReferenceEquals(player, Owner)
             || Owner?.PlayerCombatState is not { TurnNumber: 2 } state
@@ -178,6 +465,58 @@ public sealed class DescartesThinkingLens : WesternPracticeRelic
 
     public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
+        DescartesLensVariant variant = ResolveVariant();
+        if (variant != DescartesLensVariant.None)
+        {
+            if (!IsMutable || Owner is null || !ReferenceEquals(cardPlay.Player, Owner)) return;
+            _lensCallbacks ??= new(ReferenceEqualityComparer.Instance);
+            if (!_lensCallbacks.Add(cardPlay)) return;
+
+            if (variant == DescartesLensVariant.Empirical)
+            {
+                if (!_lensState.EmpiricalIntentSampled && Owner.Creature.CombatState is { } cs)
+                {
+                    bool anyAttacking = cs.Enemies.Any(e => e.IsAlive && e.Monster is { IntendsToAttack: true });
+                    _lensState.SampleEmpiricalIntent(anyAttacking);
+                }
+                DescartesEmpiricalOutcome outcome = _lensState.TryConsumeEmpirical(
+                    cardPlay.Card.Type == CardType.Skill,
+                    cardPlay.Card.Type == CardType.Attack);
+                if (outcome == DescartesEmpiricalOutcome.SkillDiscountConsumed)
+                {
+                    Flash();
+                }
+                else if (outcome == DescartesEmpiricalOutcome.AttackDiscountAndDraw)
+                {
+                    Flash();
+                    await CardPileCmd.Draw(choiceContext, 1m, Owner);
+                }
+            }
+            else if (variant == DescartesLensVariant.Legislation)
+            {
+                int effectiveCost = cardPlay.Card.EnergyCost.CostsX
+                    ? -1
+                    : Math.Max(0, cardPlay.Resources.EnergyValue);
+                if (_lensState.ObserveLegislationCardPlayed(effectiveCost))
+                {
+                    Flash();
+                    await PowerCmd.Apply<StretchPower>(
+                        choiceContext,
+                        Owner.Creature,
+                        DescartesThinkingLensState.LegislationStretch,
+                        Owner.Creature,
+                        null);
+                    await PowerCmd.Apply<VigorPower>(
+                        choiceContext,
+                        Owner.Creature,
+                        DescartesThinkingLensState.LegislationVigor,
+                        Owner.Creature,
+                        null);
+                }
+            }
+            return;
+        }
+
         if (Owner is null || !ReferenceEquals(cardPlay.Player, Owner) || cardPlay.IsAutoPlay)
         {
             await base.AfterCardPlayed(choiceContext, cardPlay);

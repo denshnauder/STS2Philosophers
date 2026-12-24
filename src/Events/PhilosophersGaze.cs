@@ -266,6 +266,22 @@ public sealed partial class PhilosophersGaze : EventModel
                 await ObtainWesternEntry("PLATO", "FREEDOM_AND_INSTITUTIONS",
                     "SYMPATHY_AND_PUBLIC_ACTION", PhilosophersGazePage.PLATO_SEAL_C_RESULT);
                 break;
+            case PhilosophersGazeEffect.ObtainDescartesLensEmpirical:
+                await ObtainWesternEntry("DESCARTES", "SELF_AND_OTHER",
+                    "EXPERIENCE_AND_SELF", PhilosophersGazePage.DESCARTES_LENS_B_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainDescartesLensLegislation:
+                await ObtainWesternEntry("DESCARTES", "SELF_AND_OTHER",
+                    "AUTONOMY_AND_HISTORY", PhilosophersGazePage.DESCARTES_LENS_C_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainDescartesLensIntuition:
+                await ObtainWesternEntry("DESCARTES", "SELF_AND_OTHER",
+                    "APPEARANCE_AND_INTERPRETATION", PhilosophersGazePage.DESCARTES_LENS_D_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainDescartesLensSubtlety:
+                await ObtainWesternEntry("DESCARTES", "SELF_AND_OTHER",
+                    "UNCONSCIOUS_AND_NORM", PhilosophersGazePage.DESCARTES_LENS_E_RESULT);
+                break;
             case PhilosophersGazeEffect.ReplaceWithMengziXiongZhang:
                 await AcceptMengziXiongZhang();
                 break;
@@ -312,6 +328,7 @@ public sealed partial class PhilosophersGaze : EventModel
     {
         PhilosophersGazePage.KONGZI => IsActOneCandidate(PhilosophersGazeActOneCandidatePolicy.Kongzi),
         PhilosophersGazePage.PLATO_A => IsActOneCandidate("PLATO"),
+        PhilosophersGazePage.DESCARTES_A => IsActOneCandidate("DESCARTES"),
         PhilosophersGazePage.MOZI => IsActOneCandidate(PhilosophersGazeActOneCandidatePolicy.Mozi),
         PhilosophersGazePage.LAOZI => IsActOneCandidate(PhilosophersGazeActOneCandidatePolicy.Laozi),
         PhilosophersGazePage.MENGZI_INTRO => CanChooseContinuation(
@@ -839,6 +856,14 @@ public sealed partial class PhilosophersGaze : EventModel
                 or PhilosophersGazePage.PLATO_B
                 or PhilosophersGazePage.PLATO_C
                 or PhilosophersGazePage.PLATO_D
+                or PhilosophersGazePage.DESCARTES_A
+                or PhilosophersGazePage.DESCARTES_M1
+                or PhilosophersGazePage.DESCARTES_M2
+                or PhilosophersGazePage.DESCARTES_B
+                or PhilosophersGazePage.DESCARTES_C
+                or PhilosophersGazePage.DESCARTES_D
+                or PhilosophersGazePage.DESCARTES_E
+                or PhilosophersGazePage.DESCARTES_F
                 or PhilosophersGazePage.MOZI_JIANAI
                 or PhilosophersGazePage.MOZI_FEIGONG
                 or PhilosophersGazePage.LAOZI_STILL
