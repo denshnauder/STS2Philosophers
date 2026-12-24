@@ -28,6 +28,27 @@ internal static class DerridaDeconstructionPatch
         DerridaDeconstructionState? saved = shared.DerridaDeconstruction;
         DerridaDeconstruction? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-233: Redesigned Act 3 fixed Derrida after Act 2 Levi-Strauss adoption (holding Woven Spline or Contrast Type).
+        if (FixedEntryScope.Active && run.CurrentActIndex == 2 && journey is not null
+            && shared.LeviStraussMyth is { IsRedesigned: true, ActIndex: 2, Closed: true, Adopted: true })
+        {
+            var player = run.Players[0];
+            bool hasEligibleRelic = player.GetRelicById(ModelDb.GetId<LeviStraussWovenSpline>()) is not null
+                || player.GetRelicById(ModelDb.GetId<SaussureContrastType>()) is not null;
+            if (!hasEligibleRelic) return null;
+            var act3 = saved is { IsRedesigned: true }
+                ? saved
+                : DerridaDeconstructionState.CreateRedesigned($"DERRIDA_DECONSTRUCTION:{run.Rng.Seed}:3");
+            if (!DerridaDeconstructionFlow.IsRouteConsistent(act3, journey)) return null;
+            shared.DerridaDeconstruction = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Derrida.");
+            return canonical;
+        }
+        if (shared.LeviStraussMyth is { IsRedesigned: true }) return null;
+
+        // Legacy path preserved below
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         bool fixedEntry = FixedEntryScope.Active;

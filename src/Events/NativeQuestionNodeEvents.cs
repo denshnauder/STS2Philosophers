@@ -151,6 +151,7 @@ internal static class NativeQuestionNodeEvents
         or FreudDreamFolder or LacanRevisedSlip or ButlerReprintedRegistry
         or FregeTwinStarTag or GorgiasSealedWaxStamp or OckhamNameScraper or RussellDefiniteBadge
         or WittgensteinGameRuleCard or CarnapTranslationTable or AustinWitnessSeal
+        or SaussureContrastType or LeviStraussWovenSpline or DerridaMarginPencil
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;

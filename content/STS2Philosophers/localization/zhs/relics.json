@@ -309,5 +309,15 @@
   "CARNAP_TRANSLATION_TABLE.selectSkillPrompt": "选择手中1张非X费技能牌与之互换本回合费用（可跳过）",
   "AUSTIN_WITNESS_SEAL.title": "见证封签",
   "AUSTIN_WITNESS_SEAL.description": "每场战斗你打出的前2张能力牌额外打出一次；每回合你首次打出带有消耗、保留或固有词条的牌时，获得1层缓冲（每场战斗至多3次）并抽2张牌。",
-  "AUSTIN_WITNESS_SEAL.flavor": "程序补全了，话语这才真正成了行动。"
+  "AUSTIN_WITNESS_SEAL.flavor": "程序补全了，话语这才真正成了行动。",
+  "SAUSSURE_CONTRAST_TYPE.title": "对照字模",
+  "SAUSSURE_CONTRAST_TYPE.description": "每回合你首次连续打出2张不同名但同类型的牌时，从抽牌堆选择1张与它们类型不同的牌加入手中，且本回合耗能变为0。",
+  "SAUSSURE_CONTRAST_TYPE.flavor": "符号的价值不在布料本身是什么颜色，而在它在整套系统差异网里占哪一格。",
+  "SAUSSURE_CONTRAST_TYPE.selectionPrompt": "从抽牌堆选择1张与前两张类型不同的牌加入手中（本回合0费）",
+  "LEVI_STRAUSS_WOVEN_SPLINE.title": "编纹样条",
+  "LEVI_STRAUSS_WOVEN_SPLINE.description": "每回合开始时，将你手牌中耗能最高与耗能最低的2张非X费牌互换本回合费用；每当你打出经此法换过费用的牌时，获得4点拉伸与2层再生。",
+  "LEVI_STRAUSS_WOVEN_SPLINE.flavor": "表面迥异的礼俗，往往是同一套深层二元骨架翻转出的镜像变换。",
+  "DERRIDA_MARGIN_PENCIL.title": "页边铅笔",
+  "DERRIDA_MARGIN_PENCIL.description": "每回合开始时，从你的抽牌堆底额外抽1张牌，使它在本场战斗中升级且本回合耗能减1；每回合结束时，将你本回合最后打出的牌置入抽牌堆底，并获得6点荆棘。",
+  "DERRIDA_MARGIN_PENCIL.flavor": "被斥为多余的边栏补遗，一直在悄悄替中心补漏、改写着中心的意义。"
 }

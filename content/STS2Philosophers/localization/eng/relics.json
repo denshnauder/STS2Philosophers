@@ -309,5 +309,15 @@
   "CARNAP_TRANSLATION_TABLE.selectSkillPrompt": "Choose 1 non-X Skill in hand to swap cost with (optional)",
   "AUSTIN_WITNESS_SEAL.title": "Witness Seal",
   "AUSTIN_WITNESS_SEAL.description": "The first 2 Power cards you play each combat are played an additional time. The first time each turn you play a card with Exhaust, Retain, or Innate, gain 1 Buffer (up to 3 times per combat) and draw 2 cards.",
-  "AUSTIN_WITNESS_SEAL.flavor": "Once the procedure is complete, the utterance truly becomes an act."
+  "AUSTIN_WITNESS_SEAL.flavor": "Once the procedure is complete, the utterance truly becomes an act.",
+  "SAUSSURE_CONTRAST_TYPE.title": "Contrast Type Block",
+  "SAUSSURE_CONTRAST_TYPE.description": "The first time each turn you play 2 consecutive differently-named cards of the same type, choose 1 card of a different type from your draw pile and add it to your hand with 0 cost this turn.",
+  "SAUSSURE_CONTRAST_TYPE.flavor": "A sign's value lies not in its cloth, but in its differential slot within the system.",
+  "SAUSSURE_CONTRAST_TYPE.selectionPrompt": "Choose 1 card of a different type from your draw pile to add to hand (0 cost this turn)",
+  "LEVI_STRAUSS_WOVEN_SPLINE.title": "Woven Spline",
+  "LEVI_STRAUSS_WOVEN_SPLINE.description": "At the start of each turn, swap the costs of the highest-cost and lowest-cost non-X cards in your hand for this turn. Whenever you play a card whose cost was swapped this way, gain 4 Stretch and 2 Regen.",
+  "LEVI_STRAUSS_WOVEN_SPLINE.flavor": "Seemingly opposite customs are mirror transformations of one underlying binary skeleton.",
+  "DERRIDA_MARGIN_PENCIL.title": "Margin Pencil",
+  "DERRIDA_MARGIN_PENCIL.description": "At the start of each turn, draw 1 extra card from the bottom of your draw pile, Upgrade it for this combat, and reduce its cost by 1 this turn. At the end of each turn, place the last card you played this turn on the bottom of your draw pile and gain 6 Thorns.",
+  "DERRIDA_MARGIN_PENCIL.flavor": "The marginal supplement dismissed as excess quietly sustains and rewrites the center."
 }

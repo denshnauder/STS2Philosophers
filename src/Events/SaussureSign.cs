@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -21,7 +22,7 @@ public sealed class SaussureSign : EventModel
         {
             L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.LANGUAGE_PAROLE"),
             L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.SIGN_ARBITRARY"),
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.{KeepKey(TryRestoreState())}"),
+            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.KEEP_ARISTOTLE"),
         };
 
     protected override IReadOnlyList<EventOption> GenerateInitialOptions() => LockedOptions();
@@ -58,9 +59,13 @@ public sealed class SaussureSign : EventModel
                 Block("SaussureSign entry persistence is unknown."); return;
             }
             if (state.PendingAction != SaussureSignAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved SaussureSign choice remains blocked for recovery."); return;
+            }
+            if (state.GrantsContrastType && !await EnsureContrastTypeGrantedAsync())
+            {
+                Block("SaussureSign could not verify Contrast Type replacement on resume."); return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -92,7 +97,7 @@ public sealed class SaussureSign : EventModel
             {
                 Block($"SaussureSign prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"SaussureSign choice could not commit: {action}."); return;
             }
@@ -106,16 +111,39 @@ public sealed class SaussureSign : EventModel
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, SaussureSignState state) =>
-        ReferenceEquals(shared.SaussureSign, state) && shared.WesternJourney is { } journey
-        && SaussureSignFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, SaussureSignState state)
+    {
+        if (!ReferenceEquals(shared.SaussureSign, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsRelic = state.IsRedesigned && state.PendingAction is
+            SaussureSignAction.ConfirmAct1Contrast or SaussureSignAction.ConfirmAct2Contrast;
+        if (!SaussureSignFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsRelic && !await EnsureContrastTypeGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureContrastTypeGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<SaussureContrastType>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<AristotleCategoryTablet>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        SaussureContrastType relic = (SaussureContrastType)ModelDb.Relic<SaussureContrastType>().ToMutable();
+        await RelicCmd.Obtain(relic, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<SaussureContrastType>()) is not null;
+    }
 
     private bool IsActiveRoom(RunState run)
     {
-        if (Owner?.RunState != run
-            || !PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
-            || shared?.SaussureSign is not { } state) return false;
-        return RouteEventMapBoundary.IsActiveEvent(run, this, state.ActIndex - 1);
+        int actIndex = 0;
+        if (PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
+            && shared?.SaussureSign is { } state)
+            actIndex = Math.Max(0, state.ActIndex - 1);
+        return RouteEventMapBoundary.IsActiveEvent(run, this, actIndex);
     }
 
     private void ShowConfirmedState(SaussureSignState state)
@@ -136,8 +164,10 @@ public sealed class SaussureSign : EventModel
         return SaussureSignFlow.Options(stage)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
-                $"{LocalizationRoot}.pages.{SaussureSignFlow.StageKey(stage)}.options.{OptionKey(state, action)}",
-                Array.Empty<IHoverTip>()))
+                $"{LocalizationRoot}.pages.{SaussureSignFlow.StageKey(stage)}.options.{SaussureSignFlow.ActionKey(action)}",
+                action is SaussureSignAction.ConfirmAct1Contrast or SaussureSignAction.ConfirmAct2Contrast
+                    ? HoverTipFactory.FromRelic<SaussureContrastType>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -146,7 +176,8 @@ public sealed class SaussureSign : EventModel
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.SaussureSign is { } state && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:{state.ActIndex}"
+            && (state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:{state.ActIndex}"
+                || state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:1" && state.ActIndex == 2)
             && SaussureSignFlow.IsRouteConsistent(state, journey)) return state;
         return null;
     }
@@ -163,21 +194,5 @@ public sealed class SaussureSign : EventModel
     }
 
     private MegaCrit.Sts2.Core.Localization.LocString PageDescription(SaussureSignState state) =>
-        L10NLookup($"{LocalizationRoot}.pages.{PageKey(state)}.description");
-
-    private static bool IsFixedSource(SaussureSignState? state) =>
-        state is { ActIndex: 2, SourceNode: SaussureSignState.AdoptedNodeId };
-
-    private static string KeepKey(SaussureSignState? state) =>
-        IsFixedSource(state) ? "KEEP_SAUSSURE" : "KEEP_ARISTOTLE";
-
-    private static string OptionKey(SaussureSignState state, SaussureSignAction action) =>
-        action == SaussureSignAction.KeepAristotle
-            ? KeepKey(state)
-            : SaussureSignFlow.ActionKey(action);
-
-    private static string PageKey(SaussureSignState state) =>
-        state.Stage == SaussureSignStage.ResultKept && state.ActIndex == 2
-            ? IsFixedSource(state) ? "RESULT_KEPT_FIXED" : "RESULT_KEPT_ARISTOTLE_FIXED"
-            : SaussureSignFlow.DescriptionKey(state);
+        L10NLookup($"{LocalizationRoot}.pages.{SaussureSignFlow.DescriptionKey(state)}.description");
 }

@@ -288,5 +288,8 @@
     <Compile Include="..\..\src\Relics\Wittgenstein\WittgensteinGameRuleCardState.cs" Link="WittgensteinGameRuleCardState.cs" />
     <Compile Include="..\..\src\Relics\Carnap\CarnapTranslationTableState.cs" Link="CarnapTranslationTableState.cs" />
     <Compile Include="..\..\src\Relics\Austin\AustinWitnessSealState.cs" Link="AustinWitnessSealState.cs" />
+    <Compile Include="..\..\src\Relics\Saussure\SaussureContrastTypeState.cs" Link="SaussureContrastTypeState.cs" />
+    <Compile Include="..\..\src\Relics\LeviStrauss\LeviStraussWovenSplineState.cs" Link="LeviStraussWovenSplineState.cs" />
+    <Compile Include="..\..\src\Relics\Derrida\DerridaMarginPencilState.cs" Link="DerridaMarginPencilState.cs" />
   </ItemGroup>
 </Project>

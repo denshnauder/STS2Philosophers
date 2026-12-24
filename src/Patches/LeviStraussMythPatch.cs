@@ -28,6 +28,38 @@ internal static class LeviStraussMythPatch
         LeviStraussMythState? saved = shared.LeviStraussMyth;
         LeviStraussMyth? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-233: Redesigned Act 2 fixed Levi-Strauss (after Act 1 Saussure B) & Act 3 fixed Levi-Strauss (after Act 2 Saussure B/C).
+        if (FixedEntryScope.Active && journey is not null
+            && shared.SaussureSign is { IsRedesigned: true, Closed: true, Adopted: true } saussure)
+        {
+            var player = run.Players[0];
+            bool hasContrastType = player.GetRelicById(ModelDb.GetId<SaussureContrastType>()) is not null;
+            bool hasContrastTablet = player.Relics.OfType<AristotleCategoryTablet>()
+                .Any(relic => relic.ResolveVariant() == AristotleTabletVariant.Contrast);
+
+            if (run.CurrentActIndex == 1 && saussure.ActIndex == 1 && hasContrastType)
+            {
+                var act2 = saved ?? LeviStraussMythState.CreateRedesignedAt($"LEVI_STRAUSS_MYTH:{run.Rng.Seed}:2", 2);
+                if (!LeviStraussMythFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.LeviStraussMyth = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Levi-Strauss.");
+                return canonical;
+            }
+            if (run.CurrentActIndex == 2 && saussure.ActIndex == 2 && (hasContrastType || hasContrastTablet))
+            {
+                var act3 = saved ?? LeviStraussMythState.CreateRedesignedAt($"LEVI_STRAUSS_MYTH:{run.Rng.Seed}:3", 3);
+                if (!LeviStraussMythFlow.IsRouteConsistent(act3, journey)) return null;
+                shared.LeviStraussMyth = act3;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Levi-Strauss.");
+                return canonical;
+            }
+            return null;
+        }
+        if (shared.SaussureSign is { IsRedesigned: true }) return null;
+
+        // Legacy path preserved below
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes
@@ -35,8 +67,6 @@ internal static class LeviStraussMythPatch
             .Select(route => route.ActTwoFigure == "CLAUDE_LEVI_STRAUSS" ? 2
                 : route.ActThreeFigure == "CLAUDE_LEVI_STRAUSS" ? 3 : 0)
             .DefaultIfEmpty(0).First();
-        // The first-act Saussure turn moves this route's next fixed figure
-        // forward one act; the default table describes the unturned route.
         if (journey is { TurnedAct: 1, RouteId: "STRUCTURE_AND_EXCLUSION" }
             && journey.CompletedEdgeIds.Contains("WESTERN_EDGE_186")) routeAct = 2;
         string edgeId = routeAct >= 2
@@ -68,7 +98,7 @@ internal static class LeviStraussMythPatch
         }
         if (journey is null || !LeviStraussMythFlow.IsRouteConsistent(candidate, journey)) return null;
         shared.LeviStraussMyth = candidate;
-        Log.Info("[STS2Philosophers] Presenting Mill's harm question.");
+        Log.Info("[STS2Philosophers] Presenting Levi-Strauss myth room.");
         return canonical;
     }
 

@@ -189,6 +189,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckAristotleTabletVariantsAsync();
             await CheckAristotleBLineAsync();
             await CheckAristotleCLineAsync();
+            await CheckAristotleDLineAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -3427,6 +3428,114 @@ internal static class UnifiedQuestionPoolNativeChecks
             Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.BufferPower>() == 1
                 && f.PlayerState.Hand.Cards.Count == handBefore + 2,
                 "AustinWitnessSeal must grant 1 Buffer and draw 2 cards on first Exhaust/Retain/Innate card each turn.");
+        }
+    }
+
+    private static async Task CheckAristotleDLineAsync()
+    {
+        ModelDb.Inject(typeof(SaussureContrastType));
+        ModelDb.Inject(typeof(LeviStraussWovenSpline));
+        ModelDb.Inject(typeof(DerridaMarginPencil));
+        ModelDb.Inject(typeof(SaussureSign));
+        ModelDb.Inject(typeof(LeviStraussMyth));
+        ModelDb.Inject(typeof(DerridaDeconstruction));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.RegenPower));
+
+        var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
+
+        // 1. SaussureContrastType: 2 consecutive differently-named Attacks -> tutor 1 Skill from draw pile at 0 cost
+        {
+            var f = NewCombatFixture();
+            var relic = (SaussureContrastType)ModelDb.Relic<SaussureContrastType>().ToMutable();
+            Put(relic, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { relic });
+            await relic.BeforeCombatStart();
+            await relic.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel strike = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel bash = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            CardModel defend = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(defend, silent: true);
+
+            var obsMethod = typeof(SaussureContrastType).GetMethod("ObserveCardPlayAsync", Methods)!;
+            await (Task<CardModel?>)obsMethod.Invoke(relic, [ctx, new CardPlay
+            {
+                Card = strike, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            }, null])!;
+            CardModel? tutored = await (Task<CardModel?>)obsMethod.Invoke(relic, [ctx, new CardPlay
+            {
+                Card = bash, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 2, EnergyValue = 2, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 1, PlayCount = 1,
+            }, defend])!;
+            Check(ReferenceEquals(tutored, defend) && f.PlayerState.Hand.Cards.Contains(defend)
+                && relic.TryModifyEnergyCostInCombat(defend, 1m, out decimal zeroCost) && zeroCost == 0m,
+                "SaussureContrastType must tutor a different-type card from draw pile at 0 cost.");
+        }
+
+        // 2. LeviStraussWovenSpline: swap highest & lowest non-X in hand; playing swapped card grants 4 Stretch + 2 Regen
+        {
+            var f = NewCombatFixture();
+            var spline = (LeviStraussWovenSpline)ModelDb.Relic<LeviStraussWovenSpline>().ToMutable();
+            Put(spline, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { spline });
+            await spline.BeforeCombatStart();
+            await spline.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel bash = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player); // cost 2
+            CardModel defend = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player); // cost 1
+            f.PlayerState.Hand.AddInternal(bash, silent: true);
+            f.PlayerState.Hand.AddInternal(defend, silent: true);
+
+            await spline.AfterPlayerTurnStart(ctx, f.Player);
+            Check(spline.TryModifyEnergyCostInCombat(bash, 2m, out decimal swappedBash) && swappedBash == 1m
+                && spline.TryModifyEnergyCostInCombat(defend, 1m, out decimal swappedDefend) && swappedDefend == 2m,
+                "LeviStraussWovenSpline must swap highest and lowest non-X card costs.");
+
+            await spline.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = bash, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.StretchPower>() == 4
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.RegenPower>() == 2,
+                "LeviStraussWovenSpline must grant 4 Stretch and 2 Regen when playing a swapped card.");
+        }
+
+        // 3. DerridaMarginPencil: turn start draws bottom card, upgrades & -1 cost; turn end puts last played on bottom + 6 Thorns
+        {
+            var f = NewCombatFixture();
+            var pencil = (DerridaMarginPencil)ModelDb.Relic<DerridaMarginPencil>().ToMutable();
+            Put(pencil, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { pencil });
+            await pencil.BeforeCombatStart();
+            await pencil.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel top = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel bottom = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(top, silent: true);
+            f.PlayerState.DrawPile.AddInternal(bottom, silent: true);
+
+            await pencil.AfterPlayerTurnStart(ctx, f.Player);
+            Check(f.PlayerState.Hand.Cards.Contains(bottom) && bottom.IsUpgraded
+                && pencil.TryModifyEnergyCostInCombat(bottom, 2m, out decimal discCost) && discCost == 1m,
+                "DerridaMarginPencil must draw bottom card, upgrade it, and reduce its cost by 1 this turn.");
+
+            f.PlayerState.Hand.RemoveInternal(bottom, silent: true);
+            f.PlayerState.DiscardPile.AddInternal(bottom, silent: true);
+            await pencil.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = bottom, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            await pencil.AfterSideTurnEnd(ctx, CombatSide.Player, [f.Player.Creature]);
+            Check(f.PlayerState.DrawPile.Cards.Count >= 2 && ReferenceEquals(f.PlayerState.DrawPile.Cards[^1], bottom)
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.ThornsPower>() == 6,
+                "DerridaMarginPencil must move last played card to bottom of draw pile and grant 6 Thorns.");
         }
     }
 }

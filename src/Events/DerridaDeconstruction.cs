@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -58,9 +60,18 @@ public sealed class DerridaDeconstruction : EventModel
                 Block("DerridaDeconstruction entry persistence is unknown."); return;
             }
             if (state.PendingAction != DerridaDeconstructionAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved DerridaDeconstruction choice remains blocked for recovery."); return;
+            }
+            if (state.GrantsMarginPencil && !await EnsureMarginPencilGrantedAsync())
+            {
+                Block("DerridaDeconstruction could not verify Margin Pencil replacement on resume."); return;
+            }
+            if (state.GrantsCardTransform && !state.CardTransformResolved)
+            {
+                await EnsureCardTransformResolvedAsync(state);
+                await RouteEventMapBoundary.PersistEventAsync(run, shared);
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -92,7 +103,7 @@ public sealed class DerridaDeconstruction : EventModel
             {
                 Block($"DerridaDeconstruction prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"DerridaDeconstruction choice could not commit: {action}."); return;
             }
@@ -106,9 +117,44 @@ public sealed class DerridaDeconstruction : EventModel
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, DerridaDeconstructionState state) =>
-        ReferenceEquals(shared.DerridaDeconstruction, state) && shared.WesternJourney is { } journey
-        && DerridaDeconstructionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, DerridaDeconstructionState state)
+    {
+        if (!ReferenceEquals(shared.DerridaDeconstruction, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsPencil = state.IsRedesigned && state.PendingAction == DerridaDeconstructionAction.ConfirmMarginPencil;
+        bool grantsTransform = state.IsRedesigned && state.PendingAction == DerridaDeconstructionAction.ConfirmDifferanceTransform;
+        if (!DerridaDeconstructionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsPencil && !await EnsureMarginPencilGrantedAsync())
+            return false;
+        if (grantsTransform)
+            await EnsureCardTransformResolvedAsync(state);
+        return true;
+    }
+
+    private async Task<bool> EnsureMarginPencilGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<DerridaMarginPencil>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<LeviStraussWovenSpline>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SaussureContrastType>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        DerridaMarginPencil pencil = (DerridaMarginPencil)ModelDb.Relic<DerridaMarginPencil>().ToMutable();
+        await RelicCmd.Obtain(pencil, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<DerridaMarginPencil>()) is not null;
+    }
+
+    private async Task EnsureCardTransformResolvedAsync(DerridaDeconstructionState state)
+    {
+        if (Owner is null || state.CardTransformResolved) return;
+        state.CardTransformResolved = true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.TransformSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForTransformation(Owner, prefs);
+        foreach (CardModel card in selected)
+            await CardCmd.TransformToRandom(card, Owner.RunState.Rng.Niche);
+    }
 
     private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 2);
 
@@ -131,7 +177,9 @@ public sealed class DerridaDeconstruction : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{DerridaDeconstructionFlow.StageKey(stage)}.options.{DerridaDeconstructionFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == DerridaDeconstructionAction.ConfirmMarginPencil
+                    ? HoverTipFactory.FromRelic<DerridaMarginPencil>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

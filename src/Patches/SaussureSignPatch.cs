@@ -28,6 +28,33 @@ internal static class SaussureSignPatch
         SaussureSignState? saved = shared.SaussureSign;
         SaussureSign? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-233: Redesigned Aristotle D-line (Contrast) Act 1 ? Saussure and Act 2 fixed Saussure.
+        bool hasContrastTablet = run.Players[0].Relics.OfType<AristotleCategoryTablet>()
+            .Any(relic => relic.ResolveVariant() == AristotleTabletVariant.Contrast);
+        if (hasContrastTablet && journey is not null)
+        {
+            if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
+            {
+                var act1 = saved ?? SaussureSignState.CreateRedesignedAt($"SAUSSURE_SIGN:{run.Rng.Seed}:1", 1);
+                if (!SaussureSignFlow.IsRouteConsistent(act1, journey)) return null;
+                shared.SaussureSign = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 question Saussure.");
+                return canonical;
+            }
+            if (FixedEntryScope.Active && run.CurrentActIndex == 1)
+            {
+                var act2 = saved ?? SaussureSignState.CreateRedesignedAt($"SAUSSURE_SIGN:{run.Rng.Seed}:2", 2);
+                if (!SaussureSignFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.SaussureSign = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Saussure.");
+                return canonical;
+            }
+            return null;
+        }
+
+        // Legacy path preserved below
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

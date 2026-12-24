@@ -1,7 +1,13 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace STS2Philosophers;
@@ -58,9 +64,18 @@ public sealed class LeviStraussMyth : EventModel
                 Block("LeviStraussMyth entry persistence is unknown."); return;
             }
             if (state.PendingAction != LeviStraussMythAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved LeviStraussMyth choice remains blocked for recovery."); return;
+            }
+            if (state.GrantsWovenSpline && !await EnsureWovenSplineGrantedAsync())
+            {
+                Block("LeviStraussMyth could not verify Woven Spline replacement on resume."); return;
+            }
+            if (state.GrantsColorlessCard && !state.ColorlessRewardResolved)
+            {
+                await EnsureColorlessRewardResolvedAsync(state);
+                await RouteEventMapBoundary.PersistEventAsync(run, shared);
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -92,7 +107,7 @@ public sealed class LeviStraussMyth : EventModel
             {
                 Block($"LeviStraussMyth prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"LeviStraussMyth choice could not commit: {action}."); return;
             }
@@ -106,16 +121,76 @@ public sealed class LeviStraussMyth : EventModel
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, LeviStraussMythState state) =>
-        ReferenceEquals(shared.LeviStraussMyth, state) && shared.WesternJourney is { } journey
-        && LeviStraussMythFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, LeviStraussMythState state)
+    {
+        if (!ReferenceEquals(shared.LeviStraussMyth, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsSpline = state.IsRedesigned && state.PendingAction is
+            LeviStraussMythAction.ConfirmAct2Structure or LeviStraussMythAction.ConfirmAct3Structure;
+        bool grantsColorless = state.IsRedesigned && state.PendingAction is
+            LeviStraussMythAction.ConfirmAct2History or LeviStraussMythAction.ConfirmAct3History;
+        if (!LeviStraussMythFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsSpline && !await EnsureWovenSplineGrantedAsync())
+            return false;
+        if (grantsColorless)
+            await EnsureColorlessRewardResolvedAsync(state);
+        return true;
+    }
+
+    private async Task<bool> EnsureWovenSplineGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<LeviStraussWovenSpline>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<SaussureContrastType>())
+            ?? Owner.GetRelicById(ModelDb.GetId<AristotleCategoryTablet>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        LeviStraussWovenSpline spline = (LeviStraussWovenSpline)ModelDb.Relic<LeviStraussWovenSpline>().ToMutable();
+        await RelicCmd.Obtain(spline, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<LeviStraussWovenSpline>()) is not null;
+    }
+
+    private async Task EnsureColorlessRewardResolvedAsync(LeviStraussMythState state)
+    {
+        if (Owner?.RunState is not RunState run || state.ColorlessRewardResolved) return;
+        state.ColorlessRewardResolved = true;
+        try
+        {
+            List<CardModel> pool = ModelDb.CardPool<ColorlessCardPool>().AllCards
+                .Where(c => c.Rarity is CardRarity.Common or CardRarity.Uncommon or CardRarity.Rare)
+                .ToList();
+            if (pool.Count == 0) return;
+            List<CardModel> choices = [];
+            int count = Math.Min(3, pool.Count);
+            for (int i = 0; i < count; i++)
+            {
+                int idx = run.Rng.Niche.NextInt(pool.Count);
+                CardModel canonical = pool[idx];
+                pool.RemoveAt(idx);
+                choices.Add(run.CreateCard(canonical, Owner));
+            }
+            var prefs = new CardSelectorPrefs(
+                new LocString("events", $"{LocalizationRoot}.colorlessSelectionPrompt"), 1);
+            CardModel? picked = (await CardSelectCmd.FromSimpleGrid(
+                new BlockingPlayerChoiceContext(), choices, Owner, prefs)).FirstOrDefault();
+            if (picked is not null)
+                await CardPileCmd.Add(picked, PileType.Deck);
+        }
+        catch (Exception exception)
+        {
+            Log.Error($"[STS2Philosophers] LeviStraussMyth colorless card reward failed: {exception}");
+        }
+    }
 
     private bool IsActiveRoom(RunState run)
     {
-        if (Owner?.RunState != run
-            || !PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
-            || shared?.LeviStraussMyth is not { } state) return false;
-        return RouteEventMapBoundary.IsActiveEvent(run, this, state.ActIndex - 1);
+        int actIndex = 1;
+        if (PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
+            && shared?.LeviStraussMyth is { } state)
+            actIndex = Math.Max(0, state.ActIndex - 1);
+        return RouteEventMapBoundary.IsActiveEvent(run, this, actIndex);
     }
 
     private void ShowConfirmedState(LeviStraussMythState state)
@@ -137,7 +212,9 @@ public sealed class LeviStraussMyth : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{LeviStraussMythFlow.StageKey(stage)}.options.{LeviStraussMythFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action is LeviStraussMythAction.ConfirmAct2Structure or LeviStraussMythAction.ConfirmAct3Structure
+                    ? HoverTipFactory.FromRelic<LeviStraussWovenSpline>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -146,7 +223,8 @@ public sealed class LeviStraussMyth : EventModel
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.LeviStraussMyth is { } state && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:{state.ActIndex}"
+            && (state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:{state.ActIndex}"
+                || state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2" && state.ActIndex == 1)
             && LeviStraussMythFlow.IsRouteConsistent(state, journey)) return state;
         return null;
     }
@@ -164,5 +242,4 @@ public sealed class LeviStraussMyth : EventModel
 
     private MegaCrit.Sts2.Core.Localization.LocString PageDescription(LeviStraussMythState state) =>
         L10NLookup($"{LocalizationRoot}.pages.{LeviStraussMythFlow.DescriptionKey(state)}.description");
-
 }
