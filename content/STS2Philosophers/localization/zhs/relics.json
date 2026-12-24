@@ -67,8 +67,8 @@
   "DESCARTES_THINKING_LENS.subtlety.suffix": "（察微）",
   "DESCARTES_THINKING_LENS.subtlety.body": "每回合你首次弃置或消耗1张牌时，获得2点能量并抽1张牌，同时将1张虚无状态牌（眩晕）放入弃牌堆。",
   "DESCARTES_THINKING_LENS.flavor": "看见之前，先问是谁在看。",
-  "ARISTOTLE_CATEGORY_TABLET.title": "范畴石板",
-  "ARISTOTLE_CATEGORY_TABLET.description": "每回合第一张手动打出的非X费攻击牌、技能牌或能力牌，按当前费用建立0、1或2以上类别。随后2张同类别牌费用降低1。",
+  "ARISTOTLE_CATEGORY_TABLET.title": "范畴石板{TabletTitleSuffix}",
+  "ARISTOTLE_CATEGORY_TABLET.description": "{TabletEffectBody}",
   "ARISTOTLE_CATEGORY_TABLET.flavor": "名称把不同事物放进可以讨论的位置。",
   "ROUSSEAU_UNCARVED_STONE.title": "未琢之石",
   "ROUSSEAU_UNCARVED_STONE.description": "回合结束时，唯一手动打出最多且至少2次的牌成为惯例；否则沿用旧惯例。从下回合起，每回合首张正费用惯例牌费用降低1，随后所有敌人获得1点力量。",
@@ -272,5 +272,12 @@
   "BUTLER_REPRINTED_REGISTRY.title": "重印的登记表",
   "BUTLER_REPRINTED_REGISTRY.description": "每回合开始时，选择1张手牌改写其类别并使其本回合耗能减1：若为攻击牌，打出时额外获得10点格挡；若为技能牌，打出时额外对所有敌人造成12点伤害；若为能力牌，打出时额外获得1点能量并抽2张牌。",
   "BUTLER_REPRINTED_REGISTRY.flavor": "既然旧的框子是靠一遍遍重复旧名号才显得坚固，那么在今天的册子上换一种叫法，便是松开了第一道绳结。",
-  "BUTLER_REPRINTED_REGISTRY.selectionPrompt": "选择1张手牌改写其类别并使其本回合耗能减1"
+  "BUTLER_REPRINTED_REGISTRY.selectionPrompt": "选择1张手牌改写其类别并使其本回合耗能减1",
+  "ARISTOTLE_CATEGORY_TABLET.reference.suffix": "（实指）",
+  "ARISTOTLE_CATEGORY_TABLET.diagram.suffix": "（排图）",
+  "ARISTOTLE_CATEGORY_TABLET.contrast.suffix": "（参照）",
+  "ARISTOTLE_CATEGORY_TABLET.reference.body": "每回合你首次手动打出的非X费攻击牌、技能牌或能力牌按当前费用定档（0费、1费、2费及以上）；之后打出的前2张同档牌各减1费；若定为0费档，改为抽1张牌并获得4点拉伸。",
+  "ARISTOTLE_CATEGORY_TABLET.diagram.body": "每场战斗开始时，从抽牌堆各将1张攻击牌与1张技能牌置于抽牌堆顶；每回合你首次在打出攻击牌后紧接着打出技能牌时，获得4层覆甲。",
+  "ARISTOTLE_CATEGORY_TABLET.contrast.body": "每回合结束时，若你本回合打出的攻击牌与技能牌数量相等（且均至少为1），下回合开始时获得5点活力与5点拉伸。",
+  "ARISTOTLE_CATEGORY_TABLET.legacy.body": "每回合第一张手动打出的非X费攻击牌、技能牌或能力牌，按当前费用建立0、1或2以上类别。随后2张同类别牌费用降低1。"
 }

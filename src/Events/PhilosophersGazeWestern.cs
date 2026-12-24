@@ -57,6 +57,11 @@ public sealed partial class PhilosophersGaze
             return ShowEastPage(PhilosophersGazePage.DESCARTES_A);
         }
 
+        if (thinkerId == "ARISTOTLE")
+        {
+            return ShowEastPage(PhilosophersGazePage.ARISTOTLE_A);
+        }
+
         List<EventOption> options = [];
         foreach (WesternProblem problem in WesternRouteCatalog.Problems.Where(p => p.EntryThinkerId == thinkerId))
         {
@@ -115,6 +120,14 @@ public sealed partial class PhilosophersGaze
                     "APPEARANCE_AND_INTERPRETATION" => DescartesLensVariant.Intuition,
                     "UNCONSCIOUS_AND_NORM" => DescartesLensVariant.Subtlety,
                     _ => DescartesLensVariant.None,
+                });
+            if (owned is AristotleCategoryTablet tablet)
+                tablet.ConfigureVariant(routeId switch
+                {
+                    "FORMAL_LANGUAGE" => AristotleTabletVariant.Reference,
+                    "LANGUAGE_DIAGRAM" => AristotleTabletVariant.Diagram,
+                    "STRUCTURE_AND_EXCLUSION" => AristotleTabletVariant.Contrast,
+                    _ => AristotleTabletVariant.None,
                 });
             if (!WesternEntryPolicy.RecordObtained(state, candidates, thinkerId, problemId, relic.Id.Entry, routeId)) return;
             SetEventFinished(resultPage is { } page

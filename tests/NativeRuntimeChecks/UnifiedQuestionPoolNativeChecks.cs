@@ -186,6 +186,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckLegislationBranchRelicsAsync();
             await CheckIntuitionBranchRelicsAsync();
             await CheckSubtletyBranchRelicsAsync();
+            await CheckAristotleTabletVariantsAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -3031,6 +3032,129 @@ internal static class UnifiedQuestionPoolNativeChecks
             });
             Check(f.Enemy.CurrentHp == enemyHpBefore - 12,
                 "Butler Reprinted Registry must deal 12 damage to enemies when rewritten Skill is played.");
+        }
+    }
+
+    private static async Task CheckAristotleTabletVariantsAsync()
+    {
+        ModelDb.Inject(typeof(AristotleCategoryTablet));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Cards.Inflame));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.PlatingPower));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.VigorPower));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.StretchPower));
+
+        var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
+
+        // 1. Reference (实指): 1-cost tier discounts next 2 1-cost cards; 0-cost tier draws 1 + 4 Stretch
+        {
+            var f = NewCombatFixture();
+            var tablet = (AristotleCategoryTablet)ModelDb.Relic<AristotleCategoryTablet>().ToMutable();
+            Put(tablet, "TabletVariantPayload", "reference");
+            Put(tablet, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { tablet });
+            await tablet.BeforeCombatStart();
+            await tablet.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel strike = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel defend = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            await tablet.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = strike, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(tablet.TryModifyEnergyCostInCombat(defend, 1m, out decimal discCost) && discCost == 0m,
+                "Aristotle Reference (1-cost tier) must discount next 1-cost card by 1.");
+
+            // Next turn: 0-cost tier draws 1 + 4 Stretch on follow-up 0-cost card
+            await tablet.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            CardModel drawCard = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(drawCard, silent: true);
+            await tablet.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = strike, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            await tablet.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = defend, Player = f.Player, Target = null, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 0, EnergyValue = 0, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 1, PlayCount = 1,
+            });
+            Check(f.PlayerState.Hand.Cards.Contains(drawCard)
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.StretchPower>() == 4,
+                "Aristotle Reference (0-cost tier) must draw 1 and grant 4 Stretch.");
+        }
+
+        // 2. Diagram (排图): combat start moves 1 Attack + 1 Skill to top of draw pile; Attack->Skill grants 4 Plating
+        {
+            var f = NewCombatFixture();
+            var tablet = (AristotleCategoryTablet)ModelDb.Relic<AristotleCategoryTablet>().ToMutable();
+            Put(tablet, "TabletVariantPayload", "diagram");
+            Put(tablet, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { tablet });
+            await tablet.BeforeCombatStart();
+            await tablet.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel power = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Inflame))), f.Player);
+            CardModel atk = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel skl = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(power, silent: true);
+            f.PlayerState.DrawPile.AddInternal(atk, silent: true);
+            f.PlayerState.DrawPile.AddInternal(skl, silent: true);
+
+            await tablet.BeforeHandDraw(f.Player, ctx, f.Combat);
+            Check(f.PlayerState.DrawPile.Cards[0].Type == CardType.Attack
+                && f.PlayerState.DrawPile.Cards[1].Type == CardType.Skill,
+                "Aristotle Diagram must move 1 Attack and 1 Skill to the top of DrawPile at combat start.");
+
+            await tablet.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = atk, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            await tablet.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = skl, Player = f.Player, Target = null, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 1, PlayCount = 1,
+            });
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.PlatingPower>() == 4,
+                "Aristotle Diagram must grant 4 Plating on first Attack immediately followed by Skill.");
+        }
+
+        // 3. Contrast (参照): equal Attacks & Skills (>=1) -> next turn 5 Vigor + 5 Stretch
+        {
+            var f = NewCombatFixture();
+            var tablet = (AristotleCategoryTablet)ModelDb.Relic<AristotleCategoryTablet>().ToMutable();
+            Put(tablet, "TabletVariantPayload", "contrast");
+            Put(tablet, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { tablet });
+            await tablet.BeforeCombatStart();
+            await tablet.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel atk = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel skl = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            await tablet.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = atk, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            await tablet.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = skl, Player = f.Player, Target = null, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 1, PlayCount = 1,
+            });
+            await tablet.AfterSideTurnEnd(ctx, CombatSide.Player, [f.Player.Creature]);
+            await tablet.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            await tablet.AfterPlayerTurnStart(ctx, f.Player);
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VigorPower>() == 5
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.StretchPower>() == 5,
+                "Aristotle Contrast must grant 5 Vigor and 5 Stretch next turn when Attacks == Skills >= 1.");
         }
     }
 }

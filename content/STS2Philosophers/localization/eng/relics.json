@@ -67,8 +67,8 @@
   "DESCARTES_THINKING_LENS.subtlety.suffix": " (Subtlety)",
   "DESCARTES_THINKING_LENS.subtlety.body": "The first time each turn you Discard or Exhaust a card, gain 2 Energy, draw 1 card, and add 1 Dazed into your discard pile.",
   "DESCARTES_THINKING_LENS.flavor": "Before seeing, ask who is looking.",
-  "ARISTOTLE_CATEGORY_TABLET.title": "Category Tablet",
-  "ARISTOTLE_CATEGORY_TABLET.description": "Each turn, the first manually played non-X Attack, Skill, or Power establishes its current cost category: 0, 1, or 2+. The next 2 cards in that category cost 1 less.",
+  "ARISTOTLE_CATEGORY_TABLET.title": "Category Tablet{TabletTitleSuffix}",
+  "ARISTOTLE_CATEGORY_TABLET.description": "{TabletEffectBody}",
   "ARISTOTLE_CATEGORY_TABLET.flavor": "Names give differences a place in discussion.",
   "ROUSSEAU_UNCARVED_STONE.title": "Uncarved Stone",
   "ROUSSEAU_UNCARVED_STONE.description": "At turn end, the unique most manually played card becomes convention if played twice or more; otherwise keep the old convention. Starting next turn, your first positive-cost convention card each turn costs 1 less, then ALL enemies gain 1 Strength.",
@@ -272,5 +272,12 @@
   "BUTLER_REPRINTED_REGISTRY.title": "Reprinted Registry",
   "BUTLER_REPRINTED_REGISTRY.description": "At the start of each turn, choose 1 card in hand to rewrite its category and reduce its cost by 1 this turn: Attack grants 10 Block when played; Skill deals 12 damage to ALL enemies when played; Power grants 1 Energy and draws 2 cards when played.",
   "BUTLER_REPRINTED_REGISTRY.flavor": "Because norms endure only through repetition, rewriting today's roll loosens the first knot for tomorrow.",
-  "BUTLER_REPRINTED_REGISTRY.selectionPrompt": "Choose 1 card to rewrite and reduce its cost by 1"
+  "BUTLER_REPRINTED_REGISTRY.selectionPrompt": "Choose 1 card to rewrite and reduce its cost by 1",
+  "ARISTOTLE_CATEGORY_TABLET.reference.suffix": " (Reference)",
+  "ARISTOTLE_CATEGORY_TABLET.diagram.suffix": " (Diagram)",
+  "ARISTOTLE_CATEGORY_TABLET.contrast.suffix": " (Contrast)",
+  "ARISTOTLE_CATEGORY_TABLET.reference.body": "Each turn, the first manually played non-X Attack, Skill, or Power sets a cost tier (0, 1, or 2+). The next 2 cards in that tier cost 1 less; if locked at 0-cost, instead draw 1 card and gain 4 Stretch.",
+  "ARISTOTLE_CATEGORY_TABLET.diagram.body": "At the start of each combat, move 1 Attack and 1 Skill from your draw pile to the top of your draw pile. The first time each turn you play a Skill immediately after an Attack, gain 4 Plating.",
+  "ARISTOTLE_CATEGORY_TABLET.contrast.body": "At the end of your turn, if you played an equal number of Attacks and Skills (at least 1 of each), gain 5 Vigor and 5 Stretch at the start of your next turn.",
+  "ARISTOTLE_CATEGORY_TABLET.legacy.body": "Each turn, the first manually played non-X Attack, Skill, or Power establishes its current cost category: 0, 1, or 2+. The next 2 cards in that category cost 1 less."
 }

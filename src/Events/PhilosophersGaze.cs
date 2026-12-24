@@ -282,6 +282,18 @@ public sealed partial class PhilosophersGaze : EventModel
                 await ObtainWesternEntry("DESCARTES", "SELF_AND_OTHER",
                     "UNCONSCIOUS_AND_NORM", PhilosophersGazePage.DESCARTES_LENS_E_RESULT);
                 break;
+            case PhilosophersGazeEffect.ObtainAristotleTabletReference:
+                await ObtainWesternEntry("ARISTOTLE", "LANGUAGE_AND_MEANING",
+                    "FORMAL_LANGUAGE", PhilosophersGazePage.ARISTOTLE_TABLET_B_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainAristotleTabletDiagram:
+                await ObtainWesternEntry("ARISTOTLE", "LANGUAGE_AND_MEANING",
+                    "LANGUAGE_DIAGRAM", PhilosophersGazePage.ARISTOTLE_TABLET_C_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainAristotleTabletContrast:
+                await ObtainWesternEntry("ARISTOTLE", "LANGUAGE_AND_MEANING",
+                    "STRUCTURE_AND_EXCLUSION", PhilosophersGazePage.ARISTOTLE_TABLET_D_RESULT);
+                break;
             case PhilosophersGazeEffect.ReplaceWithMengziXiongZhang:
                 await AcceptMengziXiongZhang();
                 break;

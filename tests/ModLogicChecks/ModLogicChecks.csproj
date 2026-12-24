@@ -161,6 +161,7 @@
     <Compile Include="..\..\src\Relics\Freud\FreudDreamFolderState.cs" Link="FreudDreamFolderState.cs" />
     <Compile Include="..\..\src\Relics\Lacan\LacanRevisedSlipState.cs" Link="LacanRevisedSlipState.cs" />
     <Compile Include="..\..\src\Relics\Butler\ButlerReprintedRegistryState.cs" Link="ButlerReprintedRegistryState.cs" />
+    <Compile Include="..\..\src\Relics\Aristotle\AristotleCategoryTabletState.cs" Link="AristotleCategoryTabletState.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeInterceptionPolicy.cs" Link="PhilosophersGazeInterceptionPolicy.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeContinuationPolicy.cs" Link="PhilosophersGazeContinuationPolicy.cs" />
     <Compile Include="..\..\src\Events\PhilosophersGazeContinuationCandidateSource.cs" Link="PhilosophersGazeContinuationCandidateSource.cs" />
