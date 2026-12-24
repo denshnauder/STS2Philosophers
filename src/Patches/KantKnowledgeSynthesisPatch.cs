@@ -30,6 +30,21 @@ internal static class KantKnowledgeSynthesisPatch
         KantKnowledgeSynthesis? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id) || journey is null) return null;
 
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 3 fixed Kant Knowledge Synthesis after Act 2 Hume Page B (holding HumeRouteLedger).
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && shared.HumeInduction is { IsRedesigned: true, OpensKantKnowledge: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<HumeRouteLedger>()) is not null)
+        {
+            var redesigned = saved ?? KantKnowledgeSynthesisState.CreateRedesigned($"KANT_KNOWLEDGE_SYNTHESIS:{run.Rng.Seed}:3");
+            if (!KantKnowledgeSynthesisFlow.IsRouteConsistent(redesigned, journey)) return null;
+            shared.KantKnowledgeSynthesis = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 Kant Knowledge Synthesis after Act 2 Hume.");
+            return canonical;
+        }
+
         if (saved is not null)
             return !saved.Closed && saved.IsUsable()
                 && KantKnowledgeSynthesisFlow.IsRouteConsistent(saved, journey) ? canonical : null;

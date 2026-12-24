@@ -63,10 +63,15 @@ public sealed class HumeInduction : EventModel
                 return;
             }
             if (state.PendingAction != HumeInductionAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved HumeInduction choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsHumeLedger && !await EnsureHumeLedgerGrantedAsync(state.GrantedLedgerVariant))
+            {
+                Block("HumeInduction could not verify Route Ledger replacement on resume.");
                 return;
             }
             if (!await ApplyRepairCostAsync(run, shared, state)) return;
@@ -109,7 +114,7 @@ public sealed class HumeInduction : EventModel
                 Block($"HumeInduction prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"HumeInduction choice could not commit: {action}.");
                 return;
@@ -132,9 +137,45 @@ public sealed class HumeInduction : EventModel
         }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, HumeInductionState state) =>
-        ReferenceEquals(shared.HumeInduction, state) && shared.WesternJourney is { } journey
-        && HumeInductionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, HumeInductionState state)
+    {
+        if (!ReferenceEquals(shared.HumeInduction, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsLedger = state.IsRedesigned && state.PendingAction is HumeInductionAction.ConfirmAct2KnowledgeCondition
+            or HumeInductionAction.ConfirmAct2AppearanceCondition
+            or HumeInductionAction.ConfirmAct3LimitedInference
+            or HumeInductionAction.ConfirmAct3EmpiricalBoundary;
+        HumeRouteLedgerVariant variant = state.PendingAction switch
+        {
+            HumeInductionAction.ConfirmAct2AppearanceCondition => HumeRouteLedgerVariant.EmpiricalBoundaryWithBlock,
+            HumeInductionAction.ConfirmAct3EmpiricalBoundary => HumeRouteLedgerVariant.EmpiricalBoundary,
+            _ => HumeRouteLedgerVariant.LimitedInference,
+        };
+        if (!HumeInductionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsLedger && !await EnsureHumeLedgerGrantedAsync(variant))
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureHumeLedgerGrantedAsync(HumeRouteLedgerVariant variant)
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<HumeRouteLedger>()) is HumeRouteLedger existing)
+        {
+            if (existing.ResolveVariant() != variant)
+                existing.LedgerVariantPayload = HumeRouteLedgerState.EncodeVariant(variant);
+            return true;
+        }
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<LockeCargoLedger>())
+            ?? Owner.GetRelicById(ModelDb.GetId<BerkeleySecondObserverSeal>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        HumeRouteLedger ledger = (HumeRouteLedger)ModelDb.Relic<HumeRouteLedger>().ToMutable();
+        ledger.LedgerVariantPayload = HumeRouteLedgerState.EncodeVariant(variant);
+        await RelicCmd.Obtain(ledger, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<HumeRouteLedger>()) is not null;
+    }
 
     // The record says which act it belongs to: the authored act two room and the
     // act three room the boundary opens share this event body.
@@ -167,8 +208,21 @@ public sealed class HumeInduction : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{stageKey}.options.{HumeInductionFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(HumeInductionAction action)
+    {
+        if (action is HumeInductionAction.ConfirmAct2KnowledgeCondition
+            or HumeInductionAction.ConfirmAct2AppearanceCondition
+            or HumeInductionAction.ConfirmAct3LimitedInference
+            or HumeInductionAction.ConfirmAct3EmpiricalBoundary)
+        {
+            try { return HoverTipFactory.FromRelic<HumeRouteLedger>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
     }
 
     private bool CanAffordRepair() =>

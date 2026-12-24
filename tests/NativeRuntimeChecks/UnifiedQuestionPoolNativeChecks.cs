@@ -180,6 +180,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckRawlsAndVeilClothAsync();
             await CheckDescartesThinkingLensFourVariantsAsync();
             await CheckLockeAndBerkeleyAsync();
+            await CheckHumeKantKnowledgeAndHusserlAct3Async();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -2526,6 +2527,104 @@ internal static class UnifiedQuestionPoolNativeChecks
             Check(seal.TryModifyEnergyCostInCombat(bash1, 2m, out decimal next1) && next1 == 1m
                 && seal.TryModifyEnergyCostInCombat(bash2, 2m, out decimal next2) && next2 == 1m,
                 "Retained cards must cost 1 less next turn.");
+        }
+    }
+
+    private static async Task CheckHumeKantKnowledgeAndHusserlAct3Async()
+    {
+        ModelDb.Inject(typeof(HumeRouteLedger));
+        ModelDb.Inject(typeof(HusserlEpocheClip));
+        ModelDb.Inject(typeof(HumeInduction));
+        ModelDb.Inject(typeof(KantKnowledgeSynthesis));
+        ModelDb.Inject(typeof(HusserlEpoche));
+
+        var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
+
+        // 1. HumeRouteLedger (LimitedInference): predict Attack on drawn Attack -> +1 Energy + upgraded 0-cost copy in hand
+        {
+            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var hume = (HumeRouteLedger)ModelDb.Relic<HumeRouteLedger>().ToMutable();
+            Put(hume, "LedgerVariantPayload", "limited_inference");
+            Set(hume, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { hume });
+            await hume.BeforeCombatStart();
+            await hume.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel bash = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            int energyBefore = f.PlayerState.Energy;
+            int handBefore = f.PlayerState.Hand.Cards.Count;
+            var predMethod = typeof(HumeRouteLedger).GetMethod("HandleLimitedInferenceDrawAsync", Methods)!;
+            bool hit = await (Task<bool>)predMethod.Invoke(hume, [ctx, bash, CardType.Attack, false])!;
+            Check(hit && f.PlayerState.Energy == energyBefore + 1 && f.PlayerState.Hand.Cards.Count == handBefore + 1,
+                "Hume LimitedInference correct prediction must grant +1 Energy and add an upgraded copy to hand.");
+            CardModel addedCopy = f.PlayerState.Hand.Cards.Last();
+            Check(addedCopy.IsUpgraded && hume.TryModifyEnergyCostInCombat(addedCopy, 2m, out decimal copyCost) && copyCost == 0m,
+                "Hume LimitedInference added copy must be upgraded and 0-cost this turn.");
+        }
+
+        // 2. HumeRouteLedger (EmpiricalBoundaryWithBlock): inspect top 3 -> put 1 bottom -> play inspected drawn card -> +1 Energy + 8 Block
+        {
+            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var hume = (HumeRouteLedger)ModelDb.Relic<HumeRouteLedger>().ToMutable();
+            Put(hume, "LedgerVariantPayload", "empirical_boundary_block");
+            Set(hume, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { hume });
+            await hume.BeforeCombatStart();
+            await hume.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel c1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel c2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            CardModel c3 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(c1, silent: true);
+            f.PlayerState.DrawPile.AddInternal(c2, silent: true);
+            f.PlayerState.DrawPile.AddInternal(c3, silent: true);
+
+            var inspectMethod = typeof(HumeRouteLedger).GetMethod("HandleBoundaryInspectAsync", Methods)!;
+            await (Task<IReadOnlyList<CardModel>>)inspectMethod.Invoke(hume, [ctx, f.Player, new[] { c3 }, false])!;
+            Check(ReferenceEquals(f.PlayerState.DrawPile.Cards.Last(), c3), "Selected card must move to bottom.");
+            f.PlayerState.Hand.AddInternal(c1, silent: true);
+            await hume.AfterPlayerTurnStart(ctx, f.Player);
+
+            int energyBefore = f.PlayerState.Energy;
+            int blockBefore = f.Player.Creature.Block;
+            await hume.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = c1, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(f.PlayerState.Energy == energyBefore + 1 && f.Player.Creature.Block == blockBefore + 8,
+                "EmpiricalBoundaryWithBlock first inspected play must grant +1 Energy and +8 Block.");
+        }
+
+        // 3. HusserlEpocheClip: Turn 1 clip 1 hand card + draw 1; Turn 2 return upgraded + 0-cost this turn
+        {
+            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var clip = (HusserlEpocheClip)ModelDb.Relic<HusserlEpocheClip>().ToMutable();
+            Set(clip, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { clip });
+            await clip.BeforeCombatStart();
+            await clip.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel target = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            CardModel draw1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            f.PlayerState.Hand.AddInternal(target, silent: true);
+            f.PlayerState.DrawPile.AddInternal(draw1, silent: true);
+
+            var clipMethod = typeof(HusserlEpocheClip).GetMethod("HandleTurnStartClipFlowAsync", Methods)!;
+            CardModel? clipped = await (Task<CardModel?>)clipMethod.Invoke(clip, [ctx, f.Player, target, false])!;
+            Check(ReferenceEquals(clipped, target)
+                && !f.PlayerState.Hand.Cards.Any(c => ReferenceEquals(c, target))
+                && f.PlayerState.Hand.Cards.Any(c => ReferenceEquals(c, draw1)),
+                "EpocheClip must remove clipped card from hand and draw 1 replacement card.");
+
+            // Turn 2: return target upgraded and 0-cost this turn
+            await clip.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            await (Task<CardModel?>)clipMethod.Invoke(clip, [ctx, f.Player, null, true])!;
+            Check(f.PlayerState.Hand.Cards.Any(c => ReferenceEquals(c, target))
+                && target.IsUpgraded
+                && clip.TryModifyEnergyCostInCombat(target, 2m, out decimal freeCost) && freeCost == 0m,
+                "EpocheClip must return clipped card next turn upgraded and 0-cost.");
         }
     }
 }

@@ -9,6 +9,11 @@ internal enum KantKnowledgeSynthesisStage
     ResultSynthetic,
     ResultLimit,
     ResultKept,
+    // ENC-232 redesigned pages (Version == 2).
+    RedesignedA,
+    RedesignedB,
+    RedesignedC,
+    RedesignedD,
 }
 
 internal enum KantKnowledgeSynthesisAction
@@ -19,6 +24,13 @@ internal enum KantKnowledgeSynthesisAction
     DrawLimit,
     KeepHume,
     Leave,
+    // ENC-232 redesigned actions (Version == 2).
+    ChooseSynthesisLedger,
+    ChooseValidBoundary,
+    ChooseDiscardLedger,
+    ConfirmSynthesisWeigh,
+    ConfirmBoundaryUrgent,
+    ConfirmFarewellRedesigned,
 }
 
 internal enum KantKnowledgeJudgment
@@ -31,6 +43,7 @@ internal enum KantKnowledgeJudgment
 internal sealed class KantKnowledgeSynthesisState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "DESCARTES__KNOWLEDGE_AND_DOUBT__CORE";
     public const string AdoptedNodeId = "IMMANUEL_KANT__KNOWLEDGE_AND_DOUBT__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_014";
@@ -47,7 +60,31 @@ internal sealed class KantKnowledgeSynthesisState : IJsonOnDeserialized
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
 
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsGateRule => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(KantKnowledgeSynthesisAction.ConfirmSynthesisWeigh)
+            || ConfirmedActions.Contains(KantKnowledgeSynthesisAction.ConfirmBoundaryUrgent));
+
+    [JsonIgnore]
+    public KantCityGateRuleVariant GrantedRuleVariant =>
+        ConfirmedActions is not null && ConfirmedActions.Contains(KantKnowledgeSynthesisAction.ConfirmBoundaryUrgent)
+            ? KantCityGateRuleVariant.Urgent
+            : KantCityGateRuleVariant.Weigh;
+
     public static KantKnowledgeSynthesisState Create(string instanceId) => new() { InstanceId = instanceId };
+
+    public static KantKnowledgeSynthesisState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        Stage = KantKnowledgeSynthesisStage.RedesignedA,
+        PendingAction = KantKnowledgeSynthesisAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -59,6 +96,31 @@ internal sealed class KantKnowledgeSynthesisState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId)
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != KantKnowledgeSynthesisAction.None
+                || PendingAction != KantKnowledgeSynthesisAction.None
+                    && !KantKnowledgeSynthesisFlow.Options(Stage).Contains(PendingAction))
+            {
+                return false;
+            }
+            var redesignedReplay = CreateRedesigned(InstanceId);
+            foreach (KantKnowledgeSynthesisAction action in ConfirmedActions)
+            {
+                if (redesignedReplay.Closed || !KantKnowledgeSynthesisFlow.Options(redesignedReplay.Stage).Contains(action))
+                    return false;
+                KantKnowledgeSynthesisFlow.Apply(redesignedReplay, action);
+            }
+            return Stage == redesignedReplay.Stage
+                && EdgeCommitted == redesignedReplay.EdgeCommitted
+                && FixedDeclined == redesignedReplay.FixedDeclined
+                && Closed == redesignedReplay.Closed;
+        }
+
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || !Enum.IsDefined(Judgment) || ConfirmedActions is null
@@ -89,6 +151,14 @@ internal static class KantKnowledgeSynthesisFlow
             [KantKnowledgeSynthesisAction.Synthesize, KantKnowledgeSynthesisAction.DrawLimit],
         KantKnowledgeSynthesisStage.ResultSynthetic or KantKnowledgeSynthesisStage.ResultLimit
             or KantKnowledgeSynthesisStage.ResultKept => [KantKnowledgeSynthesisAction.Leave],
+        KantKnowledgeSynthesisStage.RedesignedA =>
+            [KantKnowledgeSynthesisAction.ChooseSynthesisLedger, KantKnowledgeSynthesisAction.ChooseValidBoundary, KantKnowledgeSynthesisAction.ChooseDiscardLedger],
+        KantKnowledgeSynthesisStage.RedesignedB =>
+            [KantKnowledgeSynthesisAction.ConfirmSynthesisWeigh],
+        KantKnowledgeSynthesisStage.RedesignedC =>
+            [KantKnowledgeSynthesisAction.ConfirmBoundaryUrgent],
+        KantKnowledgeSynthesisStage.RedesignedD =>
+            [KantKnowledgeSynthesisAction.ConfirmFarewellRedesigned],
         _ => [],
     };
 
@@ -118,6 +188,29 @@ internal static class KantKnowledgeSynthesisFlow
                 state.EdgeCommitted = true;
                 state.Stage = KantKnowledgeSynthesisStage.ResultLimit;
                 break;
+            case KantKnowledgeSynthesisAction.ChooseSynthesisLedger:
+                state.Stage = KantKnowledgeSynthesisStage.RedesignedB;
+                break;
+            case KantKnowledgeSynthesisAction.ChooseValidBoundary:
+                state.Stage = KantKnowledgeSynthesisStage.RedesignedC;
+                break;
+            case KantKnowledgeSynthesisAction.ChooseDiscardLedger:
+                state.Stage = KantKnowledgeSynthesisStage.RedesignedD;
+                break;
+            case KantKnowledgeSynthesisAction.ConfirmSynthesisWeigh:
+                state.Judgment = KantKnowledgeJudgment.Synthetic;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case KantKnowledgeSynthesisAction.ConfirmBoundaryUrgent:
+                state.Judgment = KantKnowledgeJudgment.Limit;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case KantKnowledgeSynthesisAction.ConfirmFarewellRedesigned:
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
             case KantKnowledgeSynthesisAction.KeepHume:
                 state.FixedDeclined = true;
                 state.Stage = KantKnowledgeSynthesisStage.ResultKept;
@@ -136,6 +229,21 @@ internal static class KantKnowledgeSynthesisFlow
         if (!IsRouteConsistent(state, journey) || state.PendingAction == KantKnowledgeSynthesisAction.None)
             return false;
         KantKnowledgeSynthesisAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            if (action is KantKnowledgeSynthesisAction.ConfirmSynthesisWeigh or KantKnowledgeSynthesisAction.ConfirmBoundaryUrgent)
+            {
+                if (!journey.CompletedEdgeIds.Contains(KantKnowledgeSynthesisState.CompletionEdgeId))
+                    graph.TryApply(journey, KantKnowledgeSynthesisState.CompletionEdgeId);
+            }
+            else if (action == KantKnowledgeSynthesisAction.ConfirmFarewellRedesigned)
+            {
+                if (!journey.DeclinedFixedActs.Contains(3))
+                    graph.TryDecline(journey, "Fixed", 3);
+            }
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is KantKnowledgeSynthesisAction.Synthesize or KantKnowledgeSynthesisAction.DrawLimit;
         bool declines = action == KantKnowledgeSynthesisAction.KeepHume;
         if (adopts && !journey.CompletedEdgeIds.Contains(KantKnowledgeSynthesisState.CompletionEdgeId)
@@ -148,8 +256,9 @@ internal static class KantKnowledgeSynthesisFlow
 
     public static bool IsRouteConsistent(KantKnowledgeSynthesisState state, WesternJourneyState journey)
     {
-        if (!state.IsUsable() || journey.RetainedEnding
-            || !journey.CompletedEdgeIds.Contains(KantKnowledgeSynthesisState.RequiredEdgeId)
+        if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
+        if (!journey.CompletedEdgeIds.Contains(KantKnowledgeSynthesisState.RequiredEdgeId)
             || !journey.ResolvedQuestionActs.Contains(2)) return false;
         bool adopted = journey.CompletedEdgeIds.Contains(KantKnowledgeSynthesisState.CompletionEdgeId);
         if (!state.EdgeCommitted && !state.FixedDeclined)
@@ -171,6 +280,10 @@ internal static class KantKnowledgeSynthesisFlow
         KantKnowledgeSynthesisStage.ResultSynthetic => "RESULT_SYNTHETIC",
         KantKnowledgeSynthesisStage.ResultLimit => "RESULT_LIMIT",
         KantKnowledgeSynthesisStage.ResultKept => "RESULT_KEPT",
+        KantKnowledgeSynthesisStage.RedesignedA => "REDESIGNED_A",
+        KantKnowledgeSynthesisStage.RedesignedB => "REDESIGNED_B",
+        KantKnowledgeSynthesisStage.RedesignedC => "REDESIGNED_C",
+        KantKnowledgeSynthesisStage.RedesignedD => "REDESIGNED_D",
         _ => "INVITATION",
     };
 

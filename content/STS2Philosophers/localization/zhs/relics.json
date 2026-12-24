@@ -220,5 +220,20 @@
   "BERKELEY_SECOND_OBSERVER_SEAL.title": "第二枚观测印",
   "BERKELEY_SECOND_OBSERVER_SEAL.description": "每场战斗开始时获得2层缓冲；每回合结束时，可选择至多2张手牌保留至下回合，并使它们在下回合耗能减1。",
   "BERKELEY_SECOND_OBSERVER_SEAL.flavor": "只要始终有一颗清醒的心灵在感知它，这件东西就未曾有一刻掉进虚无的黑暗里。",
-  "BERKELEY_SECOND_OBSERVER_SEAL.selectionPrompt": "可选择至多2张手牌保留至下回合（下回合耗能减1）"
+  "BERKELEY_SECOND_OBSERVER_SEAL.selectionPrompt": "可选择至多2张手牌保留至下回合（下回合耗能减1）",
+  "HUME_ROUTE_LEDGER.title": "航路记录册{HumeTitleSuffix}",
+  "HUME_ROUTE_LEDGER.description": "{HumeEffectBody}",
+  "HUME_ROUTE_LEDGER.flavor": "习惯固然是人生行路最好的向导，可向导终归不是未卜先知的预言家。",
+  "HUME_ROUTE_LEDGER.limited_inference.suffix": "（有限推断）",
+  "HUME_ROUTE_LEDGER.limited_inference.body": "每回合你首次主动抽牌前，可预测抽牌堆顶牌的类型（攻击、技能或能力）；猜中则获得1点能量，并将该牌的1张升级临时副本加入手中（本回合耗能变为0）。",
+  "HUME_ROUTE_LEDGER.limited_inference.selectionPrompt": "预测抽牌堆顶牌的类型（攻击、技能或能力）",
+  "HUME_ROUTE_LEDGER.empirical_boundary.suffix": "（经验边界）",
+  "HUME_ROUTE_LEDGER.empirical_boundary.body": "每回合开始抽牌前，先检视抽牌堆顶的3张牌，可将其中任意张置底，其余留在堆顶；本回合你首次打出经此检视后抽到的牌时，获得1点能量。",
+  "HUME_ROUTE_LEDGER.empirical_boundary.selectionPrompt": "可选择任意张牌置于抽牌堆底",
+  "HUME_ROUTE_LEDGER.empirical_boundary_block.suffix": "（经验边界）",
+  "HUME_ROUTE_LEDGER.empirical_boundary_block.body": "每回合开始抽牌前，先检视抽牌堆顶的3张牌，可将其中任意张置底，其余留在堆顶；本回合你首次打出经此检视后抽到的牌时，获得1点能量并获得8点格挡。",
+  "HUSSERL_EPOCHE_CLIP.title": "悬置夹",
+  "HUSSERL_EPOCHE_CLIP.description": "每回合开始时，可选择1张手牌夹入悬置夹并立刻补抽1张牌；下回合开始时将该牌归还手中，使其本场战斗升级且本回合耗能变为0。",
+  "HUSSERL_EPOCHE_CLIP.flavor": "把未经证实的设定先挂起来，留给真正无可置疑的显现。",
+  "HUSSERL_EPOCHE_CLIP.selectionPrompt": "可选择1张手牌夹入悬置夹并补抽1张牌"
 }

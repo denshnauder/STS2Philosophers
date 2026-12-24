@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -59,10 +60,15 @@ public sealed class HusserlEpoche : EventModel
                 Block("HusserlEpoche entry persistence is unknown."); return;
             }
             if (state.PendingAction != HusserlEpocheAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved HusserlEpoche choice remains blocked for recovery."); return;
             }
+            if (state.GrantsEpocheClip && !await EnsureEpocheClipGrantedAsync())
+            {
+                Block("HusserlEpoche could not verify Epoche Clip replacement on resume."); return;
+            }
+            if (state.GrantsAct3Heal && !await EnsureAct3HealAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"HusserlEpoche entry failed: {exception}"); }
@@ -93,7 +99,7 @@ public sealed class HusserlEpoche : EventModel
             {
                 Block($"HusserlEpoche prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"HusserlEpoche choice could not commit: {action}."); return;
             }
@@ -101,15 +107,46 @@ public sealed class HusserlEpoche : EventModel
             {
                 Block($"HusserlEpoche committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsAct3Heal && !await EnsureAct3HealAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"HusserlEpoche choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, HusserlEpocheState state) =>
-        ReferenceEquals(shared.HusserlEpoche, state) && shared.WesternJourney is { } journey
-        && HusserlEpocheFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, HusserlEpocheState state)
+    {
+        if (!ReferenceEquals(shared.HusserlEpoche, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsClip = state.IsRedesigned && state.PendingAction == HusserlEpocheAction.ConfirmAct3DescribeAppearance;
+        if (!HusserlEpocheFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsClip && !await EnsureEpocheClipGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureEpocheClipGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<HusserlEpocheClip>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<HumeRouteLedger>())
+            ?? Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        HusserlEpocheClip clip = (HusserlEpocheClip)ModelDb.Relic<HusserlEpocheClip>().ToMutable();
+        await RelicCmd.Obtain(clip, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<HusserlEpocheClip>()) is not null;
+    }
+
+    private async Task<bool> EnsureAct3HealAppliedAsync(RunState run, PhilosophyRunState shared, HusserlEpocheState state)
+    {
+        if (state.HealApplied || Owner is null) return true;
+        await CreatureCmd.Heal(Owner.Creature, HusserlEpocheState.Act3SuspendHealAmount);
+        state.HealApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     private bool IsActiveRoom(RunState run)
     {

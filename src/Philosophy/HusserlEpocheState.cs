@@ -2,8 +2,26 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum HusserlEpocheStage { Invitation, ResultAppearance, ResultSuspension, ResultKept, ResultEmbodied }
-internal enum HusserlEpocheAction { None, DescribeAppearance, SuspendThesis, TurnEmbodied, KeepDescartes, Leave }
+internal enum HusserlEpocheStage
+{
+    Invitation, ResultAppearance, ResultSuspension, ResultKept, ResultEmbodied,
+    // ENC-232 redesigned pages (Version == 2).
+    Act3FixedA,
+    Act3FixedB,
+    Act3FixedC,
+    Act3FixedD,
+}
+internal enum HusserlEpocheAction
+{
+    None, DescribeAppearance, SuspendThesis, TurnEmbodied, KeepDescartes, Leave,
+    // ENC-232 redesigned actions (Version == 2).
+    ChooseAct3DescribeAppearance,
+    ChooseAct3SuspendExistence,
+    ChooseAct3SoundAlarm,
+    ConfirmAct3DescribeAppearance,
+    ConfirmAct3SuspendExistence,
+    ConfirmAct3Farewell,
+}
 internal enum HusserlEpocheStandard { None, Appearance, Suspension, Cartesian, Embodied }
 
 /// <summary>
@@ -14,6 +32,8 @@ internal enum HusserlEpocheStandard { None, Appearance, Suspension, Cartesian, E
 internal sealed class HusserlEpocheState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
+    public const decimal Act3SuspendHealAmount = 15m;
     public const string SourceNodeId = "DESCARTES__SELF_AND_OTHER__CORE";
     public const string AdoptedNodeId = "EDMUND_HUSSERL__SELF_AND_OTHER__CORE";
     public const string CompletionEdgeId = "WESTERN_EDGE_072";
@@ -27,6 +47,18 @@ internal sealed class HusserlEpocheState : IJsonOnDeserialized
     public bool EdgeCommitted { get; set; }
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
+    public bool HealApplied { get; set; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsEpocheClip => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(HusserlEpocheAction.ConfirmAct3DescribeAppearance);
+
+    [JsonIgnore]
+    public bool GrantsAct3Heal => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(HusserlEpocheAction.ConfirmAct3SuspendExistence);
 
     public int ActIndex { get; set; } = 1;
     public string EdgeId { get; set; } = CompletionEdgeId;
@@ -44,6 +76,18 @@ internal sealed class HusserlEpocheState : IJsonOnDeserialized
     public static HusserlEpocheState CreateAt(string instanceId, int actIndex, string edgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId };
 
+    public static HusserlEpocheState CreateRedesignedAct3(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 3,
+        EdgeId = CompletionEdgeId,
+        Stage = HusserlEpocheStage.Act3FixedA,
+        PendingAction = HusserlEpocheAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
+
     public void NormalizeAfterLoad()
     {
         InstanceId ??= string.Empty;
@@ -58,6 +102,31 @@ internal sealed class HusserlEpocheState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is < 1 or > 3
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != HusserlEpocheAction.None
+                || PendingAction != HusserlEpocheAction.None
+                    && !HusserlEpocheFlow.Options(Stage).Contains(PendingAction))
+            {
+                return false;
+            }
+            var redesignedReplay = CreateRedesignedAct3(InstanceId);
+            foreach (HusserlEpocheAction action in ConfirmedActions)
+            {
+                if (redesignedReplay.Closed || !HusserlEpocheFlow.Options(redesignedReplay.Stage).Contains(action))
+                    return false;
+                HusserlEpocheFlow.Apply(redesignedReplay, action);
+            }
+            return Stage == redesignedReplay.Stage
+                && EdgeCommitted == redesignedReplay.EdgeCommitted
+                && FixedDeclined == redesignedReplay.FixedDeclined
+                && Closed == redesignedReplay.Closed;
+        }
+
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
             || ConfirmedActions is null || ConfirmedActions.Count > 4
@@ -86,6 +155,14 @@ internal static class HusserlEpocheFlow
         HusserlEpocheStage.ResultAppearance or HusserlEpocheStage.ResultSuspension
             or HusserlEpocheStage.ResultKept or HusserlEpocheStage.ResultEmbodied
             => [HusserlEpocheAction.Leave],
+        HusserlEpocheStage.Act3FixedA =>
+            [HusserlEpocheAction.ChooseAct3DescribeAppearance, HusserlEpocheAction.ChooseAct3SuspendExistence, HusserlEpocheAction.ChooseAct3SoundAlarm],
+        HusserlEpocheStage.Act3FixedB =>
+            [HusserlEpocheAction.ConfirmAct3DescribeAppearance],
+        HusserlEpocheStage.Act3FixedC =>
+            [HusserlEpocheAction.ConfirmAct3SuspendExistence],
+        HusserlEpocheStage.Act3FixedD =>
+            [HusserlEpocheAction.ConfirmAct3Farewell],
         _ => [],
     };
 
@@ -124,6 +201,30 @@ internal static class HusserlEpocheFlow
             case HusserlEpocheAction.Leave:
                 state.Closed = true;
                 break;
+            case HusserlEpocheAction.ChooseAct3DescribeAppearance:
+                state.Stage = HusserlEpocheStage.Act3FixedB;
+                break;
+            case HusserlEpocheAction.ChooseAct3SuspendExistence:
+                state.Stage = HusserlEpocheStage.Act3FixedC;
+                break;
+            case HusserlEpocheAction.ChooseAct3SoundAlarm:
+                state.Stage = HusserlEpocheStage.Act3FixedD;
+                break;
+            case HusserlEpocheAction.ConfirmAct3DescribeAppearance:
+                state.Standard = HusserlEpocheStandard.Appearance;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case HusserlEpocheAction.ConfirmAct3SuspendExistence:
+                state.Standard = HusserlEpocheStandard.Suspension;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case HusserlEpocheAction.ConfirmAct3Farewell:
+                state.Standard = HusserlEpocheStandard.Cartesian;
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = HusserlEpocheAction.None;
@@ -134,6 +235,21 @@ internal static class HusserlEpocheFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == HusserlEpocheAction.None) return false;
         HusserlEpocheAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            if (action is HusserlEpocheAction.ConfirmAct3DescribeAppearance or HusserlEpocheAction.ConfirmAct3SuspendExistence)
+            {
+                if (!journey.CompletedEdgeIds.Contains(state.EdgeId))
+                    graph.TryApply(journey, state.EdgeId);
+            }
+            else if (action == HusserlEpocheAction.ConfirmAct3Farewell)
+            {
+                if (!journey.DeclinedFixedActs.Contains(state.ActIndex))
+                    graph.TryDecline(journey, "Fixed", state.ActIndex);
+            }
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is HusserlEpocheAction.DescribeAppearance
             or HusserlEpocheAction.SuspendThesis or HusserlEpocheAction.TurnEmbodied;
         bool declines = action == HusserlEpocheAction.KeepDescartes;
@@ -153,6 +269,7 @@ internal static class HusserlEpocheFlow
     public static bool IsRouteConsistent(HusserlEpocheState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
         int declined = state.ActIndex;
         if (!state.EdgeCommitted && !state.FixedDeclined)

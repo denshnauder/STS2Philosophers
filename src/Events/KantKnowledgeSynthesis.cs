@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -60,10 +61,15 @@ public sealed class KantKnowledgeSynthesis : EventModel
                 return;
             }
             if (state.PendingAction != KantKnowledgeSynthesisAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved KantKnowledgeSynthesis choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsGateRule && !await EnsureGateRuleGrantedAsync(state.GrantedRuleVariant))
+            {
+                Block("KantKnowledgeSynthesis could not verify City Gate Rule replacement on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -104,7 +110,7 @@ public sealed class KantKnowledgeSynthesis : EventModel
                 Block($"KantKnowledgeSynthesis prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"KantKnowledgeSynthesis choice could not commit: {action}.");
                 return;
@@ -126,9 +132,38 @@ public sealed class KantKnowledgeSynthesis : EventModel
         }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, KantKnowledgeSynthesisState state) =>
-        ReferenceEquals(shared.KantKnowledgeSynthesis, state) && shared.WesternJourney is { } journey
-        && KantKnowledgeSynthesisFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, KantKnowledgeSynthesisState state)
+    {
+        if (!ReferenceEquals(shared.KantKnowledgeSynthesis, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsRule = state.IsRedesigned && state.PendingAction is KantKnowledgeSynthesisAction.ConfirmSynthesisWeigh
+            or KantKnowledgeSynthesisAction.ConfirmBoundaryUrgent;
+        KantCityGateRuleVariant variant = state.PendingAction == KantKnowledgeSynthesisAction.ConfirmBoundaryUrgent
+            ? KantCityGateRuleVariant.Urgent
+            : KantCityGateRuleVariant.Weigh;
+        if (!KantKnowledgeSynthesisFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsRule && !await EnsureGateRuleGrantedAsync(variant))
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureGateRuleGrantedAsync(KantCityGateRuleVariant variant)
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<KantCityGateRule>()) is KantCityGateRule existing)
+        {
+            if (existing.ResolveVariant() != variant)
+                existing.RuleVariantPayload = KantCityGateRuleState.EncodeVariant(variant);
+            return true;
+        }
+        if (Owner.GetRelicById(ModelDb.GetId<HumeRouteLedger>()) is { } ledger)
+            await RelicCmd.Remove(ledger);
+        KantCityGateRule rule = (KantCityGateRule)ModelDb.Relic<KantCityGateRule>().ToMutable();
+        rule.RuleVariantPayload = KantCityGateRuleState.EncodeVariant(variant);
+        await RelicCmd.Obtain(rule, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<KantCityGateRule>()) is not null;
+    }
 
     private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 2);
 
@@ -151,8 +186,18 @@ public sealed class KantKnowledgeSynthesis : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{KantKnowledgeSynthesisFlow.StageKey(stage)}.options.{KantKnowledgeSynthesisFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(KantKnowledgeSynthesisAction action)
+    {
+        if (action is KantKnowledgeSynthesisAction.ConfirmSynthesisWeigh or KantKnowledgeSynthesisAction.ConfirmBoundaryUrgent)
+        {
+            try { return HoverTipFactory.FromRelic<KantCityGateRule>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
     }
 
     private KantKnowledgeSynthesisState? TryRestoreState()

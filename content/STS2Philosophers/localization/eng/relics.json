@@ -220,5 +220,20 @@
   "BERKELEY_SECOND_OBSERVER_SEAL.title": "Second Observer Seal",
   "BERKELEY_SECOND_OBSERVER_SEAL.description": "At the start of each combat, gain 2 Buffer. At the end of each turn, you may Retain up to 2 cards in your hand and reduce their Energy cost by 1 next turn.",
   "BERKELEY_SECOND_OBSERVER_SEAL.flavor": "So long as a waking mind perceives it, the crate never falls into unseen nothingness.",
-  "BERKELEY_SECOND_OBSERVER_SEAL.selectionPrompt": "Choose up to 2 cards to Retain (-1 cost next turn)"
+  "BERKELEY_SECOND_OBSERVER_SEAL.selectionPrompt": "Choose up to 2 cards to Retain (-1 cost next turn)",
+  "HUME_ROUTE_LEDGER.title": "Route Ledger{HumeTitleSuffix}",
+  "HUME_ROUTE_LEDGER.description": "{HumeEffectBody}",
+  "HUME_ROUTE_LEDGER.flavor": "Custom is the great guide of human life, yet a guide is never a prophet of necessity.",
+  "HUME_ROUTE_LEDGER.limited_inference.suffix": " (Limited Inference)",
+  "HUME_ROUTE_LEDGER.limited_inference.body": "Before your first active draw each turn, you may predict the top card's type (Attack, Skill, or Power); if correct, gain 1 Energy and add an upgraded 0-cost temporary copy to your hand this turn.",
+  "HUME_ROUTE_LEDGER.limited_inference.selectionPrompt": "Predict the card type (Attack, Skill, or Power)",
+  "HUME_ROUTE_LEDGER.empirical_boundary.suffix": " (Empirical Boundary)",
+  "HUME_ROUTE_LEDGER.empirical_boundary.body": "At the start of each turn before drawing, inspect the top 3 cards of your draw pile and put any on the bottom. The first time this turn you play a card drawn from those inspected cards, gain 1 Energy.",
+  "HUME_ROUTE_LEDGER.empirical_boundary.selectionPrompt": "Choose any number of cards to put on the bottom of your draw pile",
+  "HUME_ROUTE_LEDGER.empirical_boundary_block.suffix": " (Empirical Boundary)",
+  "HUME_ROUTE_LEDGER.empirical_boundary_block.body": "At the start of each turn before drawing, inspect the top 3 cards of your draw pile and put any on the bottom. The first time this turn you play a card drawn from those inspected cards, gain 1 Energy and 8 Block.",
+  "HUSSERL_EPOCHE_CLIP.title": "Epoche Clip",
+  "HUSSERL_EPOCHE_CLIP.description": "At the start of each turn, you may clip 1 card from your hand and immediately draw 1 card. At the start of next turn, return it to your hand, Upgrade it for this combat, and set its Energy cost to 0 this turn.",
+  "HUSSERL_EPOCHE_CLIP.flavor": "Bracket the unverified premise so pure appearance may stand clear.",
+  "HUSSERL_EPOCHE_CLIP.selectionPrompt": "Choose up to 1 card to clip until next turn"
 }

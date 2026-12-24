@@ -25,9 +25,40 @@ internal static class HumeInductionPatch
         if (!NativeQuestionNodeEvents.IsEntry(run) || run.Players.Count != 1) return null;
         if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null) return null;
 
+        WesternJourneyState? journey = shared.WesternJourney;
+        HumeInductionState? saved = shared.HumeInduction;
+        HumeInduction? canonical = TryGetCanonicalEvent();
+        if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 2 fixed Hume (after Act 1 ? Locke) and Act 3 fixed Hume (after Act 2 Locke / Berkeley).
+        if (FixedEntryScope.Active && journey is not null)
+        {
+            if (run.CurrentActIndex == 1
+                && shared.LockeCargoIdentity is { IsRedesigned: true, ActIndex: 1, Closed: true, EdgeCommitted: true }
+                && run.Players[0].GetRelicById(ModelDb.GetId<LockeCargoLedger>()) is not null)
+            {
+                var act2 = saved ?? HumeInductionState.CreateRedesignedAt($"HUME_INDUCTION:{run.Rng.Seed}:2", 2);
+                if (!HumeInductionFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.HumeInduction = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Hume after Act 1 Locke.");
+                return canonical;
+            }
+            if (run.CurrentActIndex == 2
+                && shared.LockeCargoIdentity is { IsRedesigned: true, ActIndex: 2, Closed: true, EdgeCommitted: true }
+                && (run.Players[0].GetRelicById(ModelDb.GetId<LockeCargoLedger>()) is not null
+                    || run.Players[0].GetRelicById(ModelDb.GetId<BerkeleySecondObserverSeal>()) is not null))
+            {
+                var act3 = saved ?? HumeInductionState.CreateRedesignedAt($"HUME_INDUCTION:{run.Rng.Seed}:3", 3);
+                if (!HumeInductionFlow.IsRouteConsistent(act3, journey)) return null;
+                shared.HumeInduction = act3;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Hume after Act 2 Locke/Berkeley.");
+                return canonical;
+            }
+        }
+
         if (!run.Players[0].Relics.OfType<DescartesThinkingLens>()
             .Any(relic => relic.CanOfferNativeQuestion)) return null;
-        WesternJourneyState? journey = shared.WesternJourney;
         // Continue a published run whose journey predates route-name fields.
         if (FixedEntryScope.Active && run.CurrentActIndex == 2 && journey is not null
             && !journey.RouteRules && journey.CompletedEdgeIds.Contains(LockeCargoIdentityState.SecondActEdgeId))
@@ -36,9 +67,6 @@ internal static class HumeInductionPatch
             journey.RouteId = "EXPERIENCE_AND_SELF";
             journey.RouteRules = true;
         }
-        HumeInductionState? saved = shared.HumeInduction;
-        HumeInduction? canonical = TryGetCanonicalEvent();
-        if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
 
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();

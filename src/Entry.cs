@@ -53,6 +53,8 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, RawlsVeilCloth>();
         ModHelper.AddModelToPool<EventRelicPool, LockeCargoLedger>();
         ModHelper.AddModelToPool<EventRelicPool, BerkeleySecondObserverSeal>();
+        ModHelper.AddModelToPool<EventRelicPool, HumeRouteLedger>();
+        ModHelper.AddModelToPool<EventRelicPool, HusserlEpocheClip>();
         ModHelper.AddModelToPool<EventRelicPool, DescartesThinkingLens>();
         ModHelper.AddModelToPool<EventRelicPool, AristotleCategoryTablet>();
         ModHelper.AddModelToPool<EventRelicPool, RousseauUncarvedStone>();

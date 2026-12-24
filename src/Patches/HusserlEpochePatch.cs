@@ -28,6 +28,21 @@ internal static class HusserlEpochePatch
         HusserlEpocheState? saved = shared.HusserlEpoche;
         HusserlEpoche? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-232: Redesigned Act 3 fixed Husserl after Act 2 Hume Page C (holding HumeRouteLedger).
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && journey is not null
+            && shared.HumeInduction is { IsRedesigned: true, OpensHusserlAct3: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<HumeRouteLedger>()) is not null)
+        {
+            var act3 = saved ?? HusserlEpocheState.CreateRedesignedAct3($"HUSSERL_EPOCHE:{run.Rng.Seed}:3");
+            if (!HusserlEpocheFlow.IsRouteConsistent(act3, journey)) return null;
+            shared.HusserlEpoche = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Husserl after Act 2 Hume.");
+            return canonical;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes
