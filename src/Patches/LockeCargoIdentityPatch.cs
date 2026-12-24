@@ -25,12 +25,41 @@ internal static class LockeCargoIdentityPatch
         if (!NativeQuestionNodeEvents.IsEntry(run) || run.Players.Count != 1) return null;
         if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null) return null;
 
-        if (!run.Players[0].Relics.OfType<DescartesThinkingLens>()
-            .Any(relic => relic.CanOfferNativeQuestion)) return null;
         WesternJourneyState? journey = shared.WesternJourney;
         LockeCargoIdentityState? saved = shared.LockeCargoIdentity;
         LockeCargoIdentity? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        bool hasEmpiricalLens = run.Players[0].Relics.OfType<DescartesThinkingLens>()
+            .Any(relic => relic.ResolveVariant() == DescartesLensVariant.Empirical);
+
+        // ENC-232 Act 1 ? (early Locke) and Act 2 fixed Locke on Descartes Empirical branch.
+        if (hasEmpiricalLens && journey is not null)
+        {
+            if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
+            {
+                var act1 = saved ?? LockeCargoIdentityState.CreateRedesignedAt(
+                    $"LOCKE_CARGO_IDENTITY:{run.Rng.Seed}:1", 1);
+                if (!LockeCargoIdentityFlow.IsRouteConsistent(act1, journey)) return null;
+                shared.LockeCargoIdentity = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 question Locke.");
+                return canonical;
+            }
+            if (FixedEntryScope.Active && run.CurrentActIndex == 1)
+            {
+                var act2 = saved ?? LockeCargoIdentityState.CreateRedesignedAt(
+                    $"LOCKE_CARGO_IDENTITY:{run.Rng.Seed}:2", 2);
+                if (!LockeCargoIdentityFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.LockeCargoIdentity = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Locke.");
+                return canonical;
+            }
+            return null;
+        }
+
+        if (!run.Players[0].Relics.OfType<DescartesThinkingLens>()
+            .Any(relic => relic.CanOfferNativeQuestion)) return null;
 
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         bool edgeEligible = journey is not null && WesternRouteGraph.LoadEmbedded()

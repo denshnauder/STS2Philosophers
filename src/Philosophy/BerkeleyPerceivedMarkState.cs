@@ -2,30 +2,40 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum BerkeleyMarkStage { Invitation, Observed, ResultReject, ResultWitness, ResultScope }
-internal enum BerkeleyMarkAction { None, CheckTouch, CheckSound, CheckReceipt, RejectMaterialSubstance, RequestSecondObserver, KeepPerceptionScope, Leave }
+internal enum BerkeleyMarkStage
+{
+    Invitation, Observed, ResultReject, ResultWitness, ResultScope,
+    // ENC-232 redesigned pages (Version == 3).
+    RedesignedA,
+    RedesignedB,
+    RedesignedC,
+    RedesignedD,
+}
+
+internal enum BerkeleyMarkAction
+{
+    None, CheckTouch, CheckSound, CheckReceipt, RejectMaterialSubstance, RequestSecondObserver, KeepPerceptionScope, Leave,
+    // ENC-232 redesigned actions (Version == 3).
+    ChooseHireWatchman,
+    ChooseRewritePerceptionLog,
+    ChooseFillBlindly,
+    ConfirmHireWatchman,
+    ConfirmRecordPerceptionScope,
+    ConfirmFarewellRedesigned,
+}
+
 internal enum BerkeleyChannel { None, Touch, Sound, Receipt }
 internal enum BerkeleyConclusion { None, RejectMaterialSubstance, SecondObserver, PerceptionScope }
 
-/// <summary>
-/// Saved state for Berkeley's in-batch observation scene. It records only what the
-/// player actually observed (one channel), the hidden second object that broke the
-/// first explanation, and the narrow conclusion. It deliberately does not own a map
-/// edge: the hosting opportunity is decided by the route, not by this state.
-/// </summary>
 internal sealed class BerkeleyPerceivedMarkState : IJsonOnDeserialized, IEventGoldCostState
 {
     public const int CurrentVersion = 2;
+    public const int RedesignedVersion = 3;
     public const string HiddenObjectId = "SEALED_SECOND_CRATE";
-
-    // The second-observer branch promises one shop purchase opportunity. The mod
-    // has no purchase-slot API, so the cost is charged as the gold a single shop
-    // purchase would take; the option is hidden when the player cannot pay.
     public const decimal SecondObserverGoldCost = 75m;
 
     public int Version { get; set; } = CurrentVersion;
     public string InstanceId { get; set; } = string.Empty;
-    /// <summary>The act this independent question was opened in; nested legacy segments normalize to two.</summary>
     public int ActIndex { get; set; } = 2;
     public BerkeleyMarkStage Stage { get; set; }
     public BerkeleyMarkAction PendingAction { get; set; }
@@ -38,6 +48,18 @@ internal sealed class BerkeleyPerceivedMarkState : IJsonOnDeserialized, IEventGo
     public bool CostPaid { get; set; }
     public decimal CostGoldBefore { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
     public decimal CostGoldAfter { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
+    public bool UpgradeApplied { get; set; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsSecondObserverSeal => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(BerkeleyMarkAction.ConfirmHireWatchman);
+
+    [JsonIgnore]
+    public bool GrantsDeckUpgrade => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(BerkeleyMarkAction.ConfirmRecordPerceptionScope);
 
     public decimal Cost => Conclusion == BerkeleyConclusion.SecondObserver
         ? SecondObserverGoldCost : 0m;
@@ -47,17 +69,21 @@ internal sealed class BerkeleyPerceivedMarkState : IJsonOnDeserialized, IEventGo
     public static BerkeleyPerceivedMarkState CreateAt(string instanceId, int actIndex) =>
         new() { InstanceId = instanceId, ActIndex = actIndex };
 
+    public static BerkeleyPerceivedMarkState CreateRedesignedAt(string instanceId, int actIndex) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = actIndex,
+        Stage = BerkeleyMarkStage.RedesignedA,
+        PendingAction = BerkeleyMarkAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
+
     public void NormalizeAfterLoad()
     {
-        // Version 1 predates this outcome's price. Such a record already holds the
-        // result the player was given, so it settles as paid instead of charging a
-        // choice that was never shown as priced. New records keep the payment
-        // window and are charged exactly once by the shared protocol.
         if (Version < CurrentVersion)
         {
-            // Only a record that already holds the priced result settles. An old
-            // invitation that is upgraded to the second observer afterwards is a
-            // new choice and keeps its payment window.
             if (Conclusion == BerkeleyConclusion.SecondObserver)
             {
                 CostAttempted = true;
@@ -77,6 +103,30 @@ internal sealed class BerkeleyPerceivedMarkState : IJsonOnDeserialized, IEventGo
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is < 1 or > 3
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != BerkeleyMarkAction.None
+                || PendingAction != BerkeleyMarkAction.None
+                    && !BerkeleyPerceivedMarkFlow.Options(Stage).Contains(PendingAction))
+            {
+                return false;
+            }
+            var redesignedReplay = CreateRedesignedAt(InstanceId, ActIndex);
+            foreach (BerkeleyMarkAction action in ConfirmedActions)
+            {
+                if (redesignedReplay.Closed || !BerkeleyPerceivedMarkFlow.Options(redesignedReplay.Stage).Contains(action))
+                    return false;
+                BerkeleyPerceivedMarkFlow.Apply(redesignedReplay, action);
+            }
+            return Stage == redesignedReplay.Stage
+                && Conclusion == redesignedReplay.Conclusion
+                && Closed == redesignedReplay.Closed;
+        }
+
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || !Enum.IsDefined(Channel) || !Enum.IsDefined(Conclusion)
@@ -102,6 +152,7 @@ internal static class BerkeleyPerceivedMarkFlow
 {
     public static IReadOnlyList<BerkeleyMarkAction> Options(BerkeleyMarkStage stage) => stage switch
     {
+        // Legacy Version 2
         BerkeleyMarkStage.Invitation =>
             [BerkeleyMarkAction.CheckTouch, BerkeleyMarkAction.CheckSound, BerkeleyMarkAction.CheckReceipt],
         BerkeleyMarkStage.Observed =>
@@ -109,6 +160,15 @@ internal static class BerkeleyPerceivedMarkFlow
                 BerkeleyMarkAction.KeepPerceptionScope],
         BerkeleyMarkStage.ResultReject or BerkeleyMarkStage.ResultWitness or BerkeleyMarkStage.ResultScope =>
             [BerkeleyMarkAction.Leave],
+        // Redesigned Version 3 (ENC-232)
+        BerkeleyMarkStage.RedesignedA =>
+            [BerkeleyMarkAction.ChooseHireWatchman, BerkeleyMarkAction.ChooseRewritePerceptionLog, BerkeleyMarkAction.ChooseFillBlindly],
+        BerkeleyMarkStage.RedesignedB =>
+            [BerkeleyMarkAction.ConfirmHireWatchman],
+        BerkeleyMarkStage.RedesignedC =>
+            [BerkeleyMarkAction.ConfirmRecordPerceptionScope],
+        BerkeleyMarkStage.RedesignedD =>
+            [BerkeleyMarkAction.ConfirmFarewellRedesigned],
         _ => [],
     };
 
@@ -132,6 +192,7 @@ internal static class BerkeleyPerceivedMarkFlow
     {
         switch (action)
         {
+            // Legacy Version 2
             case BerkeleyMarkAction.CheckTouch:
                 state.Channel = BerkeleyChannel.Touch;
                 state.HiddenObject = BerkeleyPerceivedMarkState.HiddenObjectId;
@@ -162,6 +223,29 @@ internal static class BerkeleyPerceivedMarkFlow
             case BerkeleyMarkAction.Leave:
                 state.Closed = true;
                 break;
+
+            // Redesigned Version 3 (ENC-232)
+            case BerkeleyMarkAction.ChooseHireWatchman:
+                state.Stage = BerkeleyMarkStage.RedesignedB;
+                break;
+            case BerkeleyMarkAction.ChooseRewritePerceptionLog:
+                state.Stage = BerkeleyMarkStage.RedesignedC;
+                break;
+            case BerkeleyMarkAction.ChooseFillBlindly:
+                state.Stage = BerkeleyMarkStage.RedesignedD;
+                break;
+            case BerkeleyMarkAction.ConfirmHireWatchman:
+                state.Conclusion = BerkeleyConclusion.SecondObserver;
+                state.Closed = true;
+                break;
+            case BerkeleyMarkAction.ConfirmRecordPerceptionScope:
+                state.Conclusion = BerkeleyConclusion.PerceptionScope;
+                state.Closed = true;
+                break;
+            case BerkeleyMarkAction.ConfirmFarewellRedesigned:
+                state.Conclusion = BerkeleyConclusion.RejectMaterialSubstance;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = BerkeleyMarkAction.None;
@@ -169,6 +253,10 @@ internal static class BerkeleyPerceivedMarkFlow
 
     public static string DescriptionKey(BerkeleyPerceivedMarkState state) => state.Stage switch
     {
+        BerkeleyMarkStage.RedesignedA => "REDESIGNED_A",
+        BerkeleyMarkStage.RedesignedB => "REDESIGNED_B",
+        BerkeleyMarkStage.RedesignedC => "REDESIGNED_C",
+        BerkeleyMarkStage.RedesignedD => "REDESIGNED_D",
         BerkeleyMarkStage.Invitation => "INVITATION",
         BerkeleyMarkStage.Observed => "OBSERVED",
         BerkeleyMarkStage.ResultReject => "RESULT_REJECT",

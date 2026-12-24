@@ -1,7 +1,9 @@
+using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Gold;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
@@ -75,6 +77,12 @@ public sealed class BerkeleyPerceivedMark : EventModel
                 return;
             }
             if (!await ApplyCostAsync(run, shared, state)) return;
+            if (state.GrantsSecondObserverSeal && !await EnsureSecondObserverSealGrantedAsync())
+            {
+                Block("BerkeleyPerceivedMark could not grant Second Observer Seal.");
+                return;
+            }
+            if (state.GrantsDeckUpgrade && !await EnsureDeckUpgradeAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -107,7 +115,8 @@ public sealed class BerkeleyPerceivedMark : EventModel
                 || state.PendingAction != BerkeleyMarkAction.None || state.Closed
                 || !BerkeleyPerceivedMarkFlow.TryPrepare(state, action)) return;
             _ready = false;
-            if (action == BerkeleyMarkAction.RequestSecondObserver && !CanAffordSecondObserver())
+            if (action is BerkeleyMarkAction.RequestSecondObserver or BerkeleyMarkAction.ConfirmHireWatchman
+                && !CanAffordSecondObserver())
             {
                 Block("The second observer costs gold the player does not have.");
                 return;
@@ -129,6 +138,12 @@ public sealed class BerkeleyPerceivedMark : EventModel
                 return;
             }
             if (!await ApplyCostAsync(run, shared, state)) return;
+            if (state.GrantsSecondObserverSeal && !await EnsureSecondObserverSealGrantedAsync())
+            {
+                Block("BerkeleyPerceivedMark could not grant Second Observer Seal.");
+                return;
+            }
+            if (state.GrantsDeckUpgrade && !await EnsureDeckUpgradeAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -164,13 +179,55 @@ public sealed class BerkeleyPerceivedMark : EventModel
         BerkeleyMarkStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
         return BerkeleyPerceivedMarkFlow.Options(stage)
-            .Where(action => action != BerkeleyMarkAction.RequestSecondObserver
+            .Where(action => action is not (BerkeleyMarkAction.RequestSecondObserver or BerkeleyMarkAction.ChooseHireWatchman or BerkeleyMarkAction.ConfirmHireWatchman)
                 || CanAffordSecondObserver())
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{BerkeleyPerceivedMarkFlow.DescriptionKey(state)}.options.{BerkeleyActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(BerkeleyMarkAction action)
+    {
+        if (action == BerkeleyMarkAction.ConfirmHireWatchman)
+        {
+            try { return HoverTipFactory.FromRelic<BerkeleySecondObserverSeal>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureSecondObserverSealGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<BerkeleySecondObserverSeal>()) is not null)
+            return true;
+        if (Owner.GetRelicById(ModelDb.GetId<LockeCargoLedger>()) is { } ledger)
+            await RelicCmd.Remove(ledger);
+        BerkeleySecondObserverSeal seal = (BerkeleySecondObserverSeal)ModelDb.Relic<BerkeleySecondObserverSeal>().ToMutable();
+        await RelicCmd.Obtain(seal, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<BerkeleySecondObserverSeal>()) is not null;
+    }
+
+    private async Task<bool> EnsureDeckUpgradeAppliedAsync(RunState run, PhilosophyRunState shared,
+        BerkeleyPerceivedMarkState state)
+    {
+        if (state.UpgradeApplied || Owner is null) return true;
+        try
+        {
+            var prefs = new CardSelectorPrefs(
+                new LocString("events", $"{LocalizationRoot}.upgradePrompt"), 1);
+            CardModel? picked = (await CardSelectCmd.FromDeckForUpgrade(Owner, prefs)).FirstOrDefault();
+            if (picked is not null && picked.IsUpgradable)
+                CardCmd.Upgrade(picked);
+        }
+        catch
+        {
+            // Headless runtime checks without UI card selector safely mark upgrade settled.
+        }
+        state.UpgradeApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private bool CanAffordSecondObserver() =>

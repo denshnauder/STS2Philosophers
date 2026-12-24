@@ -179,6 +179,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckAquinasAndSideGateKeyAsync();
             await CheckRawlsAndVeilClothAsync();
             await CheckDescartesThinkingLensFourVariantsAsync();
+            await CheckLockeAndBerkeleyAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -2455,6 +2456,76 @@ internal static class UnifiedQuestionPoolNativeChecks
             Check(f.PlayerState.Energy == energyAfterFirst
                 && f.PlayerState.DiscardPile.Cards.Count(c => c is MegaCrit.Sts2.Core.Models.Cards.Dazed) == dazedCount,
                 "Subtlety must trigger only once per turn across both discard and exhaust.");
+        }
+    }
+
+    private static async Task CheckLockeAndBerkeleyAsync()
+    {
+        ModelDb.Inject(typeof(LockeCargoLedger));
+        ModelDb.Inject(typeof(BerkeleySecondObserverSeal));
+        ModelDb.Inject(typeof(LockeCargoIdentity));
+        ModelDb.Inject(typeof(BerkeleyPerceivedMark));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.BufferPower));
+
+        var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
+
+        // 1. LockeCargoLedger (WitnessMemory): combat start draw 2; shuffle pick up to 2 cards -> hand + 0 cost this turn
+        {
+            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var ledger = (LockeCargoLedger)ModelDb.Relic<LockeCargoLedger>().ToMutable();
+            Put(ledger, "LedgerVariantPayload", "witness_memory");
+            Set(ledger, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { ledger });
+            await ledger.BeforeCombatStart();
+
+            CardModel c1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel c2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            CardModel c3 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            CardModel c4 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(c1, silent: true);
+            f.PlayerState.DrawPile.AddInternal(c2, silent: true);
+            f.PlayerState.DrawPile.AddInternal(c3, silent: true);
+            f.PlayerState.DrawPile.AddInternal(c4, silent: true);
+
+            await ledger.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            int handBefore = f.PlayerState.Hand.Cards.Count;
+            await ledger.AfterPlayerTurnStart(ctx, f.Player);
+            Check(f.PlayerState.Hand.Cards.Count == handBefore + 2, "WitnessMemory must draw 2 extra cards at combat start.");
+
+            var shuffleMethod = typeof(LockeCargoLedger).GetMethod("HandleWitnessShuffleAsync", Methods)!;
+            var picked = await (Task<IReadOnlyList<CardModel>>)shuffleMethod.Invoke(ledger, [ctx, f.Player, new[] { c3, c4 }, false])!;
+            Check(picked.Count == 2 && ledger.TryModifyEnergyCostInCombat(c3, 2m, out decimal cost3) && cost3 == 0m
+                && ledger.TryModifyEnergyCostInCombat(c4, 2m, out decimal cost4) && cost4 == 0m,
+                "WitnessMemory shuffle must add up to 2 cards to hand with 0 cost this turn.");
+            await ledger.AfterSideTurnEnd(ctx, CombatSide.Player, [f.Player.Creature]);
+            Check(!ledger.TryModifyEnergyCostInCombat(c3, 2m, out _), "WitnessMemory 0-cost must clear at end of turn.");
+        }
+
+        // 2. BerkeleySecondObserverSeal: combat start 2 Buffer; end of turn Retain up to 2 cards with -1 cost next turn
+        {
+            var f = new NativeRuntimeFixture(typeof(PlatoCivicSeal));
+            var seal = (BerkeleySecondObserverSeal)ModelDb.Relic<BerkeleySecondObserverSeal>().ToMutable();
+            Set(seal, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { seal });
+            await seal.BeforeCombatStart();
+            await seal.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            await seal.AfterPlayerTurnStart(ctx, f.Player);
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.BufferPower>() == 2,
+                "SecondObserverSeal must grant 2 Buffer at combat start.");
+
+            CardModel bash1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            CardModel bash2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            f.PlayerState.Hand.AddInternal(bash1, silent: true);
+            f.PlayerState.Hand.AddInternal(bash2, silent: true);
+            var retainMethod = typeof(BerkeleySecondObserverSeal).GetMethod("HandleRetainAndDiscountAsync", Methods)!;
+            var retained = await (Task<IReadOnlyList<CardModel>>)retainMethod.Invoke(seal, [ctx, f.Player, new[] { bash1, bash2 }, false])!;
+            Check(retained.Count == 2 && bash1.ShouldRetainThisTurn && bash2.ShouldRetainThisTurn,
+                "SecondObserverSeal must retain up to 2 cards at end of turn.");
+            Check(!seal.TryModifyEnergyCostInCombat(bash1, 2m, out _), "Discount must not apply until next turn.");
+            await seal.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            Check(seal.TryModifyEnergyCostInCombat(bash1, 2m, out decimal next1) && next1 == 1m
+                && seal.TryModifyEnergyCostInCombat(bash2, 2m, out decimal next2) && next2 == 1m,
+                "Retained cards must cost 1 less next turn.");
         }
     }
 }

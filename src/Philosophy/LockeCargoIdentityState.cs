@@ -2,14 +2,42 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum LockeCargoStage { Invitation, Evidence, ResultMemory, ResultSealed, ResultDuty, ResultKept }
-internal enum LockeCargoAction { None, CheckMemory, CheckSignature, CheckMark, ReturnByMemory, SealAndWitness, ConfirmDutyOnly, KeepDescartes, Leave, InspectScreen }
+internal enum LockeCargoStage
+{
+    Invitation, Evidence, ResultMemory, ResultSealed, ResultDuty, ResultKept,
+    // ENC-232 redesigned pages (Version == 3).
+    Act1QuestionA,
+    Act1QuestionB,
+    Act1QuestionC,
+    Act2FixedA,
+    Act2FixedB,
+    Act2FixedC,
+    Act2FixedD,
+}
+
+internal enum LockeCargoAction
+{
+    None, CheckMemory, CheckSignature, CheckMark, ReturnByMemory, SealAndWitness, ConfirmDutyOnly, KeepDescartes, Leave, InspectScreen,
+    // ENC-232 redesigned actions (Version == 3).
+    ChooseAct1CarveMarks,
+    ChooseAct1Decline,
+    ConfirmAct1CarveMarks,
+    ConfirmAct1Decline,
+    ChooseAct2WitnessMemory,
+    ChooseAct2ContinuousSignature,
+    ChooseAct2ReturnUnclaimed,
+    ConfirmAct2WitnessMemory,
+    ConfirmAct2ContinuousSignature,
+    ConfirmAct2Farewell,
+}
+
 internal enum LockeEvidence { None, Memory, Signature, Mark }
 internal enum LockeJudgment { None, Identity, Custody }
 
 internal sealed class LockeCargoIdentityState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 2;
+    public const int RedesignedVersion = 3;
     public const string SourceNodeId = "DESCARTES__SELF_AND_OTHER__CORE";
     public const string AdoptedNodeId = "JOHN_LOCKE__SELF_AND_OTHER__CORE";
     public const string EdgeId = "WESTERN_EDGE_026";
@@ -33,6 +61,21 @@ internal sealed class LockeCargoIdentityState : IJsonOnDeserialized
     public BerkeleyPerceivedMarkState? Berkeley { get; set; }
     public bool Closed { get; set; }
 
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsLedger => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(LockeCargoAction.ConfirmAct1CarveMarks)
+            || ConfirmedActions.Contains(LockeCargoAction.ConfirmAct2WitnessMemory)
+            || ConfirmedActions.Contains(LockeCargoAction.ConfirmAct2ContinuousSignature));
+
+    [JsonIgnore]
+    public LockeCargoLedgerVariant GrantedLedgerVariant =>
+        ConfirmedActions is not null && ConfirmedActions.Contains(LockeCargoAction.ConfirmAct2ContinuousSignature)
+            ? LockeCargoLedgerVariant.ContinuousSignature
+            : LockeCargoLedgerVariant.WitnessMemory;
+
     public static LockeCargoIdentityState Create(string instanceId) => CreateAt(instanceId, 1);
 
     public static LockeCargoIdentityState CreateAt(string instanceId, int actIndex) => new()
@@ -42,12 +85,22 @@ internal sealed class LockeCargoIdentityState : IJsonOnDeserialized
         ActIndex = actIndex,
     };
 
+    public static LockeCargoIdentityState CreateRedesignedAt(string instanceId, int actIndex) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = actIndex == 1 ? 1 : 2,
+        Stage = actIndex == 1 ? LockeCargoStage.Act1QuestionA : LockeCargoStage.Act2FixedA,
+        PendingAction = LockeCargoAction.None,
+        ConfirmedActions = [],
+        Berkeley = null,
+        Closed = false,
+    };
+
     public void NormalizeAfterLoad()
     {
         if (Version == 1)
         {
-            // Released saves have no Berkeley payload and Leave=8. Earlier
-            // development payloads used InspectScreen=8 and Leave=9.
             if (Berkeley is not null)
             {
                 static LockeCargoAction Migrate(LockeCargoAction action) => (int)action switch
@@ -70,6 +123,31 @@ internal sealed class LockeCargoIdentityState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is not (1 or 2)
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != LockeCargoAction.None
+                || PendingAction != LockeCargoAction.None
+                    && !LockeCargoIdentityFlow.Options(Stage).Contains(PendingAction))
+            {
+                return false;
+            }
+            var redesignedReplay = CreateRedesignedAt(InstanceId, ActIndex);
+            foreach (LockeCargoAction action in ConfirmedActions)
+            {
+                if (redesignedReplay.Closed || !LockeCargoIdentityFlow.Options(redesignedReplay.Stage).Contains(action))
+                    return false;
+                LockeCargoIdentityFlow.Apply(redesignedReplay, action);
+            }
+            return Stage == redesignedReplay.Stage
+                && EdgeCommitted == redesignedReplay.EdgeCommitted
+                && QuestionDeclined == redesignedReplay.QuestionDeclined
+                && Closed == redesignedReplay.Closed;
+        }
+
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || !Enum.IsDefined(Evidence) || !Enum.IsDefined(Judgment)
@@ -98,12 +176,28 @@ internal static class LockeCargoIdentityFlow
 {
     public static IReadOnlyList<LockeCargoAction> Options(LockeCargoStage stage) => stage switch
     {
+        // Legacy Version 2
         LockeCargoStage.Invitation =>
             [LockeCargoAction.CheckMemory, LockeCargoAction.CheckSignature, LockeCargoAction.CheckMark, LockeCargoAction.KeepDescartes],
         LockeCargoStage.Evidence =>
             [LockeCargoAction.ReturnByMemory, LockeCargoAction.SealAndWitness, LockeCargoAction.ConfirmDutyOnly],
         LockeCargoStage.ResultMemory or LockeCargoStage.ResultSealed or LockeCargoStage.ResultDuty or LockeCargoStage.ResultKept =>
             [LockeCargoAction.InspectScreen, LockeCargoAction.Leave],
+        // Redesigned Version 3 (ENC-232)
+        LockeCargoStage.Act1QuestionA =>
+            [LockeCargoAction.ChooseAct1CarveMarks, LockeCargoAction.ChooseAct1Decline],
+        LockeCargoStage.Act1QuestionB =>
+            [LockeCargoAction.ConfirmAct1CarveMarks],
+        LockeCargoStage.Act1QuestionC =>
+            [LockeCargoAction.ConfirmAct1Decline],
+        LockeCargoStage.Act2FixedA =>
+            [LockeCargoAction.ChooseAct2WitnessMemory, LockeCargoAction.ChooseAct2ContinuousSignature, LockeCargoAction.ChooseAct2ReturnUnclaimed],
+        LockeCargoStage.Act2FixedB =>
+            [LockeCargoAction.ConfirmAct2WitnessMemory],
+        LockeCargoStage.Act2FixedC =>
+            [LockeCargoAction.ConfirmAct2ContinuousSignature],
+        LockeCargoStage.Act2FixedD =>
+            [LockeCargoAction.ConfirmAct2Farewell],
         _ => [],
     };
 
@@ -111,7 +205,8 @@ internal static class LockeCargoIdentityFlow
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != LockeCargoAction.None
             || !Options(state.Stage).Contains(action)
-            || action == LockeCargoAction.ReturnByMemory && state.Evidence != LockeEvidence.Memory) return false;
+            || !state.IsRedesigned && action == LockeCargoAction.ReturnByMemory && state.Evidence != LockeEvidence.Memory)
+            return false;
         state.PendingAction = action;
         return true;
     }
@@ -120,6 +215,7 @@ internal static class LockeCargoIdentityFlow
     {
         switch (action)
         {
+            // Legacy Version 2
             case LockeCargoAction.CheckMemory: state.Evidence = LockeEvidence.Memory; state.Stage = LockeCargoStage.Evidence; break;
             case LockeCargoAction.CheckSignature: state.Evidence = LockeEvidence.Signature; state.Stage = LockeCargoStage.Evidence; break;
             case LockeCargoAction.CheckMark: state.Evidence = LockeEvidence.Mark; state.Stage = LockeCargoStage.Evidence; break;
@@ -135,6 +231,27 @@ internal static class LockeCargoIdentityFlow
                 state.Inspecting = true; break;
             case LockeCargoAction.Leave:
                 state.Closed = true; break;
+
+            // Redesigned Version 3 (ENC-232)
+            case LockeCargoAction.ChooseAct1CarveMarks:
+                state.Stage = LockeCargoStage.Act1QuestionB; break;
+            case LockeCargoAction.ChooseAct1Decline:
+                state.Stage = LockeCargoStage.Act1QuestionC; break;
+            case LockeCargoAction.ConfirmAct1CarveMarks:
+                state.EdgeCommitted = true; state.Closed = true; break;
+            case LockeCargoAction.ConfirmAct1Decline:
+                state.QuestionDeclined = true; state.Closed = true; break;
+            case LockeCargoAction.ChooseAct2WitnessMemory:
+                state.Stage = LockeCargoStage.Act2FixedB; break;
+            case LockeCargoAction.ChooseAct2ContinuousSignature:
+                state.Stage = LockeCargoStage.Act2FixedC; break;
+            case LockeCargoAction.ChooseAct2ReturnUnclaimed:
+                state.Stage = LockeCargoStage.Act2FixedD; break;
+            case LockeCargoAction.ConfirmAct2WitnessMemory:
+            case LockeCargoAction.ConfirmAct2ContinuousSignature:
+                state.EdgeCommitted = true; state.Closed = true; break;
+            case LockeCargoAction.ConfirmAct2Farewell:
+                state.QuestionDeclined = true; state.Closed = true; break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = LockeCargoAction.None;
@@ -153,13 +270,29 @@ internal static class LockeCargoIdentityFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == LockeCargoAction.None) return false;
         LockeCargoAction action = state.PendingAction;
+
+        if (state.IsRedesigned)
+        {
+            if (action is LockeCargoAction.ConfirmAct1CarveMarks
+                or LockeCargoAction.ConfirmAct2WitnessMemory
+                or LockeCargoAction.ConfirmAct2ContinuousSignature)
+            {
+                if (!journey.CompletedEdgeIds.Contains(state.CompletionEdgeId))
+                    graph.TryApply(journey, state.CompletionEdgeId);
+            }
+            else if (action is LockeCargoAction.ConfirmAct1Decline or LockeCargoAction.ConfirmAct2Farewell)
+            {
+                if (!Refused(journey, state.ActIndex))
+                    graph.TryDecline(journey, state.ActIndex == 1 ? "Question" : "Fixed", state.ActIndex);
+            }
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
+
         bool adopts = action is LockeCargoAction.ReturnByMemory or LockeCargoAction.SealAndWitness or LockeCargoAction.ConfirmDutyOnly;
         bool declines = action == LockeCargoAction.KeepDescartes;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.CompletionEdgeId)
             && !graph.TryApply(journey, state.CompletionEdgeId)) return false;
-        // The first act's event is the question that names the route; the second
-        // act's event is the fixed room the route places. Refusing records the
-        // slot the event actually occupies in that act.
         if (declines && !Refused(journey, state.ActIndex)
             && !graph.TryDecline(journey, state.ActIndex == 1 ? "Question" : "Fixed", state.ActIndex))
             return false;
@@ -169,19 +302,16 @@ internal static class LockeCargoIdentityFlow
 
     public static bool IsRouteConsistent(LockeCargoIdentityState state, WesternJourneyState journey)
     {
+        if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
+
         int act = state.ActIndex;
         bool adopted = journey.CompletedEdgeIds.Contains(state.CompletionEdgeId);
-        // The first act's event is a question and leaves the position alone; the
-        // second act's event is the act's fixed room and moves it on.
         int position = adopted && act > 1 ? Math.Min(3, act + 1) : act;
-        if (!state.IsUsable() || journey.RetainedEnding || !(journey.LastFixedAct == position
+        if (!(journey.LastFixedAct == position
                 || act == 2 && adopted && journey.LastFixedAct == 2
                 || act == 2 && !adopted && !state.QuestionDeclined && journey.LastFixedAct == 1)) return false;
-        // Act one's question names the route; a room the route places later has no
-        // question of its own to resolve.
         bool asked = act == 1 && journey.ResolvedQuestionActs.Contains(1);
-        // Act one's question names the route, so the room may only open after it
-        // is answered; a room the route places later is opened by the boundary.
         bool named = act != 1 || asked;
         if (!state.EdgeCommitted && !state.QuestionDeclined)
             return !adopted && !asked && journey.CurrentNodeId == LockeCargoIdentityState.SourceNodeId;
@@ -192,13 +322,19 @@ internal static class LockeCargoIdentityFlow
             && journey.CurrentNodeId == LockeCargoIdentityState.SourceNodeId;
     }
 
-    // A refused event is recorded in the slot it occupied in that act.
     private static bool Refused(WesternJourneyState journey, int act) => act == 1
         ? journey.ResolvedQuestionActs.Contains(1)
         : journey.DeclinedFixedActs.Contains(act);
 
     public static string DescriptionKey(LockeCargoIdentityState state) => state.Stage switch
     {
+        LockeCargoStage.Act1QuestionA => "ACT1_QUESTION_A",
+        LockeCargoStage.Act1QuestionB => "ACT1_QUESTION_B",
+        LockeCargoStage.Act1QuestionC => "ACT1_QUESTION_C",
+        LockeCargoStage.Act2FixedA => "ACT2_FIXED_A",
+        LockeCargoStage.Act2FixedB => "ACT2_FIXED_B",
+        LockeCargoStage.Act2FixedC => "ACT2_FIXED_C",
+        LockeCargoStage.Act2FixedD => "ACT2_FIXED_D",
         LockeCargoStage.Invitation when state.ActIndex == 2 => "INVITATION_FIXED",
         LockeCargoStage.ResultKept when state.ActIndex == 2 => "RESULT_KEPT_FIXED",
         LockeCargoStage.Invitation => "INVITATION",

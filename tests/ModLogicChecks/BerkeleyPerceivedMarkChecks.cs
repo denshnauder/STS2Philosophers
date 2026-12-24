@@ -77,6 +77,45 @@ internal static class BerkeleyPerceivedMarkChecks
             () => (decimal?)gold, () => { gold -= paid.Cost; charges++; return Task.CompletedTask; }, Persist);
         Check(outcome == EventGoldCostOutcome.Settled && gold == 25m && charges == 1,
             "The second observer must charge exactly once.");
+
+        // ENC-232: Redesigned Locke (Act 1 ? + Act 2 fixed) & Berkeley (Act 2 ?) state & relic checks
+        var lockeAct1 = LockeCargoIdentityState.CreateRedesignedAt("LOCKE_CARGO_IDENTITY:TEST:1", 1);
+        Check(lockeAct1.IsRedesigned && lockeAct1.Stage == LockeCargoStage.Act1QuestionA, "Locke Act 1 redesigned starts at A.");
+        Check(LockeCargoIdentityFlow.TryPrepare(lockeAct1, LockeCargoAction.ChooseAct1CarveMarks), "Locke Act 1 A->B.");
+        LockeCargoIdentityFlow.Apply(lockeAct1, lockeAct1.PendingAction);
+        Check(LockeCargoIdentityFlow.TryPrepare(lockeAct1, LockeCargoAction.ConfirmAct1CarveMarks), "Locke Act 1 B confirm.");
+        LockeCargoIdentityFlow.Apply(lockeAct1, lockeAct1.PendingAction);
+        Check(lockeAct1.Closed && lockeAct1.GrantsLedger && lockeAct1.GrantedLedgerVariant == LockeCargoLedgerVariant.WitnessMemory,
+            "Locke Act 1 B grants WitnessMemory ledger.");
+
+        var lockeAct2 = LockeCargoIdentityState.CreateRedesignedAt("LOCKE_CARGO_IDENTITY:TEST:2", 2);
+        Check(LockeCargoIdentityFlow.TryPrepare(lockeAct2, LockeCargoAction.ChooseAct2ContinuousSignature), "Locke Act 2 A->C.");
+        LockeCargoIdentityFlow.Apply(lockeAct2, lockeAct2.PendingAction);
+        Check(LockeCargoIdentityFlow.TryPrepare(lockeAct2, LockeCargoAction.ConfirmAct2ContinuousSignature), "Locke Act 2 C confirm.");
+        LockeCargoIdentityFlow.Apply(lockeAct2, lockeAct2.PendingAction);
+        Check(lockeAct2.Closed && lockeAct2.GrantsLedger && lockeAct2.GrantedLedgerVariant == LockeCargoLedgerVariant.ContinuousSignature,
+            "Locke Act 2 C grants ContinuousSignature ledger.");
+
+        var berkB = BerkeleyPerceivedMarkState.CreateRedesignedAt("BERKELEY_PERCEIVED_MARK:TEST:2", 2);
+        Check(BerkeleyPerceivedMarkFlow.TryPrepare(berkB, BerkeleyMarkAction.ChooseHireWatchman), "Berkeley A->B.");
+        BerkeleyPerceivedMarkFlow.Apply(berkB, berkB.PendingAction);
+        Check(BerkeleyPerceivedMarkFlow.TryPrepare(berkB, BerkeleyMarkAction.ConfirmHireWatchman), "Berkeley B confirm.");
+        BerkeleyPerceivedMarkFlow.Apply(berkB, berkB.PendingAction);
+        Check(berkB.Closed && berkB.GrantsSecondObserverSeal && berkB.Cost == 75m, "Berkeley B grants seal and costs 75g.");
+
+        var ledgerState = new LockeCargoLedgerState();
+        ledgerState.BeginCombat();
+        Check(ledgerState.TryClaimWitnessOpening() && !ledgerState.TryClaimWitnessOpening(), "Witness opening claims once.");
+        ledgerState.BeginTurn();
+        Check(!ledgerState.ObserveSignatureCardPlayed(1), "Turn 1 has no previous turn card.");
+        ledgerState.BeginTurn();
+        Check(ledgerState.ObserveSignatureCardPlayed(1) && !ledgerState.ObserveSignatureCardPlayed(1),
+            "Turn 2 first card matching previous turn's last type triggers once.");
+
+        var sealState = new BerkeleySecondObserverSealState();
+        sealState.BeginCombat();
+        Check(sealState.TryClaimOpening() && !sealState.TryClaimOpening(), "Second Observer opening claims once.");
+        Check(sealState.TryClaimRetainWindow() && !sealState.TryClaimRetainWindow(), "Retain window claims once per turn.");
         var again = await EventGoldCostProtocol.ApplyAsync(paid,
             () => (decimal?)gold, () => { gold -= paid.Cost; charges++; return Task.CompletedTask; }, Persist);
         Check(again == EventGoldCostOutcome.Settled && gold == 25m && charges == 1,

@@ -64,10 +64,15 @@ public sealed class LockeCargoIdentity : EventModel
                 return;
             }
             if (state.PendingAction != LockeCargoAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved LockeCargoIdentity choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsLedger && !await EnsureLedgerGrantedAsync(state.GrantedLedgerVariant))
+            {
+                Block("LockeCargoIdentity could not verify Cargo Ledger replacement on resume.");
                 return;
             }
             if (state.Berkeley is { Conclusion: BerkeleyConclusion.SecondObserver } berkeley
@@ -110,7 +115,7 @@ public sealed class LockeCargoIdentity : EventModel
                 Block($"LockeCargoIdentity prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"LockeCargoIdentity choice could not commit: {action}.");
                 return;
@@ -132,9 +137,38 @@ public sealed class LockeCargoIdentity : EventModel
         }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, LockeCargoIdentityState state) =>
-        ReferenceEquals(shared.LockeCargoIdentity, state) && shared.WesternJourney is { } journey
-        && LockeCargoIdentityFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, LockeCargoIdentityState state)
+    {
+        if (!ReferenceEquals(shared.LockeCargoIdentity, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsLedger = state.IsRedesigned && state.PendingAction is LockeCargoAction.ConfirmAct1CarveMarks
+            or LockeCargoAction.ConfirmAct2WitnessMemory or LockeCargoAction.ConfirmAct2ContinuousSignature;
+        LockeCargoLedgerVariant variant = state.PendingAction == LockeCargoAction.ConfirmAct2ContinuousSignature
+            ? LockeCargoLedgerVariant.ContinuousSignature
+            : LockeCargoLedgerVariant.WitnessMemory;
+        if (!LockeCargoIdentityFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsLedger && !await EnsureLedgerGrantedAsync(variant))
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureLedgerGrantedAsync(LockeCargoLedgerVariant variant)
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<LockeCargoLedger>()) is LockeCargoLedger existing)
+        {
+            if (existing.ResolveVariant() != variant)
+                existing.LedgerVariantPayload = LockeCargoLedgerState.EncodeVariant(variant);
+            return true;
+        }
+        if (Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>()) is { } lens)
+            await RelicCmd.Remove(lens);
+        LockeCargoLedger ledger = (LockeCargoLedger)ModelDb.Relic<LockeCargoLedger>().ToMutable();
+        ledger.LedgerVariantPayload = LockeCargoLedgerState.EncodeVariant(variant);
+        await RelicCmd.Obtain(ledger, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<LockeCargoLedger>()) is not null;
+    }
 
     // The record says which act it belongs to: act one keeps its question slot,
     // the act two room created by the fixed boundary is active in act two.
@@ -177,13 +211,25 @@ public sealed class LockeCargoIdentity : EventModel
         string stageKey = LockeCargoIdentityFlow.StageKey(stage);
         if (state.ActIndex == 2 && (stage is LockeCargoStage.Invitation or LockeCargoStage.Evidence)) stageKey += "_FIXED";
         return LockeCargoIdentityFlow.Options(stage)
-            .Where(action => action != LockeCargoAction.ReturnByMemory || state.Evidence == LockeEvidence.Memory)
-            .Where(action => action != LockeCargoAction.InspectScreen || state.Berkeley is { Closed: false })
+            .Where(action => state.IsRedesigned || action != LockeCargoAction.ReturnByMemory || state.Evidence == LockeEvidence.Memory)
+            .Where(action => state.IsRedesigned || action != LockeCargoAction.InspectScreen || state.Berkeley is { Closed: false })
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{stageKey}.options.{LockeCargoIdentityFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(LockeCargoAction action)
+    {
+        if (action is LockeCargoAction.ConfirmAct1CarveMarks
+            or LockeCargoAction.ConfirmAct2WitnessMemory
+            or LockeCargoAction.ConfirmAct2ContinuousSignature)
+        {
+            try { return HoverTipFactory.FromRelic<LockeCargoLedger>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
     }
 
     private async Task ChooseBerkeley(LockeCargoIdentityState expectedState, string expectedBerkeleyId,

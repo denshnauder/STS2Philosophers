@@ -208,5 +208,17 @@
   "RAWLS_VEIL_CLOTH.title": "Veil Cloth",
   "RAWLS_VEIL_CLOTH.description": "At the start of each turn before drawing cards, you may designate 1 guarantee card in your draw pile. After drawing normally, if you did not draw it, add it to your hand and gain 8 Block; if you did draw it, the first time you play it this turn its Energy cost becomes 0 (excluding X-cost cards).",
   "RAWLS_VEIL_CLOTH.flavor": "When no one knows which cold post they will stand, the margin left for the coldest guard is fairness left for oneself.",
-  "RAWLS_VEIL_CLOTH.selectionPrompt": "Designate up to 1 guarantee card in your draw pile"
+  "RAWLS_VEIL_CLOTH.selectionPrompt": "Designate up to 1 guarantee card in your draw pile",
+  "LOCKE_CARGO_LEDGER.title": "Cargo Receipt Ledger{LedgerTitleSuffix}",
+  "LOCKE_CARGO_LEDGER.description": "{LedgerEffectBody}",
+  "LOCKE_CARGO_LEDGER.flavor": "So long as each mark locks into the next along experience's chain, we know its origin with certainty.",
+  "LOCKE_CARGO_LEDGER.witness_memory.suffix": " (Witness Memory)",
+  "LOCKE_CARGO_LEDGER.witness_memory.body": "At the start of each combat, draw 2 extra cards. Whenever you shuffle, choose up to 2 cards from your draw pile to add to your hand; their Energy cost becomes 0 this turn.",
+  "LOCKE_CARGO_LEDGER.witness_memory.selectionPrompt": "Choose up to 2 cards from your draw pile to add to hand (0 cost this turn)",
+  "LOCKE_CARGO_LEDGER.continuous_signature.suffix": " (Continuous Signature)",
+  "LOCKE_CARGO_LEDGER.continuous_signature.body": "The first time each turn you play a card of the same type as the last card you played last turn, play it an extra time.",
+  "BERKELEY_SECOND_OBSERVER_SEAL.title": "Second Observer Seal",
+  "BERKELEY_SECOND_OBSERVER_SEAL.description": "At the start of each combat, gain 2 Buffer. At the end of each turn, you may Retain up to 2 cards in your hand and reduce their Energy cost by 1 next turn.",
+  "BERKELEY_SECOND_OBSERVER_SEAL.flavor": "So long as a waking mind perceives it, the crate never falls into unseen nothingness.",
+  "BERKELEY_SECOND_OBSERVER_SEAL.selectionPrompt": "Choose up to 2 cards to Retain (-1 cost next turn)"
 }

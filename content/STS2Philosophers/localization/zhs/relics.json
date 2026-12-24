@@ -208,5 +208,17 @@
   "RAWLS_VEIL_CLOTH.title": "遮名布",
   "RAWLS_VEIL_CLOTH.description": "每回合开始抽牌前，可在抽牌堆中指定1张保底牌；照常抽牌后，若没抽到它，将它加入手中并获得8点格挡；若抽到它，本回合你首次打出它时耗能变为0（X费除外）。",
   "RAWLS_VEIL_CLOTH.flavor": "当谁也不知道自己会站在哪一处风口时，每个人替最冷的那个人留出的余地，恰恰就是替自己留出的公道。",
-  "RAWLS_VEIL_CLOTH.selectionPrompt": "可在抽牌堆中指定1张保底牌"
+  "RAWLS_VEIL_CLOTH.selectionPrompt": "可在抽牌堆中指定1张保底牌",
+  "LOCKE_CARGO_LEDGER.title": "货箱签收簿{LedgerTitleSuffix}",
+  "LOCKE_CARGO_LEDGER.description": "{LedgerEffectBody}",
+  "LOCKE_CARGO_LEDGER.flavor": "只要前一瞬与后一瞬的印记在经验的链条上紧紧咬合，我们便能稳稳认出它的来路。",
+  "LOCKE_CARGO_LEDGER.witness_memory.suffix": "（证人记忆）",
+  "LOCKE_CARGO_LEDGER.witness_memory.body": "每场战斗开始时额外抽2张牌；每当你洗牌时，从抽牌堆选择至多2张牌加入手中，且它们本回合耗能变为0。",
+  "LOCKE_CARGO_LEDGER.witness_memory.selectionPrompt": "可从抽牌堆选择至多2张牌加入手中（本回合耗能变为0）",
+  "LOCKE_CARGO_LEDGER.continuous_signature.suffix": "（连续签字）",
+  "LOCKE_CARGO_LEDGER.continuous_signature.body": "每回合你首次打出一张与上回合最后打出的牌同类型的牌时，该牌额外打出一次。",
+  "BERKELEY_SECOND_OBSERVER_SEAL.title": "第二枚观测印",
+  "BERKELEY_SECOND_OBSERVER_SEAL.description": "每场战斗开始时获得2层缓冲；每回合结束时，可选择至多2张手牌保留至下回合，并使它们在下回合耗能减1。",
+  "BERKELEY_SECOND_OBSERVER_SEAL.flavor": "只要始终有一颗清醒的心灵在感知它，这件东西就未曾有一刻掉进虚无的黑暗里。",
+  "BERKELEY_SECOND_OBSERVER_SEAL.selectionPrompt": "可选择至多2张手牌保留至下回合（下回合耗能减1）"
 }
