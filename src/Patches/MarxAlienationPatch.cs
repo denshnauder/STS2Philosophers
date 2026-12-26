@@ -30,6 +30,38 @@ internal static class MarxAlienationPatch
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         if (saved is { Closed: true }) return null;
 
+        // ENC-234: Redesigned Rousseau Labor line (Act 1 ? and Act 2 fixed).
+        RousseauUncarvedStone? stone = run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) as RousseauUncarvedStone;
+        if (stone is not null && stone.ResolveVariant() != RousseauStoneVariant.None)
+        {
+            if (stone.ResolveVariant() != RousseauStoneVariant.Labor || journey is null)
+                return null;
+
+            if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
+            {
+                var act1 = saved is { IsRedesigned: true, ActIndex: 1 }
+                    ? saved
+                    : MarxAlienationState.CreateRedesignedAct1($"MARX_ALIENATION:{run.Rng.Seed}:1");
+                if (!MarxAlienationFlow.IsRouteConsistent(act1, journey)) return null;
+                shared.MarxAlienation = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 ? Marx.");
+                return canonical;
+            }
+
+            if (FixedEntryScope.Active && run.CurrentActIndex == 1)
+            {
+                var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
+                    ? saved
+                    : MarxAlienationState.CreateRedesignedAct2($"MARX_ALIENATION:{run.Rng.Seed}:2");
+                if (!MarxAlienationFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.MarxAlienation = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Marx.");
+                return canonical;
+            }
+
+            return null;
+        }
+
         // ENC-232: Redesigned Act 3 fixed Marx after Act 2 Hegel (holding HegelMutualHammerMark or KantCityGateRule).
         if (FixedEntryScope.Active
             && run.CurrentActIndex == 2

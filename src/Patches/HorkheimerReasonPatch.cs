@@ -30,6 +30,36 @@ internal static class HorkheimerReasonPatch
         HorkheimerReasonState? saved = shared.HorkheimerReason;
         HorkheimerReason? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-234: Redesigned Act 2 fixed Horkheimer after Act 1 ? Marx (holding MarxLaborLedger).
+        if (fixedEntry && run.CurrentActIndex == 1 && journey is not null
+            && shared.MarxAlienation is { IsRedesigned: true, OpensHorkheimerAct2: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<MarxLaborLedger>()) is not null)
+        {
+            var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
+                ? saved
+                : HorkheimerReasonState.CreateRedesignedAct2($"HORKHEIMER_REASON:{run.Rng.Seed}:2");
+            if (!HorkheimerReasonFlow.IsRouteConsistent(act2, journey)) return null;
+            shared.HorkheimerReason = act2;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Horkheimer after Act 1 ? Marx.");
+            return canonical;
+        }
+
+        // ENC-234: Redesigned Act 3 fixed Horkheimer after Act 2 Marx (holding MarxLaborLedger or RousseauUncarvedStone).
+        if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
+            && shared.MarxAlienation is { IsRedesigned: true, OpensHorkheimerAct3: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<MarxLaborLedger>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null))
+        {
+            var act3 = saved is { IsRedesigned: true, ActIndex: 3 }
+                ? saved
+                : HorkheimerReasonState.CreateRedesignedAct3($"HORKHEIMER_REASON:{run.Rng.Seed}:3");
+            if (!HorkheimerReasonFlow.IsRouteConsistent(act3, journey)) return null;
+            shared.HorkheimerReason = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Horkheimer after Act 2 Marx.");
+            return canonical;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

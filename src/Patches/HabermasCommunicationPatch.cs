@@ -30,6 +30,20 @@ internal static class HabermasCommunicationPatch
         HabermasCommunicationState? saved = shared.HabermasCommunication;
         HabermasCommunication? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-234: Redesigned Act 3 fixed Habermas after Act 2 Horkheimer Page C (holding HorkheimerPunchCard or MarxLaborLedger).
+        if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
+            && shared.HorkheimerReason is { IsRedesigned: true, OpensHabermasAct3: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<HorkheimerPunchCard>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<MarxLaborLedger>()) is not null))
+        {
+            var act3 = saved ?? HabermasCommunicationState.CreateRedesignedAct3($"HABERMAS_COMMUNICATION:{run.Rng.Seed}:3");
+            if (!HabermasCommunicationFlow.IsRouteConsistent(act3, journey)) return null;
+            shared.HabermasCommunication = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Habermas after Act 2 Horkheimer.");
+            return canonical;
+        }
         if (fixedEntry)
         {
             if (journey is null || run.CurrentActIndex != 2 || journey.LastFixedAct != 3

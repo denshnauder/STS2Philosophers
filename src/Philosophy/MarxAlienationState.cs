@@ -5,22 +5,44 @@ namespace STS2Philosophers;
 internal enum MarxAlienationStage
 {
     Invitation, ResultAlienation, ResultProgress, ResultKept,
-    // ENC-232 redesigned pages (Version == 2).
+    // ENC-232 redesigned Act 3 pages & ENC-234 redesigned Act 1 ? / Act 2 fixed pages (Version == 2).
     RedesignedA,
     RedesignedB,
     RedesignedC,
     RedesignedD,
+    RedesignedAct1A,
+    RedesignedAct1B,
+    RedesignedAct1C,
+    RedesignedAct2A,
+    RedesignedAct2B,
+    RedesignedAct2C,
+    RedesignedAct2D,
 }
 internal enum MarxAlienationAction
 {
     None, AlienatedLabor, HistoricalProgress, KeepHegel, Leave,
-    // ENC-232 redesigned actions (Version == 2).
+    // ENC-232 redesigned Act 3 actions (Version == 2).
     ChooseRecordAlienation,
     ChooseProductionConditions,
     ChoosePayStewardFixed,
     ConfirmLaborLedger,
     ConfirmProductionGold,
     ConfirmFarewellRedesigned,
+    // ENC-234 redesigned Act 1 ? actions.
+    ChooseAct1AuditLedger,
+    ChooseAct1OfficialPrice,
+    ConfirmAct1LaborLedger,
+    ConfirmAct1DeclineFromB,
+    ConfirmAct1KeepPrice,
+    // ENC-234 redesigned Act 2 fixed actions.
+    ChooseAct2AlienationBook,
+    ChooseAct2DirectContract,
+    ChooseAct2KeepOfficialPrice,
+    ConfirmAct2LaborLedger,
+    ConfirmAct2FarewellFromB,
+    ConfirmAct2DirectProduction,
+    ConfirmAct2FarewellFromC,
+    ConfirmAct2FarewellFromD,
 }
 internal enum MarxAlienationStandard { None, Alienation, Progress, Hegelian }
 
@@ -65,11 +87,24 @@ internal sealed class MarxAlienationState : IJsonOnDeserialized
 
     [JsonIgnore]
     public bool GrantsLaborLedger => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
-        && ConfirmedActions.Contains(MarxAlienationAction.ConfirmLaborLedger);
+        && (ConfirmedActions.Contains(MarxAlienationAction.ConfirmLaborLedger)
+            || ConfirmedActions.Contains(MarxAlienationAction.ConfirmAct1LaborLedger)
+            || ConfirmedActions.Contains(MarxAlienationAction.ConfirmAct2LaborLedger));
 
     [JsonIgnore]
     public bool GrantsProductionGold => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
         && ConfirmedActions.Contains(MarxAlienationAction.ConfirmProductionGold);
+
+    [JsonIgnore]
+    public bool OpensHorkheimerAct2 => IsRedesigned && ActIndex == 1 && Closed && EdgeCommitted
+        && ConfirmedActions is not null
+        && ConfirmedActions.Contains(MarxAlienationAction.ConfirmAct1LaborLedger);
+
+    [JsonIgnore]
+    public bool OpensHorkheimerAct3 => IsRedesigned && ActIndex == 2 && Closed && EdgeCommitted
+        && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(MarxAlienationAction.ConfirmAct2LaborLedger)
+            || ConfirmedActions.Contains(MarxAlienationAction.ConfirmAct2DirectProduction));
 
     public int ActIndex { get; set; } = 3;
     public string EdgeId { get; set; } = CompletionEdgeId;
@@ -80,6 +115,34 @@ internal sealed class MarxAlienationState : IJsonOnDeserialized
 
     public static MarxAlienationState CreateAt(string instanceId, int actIndex, string edgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId };
+
+    public static MarxAlienationState CreateRedesignedAct1(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 1,
+        EdgeId = CompletionEdgeId,
+        FixedMode = false,
+        RoutePlaced = true,
+        Stage = MarxAlienationStage.RedesignedAct1A,
+        PendingAction = MarxAlienationAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
+
+    public static MarxAlienationState CreateRedesignedAct2(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 2,
+        EdgeId = CompletionEdgeId,
+        FixedMode = true,
+        RoutePlaced = true,
+        Stage = MarxAlienationStage.RedesignedAct2A,
+        PendingAction = MarxAlienationAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
 
     public static MarxAlienationState CreateRedesignedAct3(string instanceId) => new()
     {
@@ -109,7 +172,7 @@ internal sealed class MarxAlienationState : IJsonOnDeserialized
     {
         if (IsRedesigned)
         {
-            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex != 3
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is < 1 or > 3
                 || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
                 || ConfirmedActions is null || ConfirmedActions.Count > 2
                 || ConfirmedActions.Any(action => !Enum.IsDefined(action))
@@ -119,7 +182,12 @@ internal sealed class MarxAlienationState : IJsonOnDeserialized
             {
                 return false;
             }
-            var redesignedReplay = CreateRedesignedAct3(InstanceId);
+            MarxAlienationState redesignedReplay = ActIndex switch
+            {
+                1 => CreateRedesignedAct1(InstanceId),
+                2 => CreateRedesignedAct2(InstanceId),
+                _ => CreateRedesignedAct3(InstanceId),
+            };
             foreach (MarxAlienationAction action in ConfirmedActions)
             {
                 if (redesignedReplay.Closed || !MarxAlienationFlow.Options(redesignedReplay.Stage).Contains(action))
@@ -167,6 +235,20 @@ internal static class MarxAlienationFlow
             [MarxAlienationAction.ConfirmProductionGold],
         MarxAlienationStage.RedesignedD =>
             [MarxAlienationAction.ConfirmFarewellRedesigned],
+        MarxAlienationStage.RedesignedAct1A =>
+            [MarxAlienationAction.ChooseAct1AuditLedger, MarxAlienationAction.ChooseAct1OfficialPrice],
+        MarxAlienationStage.RedesignedAct1B =>
+            [MarxAlienationAction.ConfirmAct1LaborLedger, MarxAlienationAction.ConfirmAct1DeclineFromB],
+        MarxAlienationStage.RedesignedAct1C =>
+            [MarxAlienationAction.ConfirmAct1KeepPrice],
+        MarxAlienationStage.RedesignedAct2A =>
+            [MarxAlienationAction.ChooseAct2AlienationBook, MarxAlienationAction.ChooseAct2DirectContract, MarxAlienationAction.ChooseAct2KeepOfficialPrice],
+        MarxAlienationStage.RedesignedAct2B =>
+            [MarxAlienationAction.ConfirmAct2LaborLedger, MarxAlienationAction.ConfirmAct2FarewellFromB],
+        MarxAlienationStage.RedesignedAct2C =>
+            [MarxAlienationAction.ConfirmAct2DirectProduction, MarxAlienationAction.ConfirmAct2FarewellFromC],
+        MarxAlienationStage.RedesignedAct2D =>
+            [MarxAlienationAction.ConfirmAct2FarewellFromD],
         _ => [],
     };
 
@@ -224,6 +306,47 @@ internal static class MarxAlienationFlow
                 state.QuestionDeclined = true;
                 state.Closed = true;
                 break;
+            case MarxAlienationAction.ChooseAct1AuditLedger:
+                state.Stage = MarxAlienationStage.RedesignedAct1B;
+                break;
+            case MarxAlienationAction.ChooseAct1OfficialPrice:
+                state.Stage = MarxAlienationStage.RedesignedAct1C;
+                break;
+            case MarxAlienationAction.ConfirmAct1LaborLedger:
+                state.Standard = MarxAlienationStandard.Alienation;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case MarxAlienationAction.ConfirmAct1DeclineFromB:
+            case MarxAlienationAction.ConfirmAct1KeepPrice:
+                state.QuestionDeclined = true;
+                state.Closed = true;
+                break;
+            case MarxAlienationAction.ChooseAct2AlienationBook:
+                state.Stage = MarxAlienationStage.RedesignedAct2B;
+                break;
+            case MarxAlienationAction.ChooseAct2DirectContract:
+                state.Stage = MarxAlienationStage.RedesignedAct2C;
+                break;
+            case MarxAlienationAction.ChooseAct2KeepOfficialPrice:
+                state.Stage = MarxAlienationStage.RedesignedAct2D;
+                break;
+            case MarxAlienationAction.ConfirmAct2LaborLedger:
+                state.Standard = MarxAlienationStandard.Alienation;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case MarxAlienationAction.ConfirmAct2DirectProduction:
+                state.Standard = MarxAlienationStandard.Progress;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case MarxAlienationAction.ConfirmAct2FarewellFromB:
+            case MarxAlienationAction.ConfirmAct2FarewellFromC:
+            case MarxAlienationAction.ConfirmAct2FarewellFromD:
+                state.QuestionDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = MarxAlienationAction.None;
@@ -236,15 +359,23 @@ internal static class MarxAlienationFlow
         MarxAlienationAction action = state.PendingAction;
         if (state.IsRedesigned)
         {
-            if (action is MarxAlienationAction.ConfirmLaborLedger or MarxAlienationAction.ConfirmProductionGold)
+            if (action is MarxAlienationAction.ConfirmLaborLedger
+                or MarxAlienationAction.ConfirmProductionGold
+                or MarxAlienationAction.ConfirmAct1LaborLedger
+                or MarxAlienationAction.ConfirmAct2LaborLedger
+                or MarxAlienationAction.ConfirmAct2DirectProduction)
             {
                 if (!journey.CompletedEdgeIds.Contains(state.EdgeId))
                     graph.TryApply(journey, state.EdgeId);
             }
-            else if (action == MarxAlienationAction.ConfirmFarewellRedesigned)
+            else if (action is MarxAlienationAction.ConfirmFarewellRedesigned
+                or MarxAlienationAction.ConfirmAct2FarewellFromB
+                or MarxAlienationAction.ConfirmAct2FarewellFromC
+                or MarxAlienationAction.ConfirmAct2FarewellFromD)
             {
-                if (!journey.DeclinedFixedActs.Contains(3))
-                    graph.TryDecline(journey, "Fixed", 3);
+                int declinedAct = state.ActIndex == 2 ? 2 : 3;
+                if (!journey.DeclinedFixedActs.Contains(declinedAct))
+                    graph.TryDecline(journey, "Fixed", declinedAct);
             }
             Apply(state, action);
             return IsRouteConsistent(state, journey);
@@ -309,6 +440,13 @@ internal static class MarxAlienationFlow
         MarxAlienationStage.RedesignedB => "REDESIGNED_B",
         MarxAlienationStage.RedesignedC => "REDESIGNED_C",
         MarxAlienationStage.RedesignedD => "REDESIGNED_D",
+        MarxAlienationStage.RedesignedAct1A => "REDESIGNED_ACT1_A",
+        MarxAlienationStage.RedesignedAct1B => "REDESIGNED_ACT1_B",
+        MarxAlienationStage.RedesignedAct1C => "REDESIGNED_ACT1_C",
+        MarxAlienationStage.RedesignedAct2A => "REDESIGNED_ACT2_A",
+        MarxAlienationStage.RedesignedAct2B => "REDESIGNED_ACT2_B",
+        MarxAlienationStage.RedesignedAct2C => "REDESIGNED_ACT2_C",
+        MarxAlienationStage.RedesignedAct2D => "REDESIGNED_ACT2_D",
         _ => "INVITATION",
     };
 

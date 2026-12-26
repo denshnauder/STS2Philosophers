@@ -335,5 +335,16 @@
   "ROUSSEAU_UNCARVED_STONE.preparedness.selectionPrompt": "选择至多1张技能牌保留至下回合",
   "WOLLSTONECRAFT_CO_SEAT_PASS.title": "同席入学证",
   "WOLLSTONECRAFT_CO_SEAT_PASS.description": "每次卡牌奖励中的所有候选牌均已升级；每回合你首次打出未升级的牌时，将其在本场战斗中升级并抽1张牌。",
-  "WOLLSTONECRAFT_CO_SEAT_PASS.flavor": "门外那块分席木牌被拆掉之后，同一张长案前的算筹才算真正公允。"
+  "WOLLSTONECRAFT_CO_SEAT_PASS.flavor": "门外那块分席木牌被拆掉之后，同一张长案前的算筹才算真正公允。",
+  "HORKHEIMER_PUNCH_CARD.title": "工时打孔卡",
+  "HORKHEIMER_PUNCH_CARD.description": "每回合结束时，若你手牌中仍有未打出的攻击牌或技能牌，将其中随机1张在本场战斗中升级并保留至下回合，且你获得5层覆甲。",
+  "HORKHEIMER_PUNCH_CARD.flavor": "把活人算成打孔卡上的零件之前，总该先问问这堵墙为谁而修。",
+  "ADORNO_NOTCHED_RECORD.title": "唱片缺口",
+  "ADORNO_NOTCHED_RECORD.description": "每回合你打出的每张与本回合已打出牌均不同名的牌，使你获得3点活力与3点拉伸；当你打出第4张不同名的牌时，从抽牌堆选择1张牌加入手中且本回合耗能变为0。",
+  "ADORNO_NOTCHED_RECORD.flavor": "唯有那道拒绝被金漆抹平的裂口，替思想留住了最后一声清醒的否定。",
+  "ADORNO_NOTCHED_RECORD.selectionPrompt": "从抽牌堆选择1张牌加入手中（本回合耗能变为0）",
+  "HABERMAS_COUNCIL_PLACARD.title": "议事席签",
+  "HABERMAS_COUNCIL_PLACARD.description": "每场战斗开始时，从3张随机稀有牌中选择1张加入手中（本回合耗能变为0）；每回合每当你打出本回合尚未打出过的牌型（攻击、技能或能力）时，回复2点生命并获得6点格挡。",
+  "HABERMAS_COUNCIL_PLACARD.flavor": "在没有威逼与暗箱的长桌前，更好的论据才拥有约束力。",
+  "HABERMAS_COUNCIL_PLACARD.selectionPrompt": "从3张随机稀有牌中选择1张加入手中（本回合耗能变为0）"
 }

@@ -80,6 +80,9 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, DerridaMarginPencil>();
         ModHelper.AddModelToPool<EventRelicPool, RousseauUncarvedStone>();
         ModHelper.AddModelToPool<EventRelicPool, WollstonecraftCoSeatPass>();
+        ModHelper.AddModelToPool<EventRelicPool, HorkheimerPunchCard>();
+        ModHelper.AddModelToPool<EventRelicPool, AdornoNotchedRecord>();
+        ModHelper.AddModelToPool<EventRelicPool, HabermasCouncilPlacard>();
 
         if (Interlocked.Exchange(ref _harmonyInitialized, 1) == 0)
         {

@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -58,10 +60,15 @@ public sealed class AdornoNegative : EventModel
                 Block("AdornoNegative entry persistence is unknown."); return;
             }
             if (state.PendingAction != AdornoNegativeAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved AdornoNegative choice remains blocked for recovery."); return;
             }
+            if (state.GrantsNotchedRecord && !await EnsureNotchedRecordGrantedAsync())
+            {
+                Block("AdornoNegative could not verify Notched Record replacement on resume."); return;
+            }
+            if (state.GrantsDeckTransform && !await EnsureDeckTransformAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"AdornoNegative entry failed: {exception}"); }
@@ -92,7 +99,7 @@ public sealed class AdornoNegative : EventModel
             {
                 Block($"AdornoNegative prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"AdornoNegative choice could not commit: {action}."); return;
             }
@@ -100,15 +107,49 @@ public sealed class AdornoNegative : EventModel
             {
                 Block($"AdornoNegative committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsDeckTransform && !await EnsureDeckTransformAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"AdornoNegative choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, AdornoNegativeState state) =>
-        ReferenceEquals(shared.AdornoNegative, state) && shared.WesternJourney is { } journey
-        && AdornoNegativeFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, AdornoNegativeState state)
+    {
+        if (!ReferenceEquals(shared.AdornoNegative, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsRecord = state.IsRedesigned && state.PendingAction == AdornoNegativeAction.ConfirmNotchedRecord;
+        if (!AdornoNegativeFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsRecord && !await EnsureNotchedRecordGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureNotchedRecordGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<AdornoNotchedRecord>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<HorkheimerPunchCard>())
+            ?? Owner.GetRelicById(ModelDb.GetId<MarxLaborLedger>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        AdornoNotchedRecord record = (AdornoNotchedRecord)ModelDb.Relic<AdornoNotchedRecord>().ToMutable();
+        await RelicCmd.Obtain(record, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<AdornoNotchedRecord>()) is not null;
+    }
+
+    private async Task<bool> EnsureDeckTransformAppliedAsync(RunState run, PhilosophyRunState shared, AdornoNegativeState state)
+    {
+        if (state.TransformApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.TransformSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForTransformation(Owner, prefs);
+        foreach (CardModel card in selected)
+            await CardCmd.TransformToRandom(card, Owner.RunState.Rng.Niche);
+        state.TransformApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 2);
 
@@ -131,7 +172,9 @@ public sealed class AdornoNegative : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{AdornoNegativeFlow.StageKey(stage)}.options.{AdornoNegativeFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == AdornoNegativeAction.ConfirmNotchedRecord
+                    ? HoverTipFactory.FromRelic<AdornoNotchedRecord>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

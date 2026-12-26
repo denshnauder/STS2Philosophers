@@ -30,6 +30,19 @@ internal static class AdornoNegativePatch
         AdornoNegativeState? saved = shared.AdornoNegative;
         AdornoNegative? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-234: Redesigned Act 3 fixed Adorno after Act 2 Horkheimer Page B (holding HorkheimerPunchCard).
+        if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
+            && shared.HorkheimerReason is { IsRedesigned: true, OpensAdornoAct3: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<HorkheimerPunchCard>()) is not null)
+        {
+            var act3 = saved ?? AdornoNegativeState.CreateRedesignedAct3($"ADORNO_NEGATIVE:{run.Rng.Seed}:3");
+            if (!AdornoNegativeFlow.IsRouteConsistent(act3, journey)) return null;
+            shared.AdornoNegative = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Adorno after Act 2 Horkheimer.");
+            return canonical;
+        }
         if (fixedEntry)
         {
             if (journey is null || run.CurrentActIndex != 2

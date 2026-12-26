@@ -125,7 +125,10 @@ public sealed class MarxAlienation : EventModel
     {
         if (!ReferenceEquals(shared.MarxAlienation, state) || shared.WesternJourney is not { } journey)
             return false;
-        bool grantsLedger = state.IsRedesigned && state.PendingAction == MarxAlienationAction.ConfirmLaborLedger;
+        bool grantsLedger = state.IsRedesigned && state.PendingAction is
+            MarxAlienationAction.ConfirmLaborLedger
+            or MarxAlienationAction.ConfirmAct1LaborLedger
+            or MarxAlienationAction.ConfirmAct2LaborLedger;
         if (!MarxAlienationFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
             return false;
         if (grantsLedger && !await EnsureLaborLedgerGrantedAsync())
@@ -138,7 +141,8 @@ public sealed class MarxAlienation : EventModel
         if (Owner is null) return false;
         if (Owner.GetRelicById(ModelDb.GetId<MarxLaborLedger>()) is not null)
             return true;
-        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<HegelMutualHammerMark>())
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>())
+            ?? Owner.GetRelicById(ModelDb.GetId<HegelMutualHammerMark>())
             ?? Owner.GetRelicById(ModelDb.GetId<KantCityGateRule>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);
@@ -182,7 +186,11 @@ public sealed class MarxAlienation : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{MarxAlienationFlow.PageKey(state)}.options.{MarxAlienationFlow.ActionKey(state, action)}",
-                Array.Empty<IHoverTip>()))
+                action is MarxAlienationAction.ConfirmLaborLedger
+                    or MarxAlienationAction.ConfirmAct1LaborLedger
+                    or MarxAlienationAction.ConfirmAct2LaborLedger
+                    ? HoverTipFactory.FromRelic<MarxLaborLedger>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

@@ -335,5 +335,16 @@
   "ROUSSEAU_UNCARVED_STONE.preparedness.selectionPrompt": "Choose up to 1 Skill to Retain until next turn",
   "WOLLSTONECRAFT_CO_SEAT_PASS.title": "Co-Seat Admission Pass",
   "WOLLSTONECRAFT_CO_SEAT_PASS.description": "All card reward options are offered upgraded. The first time you play an unupgraded card each turn, upgrade it for this combat and draw 1 card.",
-  "WOLLSTONECRAFT_CO_SEAT_PASS.flavor": "Only after the split-seating sign is taken down can the counting rods at the same bench be judged fairly."
+  "WOLLSTONECRAFT_CO_SEAT_PASS.flavor": "Only after the split-seating sign is taken down can the counting rods at the same bench be judged fairly.",
+  "HORKHEIMER_PUNCH_CARD.title": "Work-Hour Punch Card",
+  "HORKHEIMER_PUNCH_CARD.description": "At the end of each turn, if you still hold an unplayed Attack or Skill in hand, randomly upgrade 1 of them for this combat, Retain it until next turn, and gain 5 Plating.",
+  "HORKHEIMER_PUNCH_CARD.flavor": "Before counting living people as parts on a punch card, ask whom this wall is built to serve.",
+  "ADORNO_NOTCHED_RECORD.title": "Notched Record",
+  "ADORNO_NOTCHED_RECORD.description": "Each turn, every card you play with a name distinct from all cards already played this turn grants 3 Vigor and 3 Stretch; when you play your 4th distinctly named card in a turn, choose 1 card from your Draw Pile to add to hand (costs 0 this turn).",
+  "ADORNO_NOTCHED_RECORD.flavor": "Only the crack that refuses to be gilded over keeps a clear-headed negation alive.",
+  "ADORNO_NOTCHED_RECORD.selectionPrompt": "Choose 1 card from your Draw Pile to add to hand (costs 0 this turn)",
+  "HABERMAS_COUNCIL_PLACARD.title": "Council Placard",
+  "HABERMAS_COUNCIL_PLACARD.description": "At the start of each combat, choose 1 of 3 random Rare cards to add to hand (costs 0 this turn). Each turn, whenever you play a card type (Attack, Skill, or Power) you have not yet played this turn, heal 2 HP and gain 6 Block.",
+  "HABERMAS_COUNCIL_PLACARD.flavor": "Only at a table free from coercion and backroom deals does the better argument bind.",
+  "HABERMAS_COUNCIL_PLACARD.selectionPrompt": "Choose 1 of 3 random Rare cards to add to hand (costs 0 this turn)"
 }

@@ -2,18 +2,32 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum AdornoNegativeStage { Invitation, ResultNegative, ResultCritique, ResultKept }
-internal enum AdornoNegativeAction { None, NegativeDialectics, IdentityCritique, KeepHorkheimer, Leave }
+internal enum AdornoNegativeStage
+{
+    Invitation, ResultNegative, ResultCritique, ResultKept,
+    // ENC-234 redesigned Act 3 fixed (4 pages), Version == 2.
+    RedesignedA,
+    RedesignedB,
+    RedesignedC,
+    RedesignedD,
+}
+internal enum AdornoNegativeAction
+{
+    None, NegativeDialectics, IdentityCritique, KeepHorkheimer, Leave,
+    ChooseKeepNegativeCritique,
+    ChooseProtectNonIdentical,
+    ChoosePaintGold,
+    ConfirmNotchedRecord,
+    ConfirmFarewellFromB,
+    ConfirmProtectResidual,
+    ConfirmFarewellFromD,
+}
 internal enum AdornoNegativeStandard { None, Negative, Critique, Horkheimerian }
 
-/// <summary>
-/// Adorno's third-act resolution on the social-critique line. Horkheimer's
-/// second-act room is the prerequisite; the act's single resolution is a
-/// question edge (negative dialectics) or keeping Horkheimer.
-/// </summary>
 internal sealed class AdornoNegativeState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "MAX_HORKHEIMER__HISTORY_AND_POWER__CORE";
     public const string AdoptedNodeId = "THEODOR_ADORNO__HISTORY_AND_POWER__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_084";
@@ -34,11 +48,36 @@ internal sealed class AdornoNegativeState : IJsonOnDeserialized
     public bool QuestionDeclined { get; set; }
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
+    public bool TransformApplied { get; set; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsNotchedRecord => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(AdornoNegativeAction.ConfirmNotchedRecord);
+
+    [JsonIgnore]
+    public bool GrantsDeckTransform => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(AdornoNegativeAction.ConfirmProtectResidual);
 
     public static AdornoNegativeState Create(string instanceId) => new() { InstanceId = instanceId };
 
     public static AdornoNegativeState CreateAt(string instanceId, int actIndex, string edgeId, bool fixedMode) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId, FixedMode = fixedMode };
+
+    public static AdornoNegativeState CreateRedesignedAct3(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 3,
+        EdgeId = FixedCompletionEdgeId,
+        FixedMode = true,
+        Stage = AdornoNegativeStage.RedesignedA,
+        PendingAction = AdornoNegativeAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -52,6 +91,25 @@ internal sealed class AdornoNegativeState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex != 3
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != AdornoNegativeAction.None
+                || PendingAction != AdornoNegativeAction.None
+                    && !AdornoNegativeFlow.Options(Stage).Contains(PendingAction))
+                return false;
+            var replay = CreateRedesignedAct3(InstanceId);
+            foreach (AdornoNegativeAction action in ConfirmedActions)
+            {
+                if (replay.Closed || !AdornoNegativeFlow.Options(replay.Stage).Contains(action)) return false;
+                AdornoNegativeFlow.Apply(replay, action);
+            }
+            return Stage == replay.Stage && EdgeCommitted == replay.EdgeCommitted
+                && FixedDeclined == replay.FixedDeclined && Closed == replay.Closed;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
             || ConfirmedActions is null || ConfirmedActions.Count > 3
@@ -59,15 +117,15 @@ internal sealed class AdornoNegativeState : IJsonOnDeserialized
             || Closed && PendingAction != AdornoNegativeAction.None
             || PendingAction != AdornoNegativeAction.None
                 && !AdornoNegativeFlow.Options(Stage).Contains(PendingAction)) return false;
-        var replay = CreateAt(InstanceId, ActIndex, EdgeId, FixedMode);
+        var legacyReplay = CreateAt(InstanceId, ActIndex, EdgeId, FixedMode);
         foreach (AdornoNegativeAction action in ConfirmedActions)
         {
-            if (replay.Closed || !AdornoNegativeFlow.Options(replay.Stage).Contains(action)) return false;
-            AdornoNegativeFlow.Apply(replay, action);
+            if (legacyReplay.Closed || !AdornoNegativeFlow.Options(legacyReplay.Stage).Contains(action)) return false;
+            AdornoNegativeFlow.Apply(legacyReplay, action);
         }
-        return Stage == replay.Stage && Standard == replay.Standard && EdgeCommitted == replay.EdgeCommitted
-            && QuestionDeclined == replay.QuestionDeclined && FixedDeclined == replay.FixedDeclined
-            && Closed == replay.Closed;
+        return Stage == legacyReplay.Stage && Standard == legacyReplay.Standard && EdgeCommitted == legacyReplay.EdgeCommitted
+            && QuestionDeclined == legacyReplay.QuestionDeclined && FixedDeclined == legacyReplay.FixedDeclined
+            && Closed == legacyReplay.Closed;
     }
 }
 
@@ -80,6 +138,14 @@ internal static class AdornoNegativeFlow
                 AdornoNegativeAction.KeepHorkheimer],
         AdornoNegativeStage.ResultNegative or AdornoNegativeStage.ResultCritique
             or AdornoNegativeStage.ResultKept => [AdornoNegativeAction.Leave],
+        AdornoNegativeStage.RedesignedA =>
+            [AdornoNegativeAction.ChooseKeepNegativeCritique, AdornoNegativeAction.ChooseProtectNonIdentical, AdornoNegativeAction.ChoosePaintGold],
+        AdornoNegativeStage.RedesignedB =>
+            [AdornoNegativeAction.ConfirmNotchedRecord, AdornoNegativeAction.ConfirmFarewellFromB],
+        AdornoNegativeStage.RedesignedC =>
+            [AdornoNegativeAction.ConfirmProtectResidual],
+        AdornoNegativeStage.RedesignedD =>
+            [AdornoNegativeAction.ConfirmFarewellFromD],
         _ => [],
     };
 
@@ -114,6 +180,30 @@ internal static class AdornoNegativeFlow
             case AdornoNegativeAction.Leave:
                 state.Closed = true;
                 break;
+            case AdornoNegativeAction.ChooseKeepNegativeCritique:
+                state.Stage = AdornoNegativeStage.RedesignedB;
+                break;
+            case AdornoNegativeAction.ChooseProtectNonIdentical:
+                state.Stage = AdornoNegativeStage.RedesignedC;
+                break;
+            case AdornoNegativeAction.ChoosePaintGold:
+                state.Stage = AdornoNegativeStage.RedesignedD;
+                break;
+            case AdornoNegativeAction.ConfirmNotchedRecord:
+                state.Standard = AdornoNegativeStandard.Negative;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case AdornoNegativeAction.ConfirmProtectResidual:
+                state.Standard = AdornoNegativeStandard.Critique;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case AdornoNegativeAction.ConfirmFarewellFromB:
+            case AdornoNegativeAction.ConfirmFarewellFromD:
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = AdornoNegativeAction.None;
@@ -124,6 +214,21 @@ internal static class AdornoNegativeFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == AdornoNegativeAction.None) return false;
         AdornoNegativeAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            if (action is AdornoNegativeAction.ConfirmNotchedRecord or AdornoNegativeAction.ConfirmProtectResidual)
+            {
+                if (!journey.CompletedEdgeIds.Contains(state.EdgeId))
+                    graph.TryApply(journey, state.EdgeId);
+            }
+            else if (action is AdornoNegativeAction.ConfirmFarewellFromB or AdornoNegativeAction.ConfirmFarewellFromD)
+            {
+                if (!journey.DeclinedFixedActs.Contains(3))
+                    graph.TryDecline(journey, "Fixed", 3);
+            }
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is AdornoNegativeAction.NegativeDialectics or AdornoNegativeAction.IdentityCritique;
         bool declines = action == AdornoNegativeAction.KeepHorkheimer;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
@@ -139,6 +244,7 @@ internal static class AdornoNegativeFlow
     public static bool IsRouteConsistent(AdornoNegativeState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         string required = state.FixedMode ? AdornoNegativeState.FixedRequiredEdgeId : AdornoNegativeState.RequiredEdgeId;
         if (!journey.CompletedEdgeIds.Contains(required)) return false;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
@@ -161,7 +267,6 @@ internal static class AdornoNegativeFlow
     }
 
     public static string DescriptionKey(AdornoNegativeState state) => UpperSnake(state.Stage.ToString());
-
     public static string StageKey(AdornoNegativeStage stage) => UpperSnake(stage.ToString());
     public static string ActionKey(AdornoNegativeAction action) => UpperSnake(action.ToString());
     private static string UpperSnake(string value) => string.Concat(value.SelectMany((c, i) =>

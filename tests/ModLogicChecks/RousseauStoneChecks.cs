@@ -12,6 +12,7 @@ internal static class RousseauStoneChecks
         CheckPreparedness();
         CheckActOneFlow();
         CheckEqualityBranch();
+        CheckLaborBranch();
     }
 
     private static void CheckVariantsParse()
@@ -126,6 +127,66 @@ internal static class RousseauStoneChecks
         // Act 3 Butler alt opening
         var bt = ButlerAddressState.CreateRedesignedAct3("BUTLER_ADDRESS:1:3", fromBeauvoirOrFoucault: true);
         Assert(bt.FromBeauvoirOrFoucault && !bt.FromLacan && bt.IsUsable(), "Butler alt opening usable.");
+    }
+
+    private static void CheckLaborBranch()
+    {
+        var punch = new HorkheimerPunchCardState();
+        punch.BeginCombat();
+        punch.BeginTurn();
+        Assert(punch.TryClaimTurnEnd(), "Punch card triggers once per turn end.");
+        Assert(!punch.TryClaimTurnEnd(), "Punch card does not double trigger.");
+        punch.BeginTurn();
+        Assert(punch.TryClaimTurnEnd(), "Punch card resets next turn.");
+
+        var record = new AdornoNotchedRecordState();
+        record.BeginCombat();
+        record.BeginTurn();
+        Assert(record.RecordCardName("STRIKE") == (true, false), "1st distinct name.");
+        Assert(record.RecordCardName("STRIKE") == (false, false), "Duplicate name ignored.");
+        Assert(record.RecordCardName("DEFEND") == (true, false), "2nd distinct name.");
+        Assert(record.RecordCardName("BASH") == (true, false), "3rd distinct name.");
+        Assert(record.RecordCardName("POMMEL") == (true, true), "4th distinct name triggers draw-pile pick.");
+        Assert(record.RecordCardName("SHURG") == (true, false), "5th distinct name gives buff only.");
+
+        var placard = new HabermasCouncilPlacardState();
+        placard.BeginCombat();
+        Assert(placard.TryClaimCombatStart(), "Placard combat start once.");
+        Assert(!placard.TryClaimCombatStart(), "Placard combat start not twice.");
+        placard.BeginTurn();
+        Assert(placard.TryClaimCardType(1), "Attack type first time.");
+        Assert(!placard.TryClaimCardType(1), "Attack type second time ignored.");
+        Assert(placard.TryClaimCardType(2), "Skill type first time.");
+        Assert(placard.TryClaimCardType(3), "Power type first time.");
+
+        // Marx Act 1 ? -> Horkheimer Act 2 -> Adorno / Habermas Act 3
+        var m1 = MarxAlienationState.CreateRedesignedAct1("MARX_ALIENATION:1:1");
+        Assert(MarxAlienationFlow.TryPrepare(m1, MarxAlienationAction.ChooseAct1AuditLedger), "Marx Act 1 A -> B.");
+        MarxAlienationFlow.Apply(m1, m1.PendingAction);
+        Assert(MarxAlienationFlow.TryPrepare(m1, MarxAlienationAction.ConfirmAct1LaborLedger), "Marx Act 1 B -> confirm.");
+        MarxAlienationFlow.Apply(m1, m1.PendingAction);
+        Assert(m1.Closed && m1.GrantsLaborLedger && m1.OpensHorkheimerAct2 && m1.IsUsable(), "Marx Act 1 opens Horkheimer Act 2.");
+
+        var h2 = HorkheimerReasonState.CreateRedesignedAct2("HORKHEIMER_REASON:1:2");
+        Assert(HorkheimerReasonFlow.TryPrepare(h2, HorkheimerReasonAction.ChooseAct2NegativeCritique), "Horkheimer Act 2 A -> B.");
+        HorkheimerReasonFlow.Apply(h2, h2.PendingAction);
+        Assert(HorkheimerReasonFlow.TryPrepare(h2, HorkheimerReasonAction.ConfirmAct2PunchCard), "Horkheimer Act 2 B -> confirm.");
+        HorkheimerReasonFlow.Apply(h2, h2.PendingAction);
+        Assert(h2.Closed && h2.GrantsPunchCard && h2.OpensAdornoAct3 && !h2.OpensHabermasAct3 && h2.IsUsable(), "Horkheimer Act 2 B opens Adorno Act 3.");
+
+        var ad = AdornoNegativeState.CreateRedesignedAct3("ADORNO_NEGATIVE:1:3");
+        Assert(AdornoNegativeFlow.TryPrepare(ad, AdornoNegativeAction.ChooseKeepNegativeCritique), "Adorno A -> B.");
+        AdornoNegativeFlow.Apply(ad, ad.PendingAction);
+        Assert(AdornoNegativeFlow.TryPrepare(ad, AdornoNegativeAction.ConfirmNotchedRecord), "Adorno B -> confirm.");
+        AdornoNegativeFlow.Apply(ad, ad.PendingAction);
+        Assert(ad.Closed && ad.GrantsNotchedRecord && ad.IsUsable(), "Adorno grants Notched Record.");
+
+        var hb = HabermasCommunicationState.CreateRedesignedAct3("HABERMAS_COMMUNICATION:1:3");
+        Assert(HabermasCommunicationFlow.TryPrepare(hb, HabermasCommunicationAction.ChooseDiscourseNorms), "Habermas A -> C.");
+        HabermasCommunicationFlow.Apply(hb, hb.PendingAction);
+        Assert(HabermasCommunicationFlow.TryPrepare(hb, HabermasCommunicationAction.ConfirmDiscourseNorms), "Habermas C -> confirm.");
+        HabermasCommunicationFlow.Apply(hb, hb.PendingAction);
+        Assert(hb.Closed && hb.GrantsColorlessCard && hb.IsUsable(), "Habermas C grants colorless card.");
     }
 
     private static void Assert(bool condition, string message)

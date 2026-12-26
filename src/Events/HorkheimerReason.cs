@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -58,10 +60,15 @@ public sealed class HorkheimerReason : EventModel
                 Block("HorkheimerReason entry persistence is unknown."); return;
             }
             if (state.PendingAction != HorkheimerReasonAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved HorkheimerReason choice remains blocked for recovery."); return;
             }
+            if (state.GrantsPunchCard && !await EnsurePunchCardGrantedAsync())
+            {
+                Block("HorkheimerReason could not verify Punch Card replacement on resume."); return;
+            }
+            if (state.GrantsDeckRemoval && !await EnsureDeckRemovalAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"HorkheimerReason entry failed: {exception}"); }
@@ -92,7 +99,7 @@ public sealed class HorkheimerReason : EventModel
             {
                 Block($"HorkheimerReason prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"HorkheimerReason choice could not commit: {action}."); return;
             }
@@ -100,22 +107,62 @@ public sealed class HorkheimerReason : EventModel
             {
                 Block($"HorkheimerReason committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsDeckRemoval && !await EnsureDeckRemovalAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"HorkheimerReason choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, HorkheimerReasonState state) =>
-        ReferenceEquals(shared.HorkheimerReason, state) && shared.WesternJourney is { } journey
-        && HorkheimerReasonFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, HorkheimerReasonState state)
+    {
+        if (!ReferenceEquals(shared.HorkheimerReason, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsPunchCard = state.IsRedesigned && state.PendingAction is
+            HorkheimerReasonAction.ConfirmAct2PunchCard
+            or HorkheimerReasonAction.ConfirmAct3PunchCard;
+        if (!HorkheimerReasonFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsPunchCard && !await EnsurePunchCardGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsurePunchCardGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<HorkheimerPunchCard>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<MarxLaborLedger>())
+            ?? Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        HorkheimerPunchCard card = (HorkheimerPunchCard)ModelDb.Relic<HorkheimerPunchCard>().ToMutable();
+        await RelicCmd.Obtain(card, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<HorkheimerPunchCard>()) is not null;
+    }
+
+    private async Task<bool> EnsureDeckRemovalAppliedAsync(RunState run, PhilosophyRunState shared, HorkheimerReasonState state)
+    {
+        if (state.RemovalApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.RemoveSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForRemoval(Owner, prefs);
+        foreach (CardModel card in selected)
+            await CardPileCmd.RemoveFromDeck(card);
+        state.RemovalApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     private bool IsActiveRoom(RunState run)
     {
         int actIndex = 1;
         if (PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.HorkheimerReason is { } state)
-            actIndex = state.EdgeId == "WESTERN_EDGE_119" ? 2 : 1;
+        {
+            actIndex = state.IsRedesigned
+                ? Math.Clamp(state.ActIndex, 2, 3) - 1
+                : (state.EdgeId == "WESTERN_EDGE_119" ? 2 : 1);
+        }
         return RouteEventMapBoundary.IsActiveEvent(run, this, actIndex);
     }
 
@@ -138,7 +185,10 @@ public sealed class HorkheimerReason : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{HorkheimerReasonFlow.StageKey(stage)}.options.{HorkheimerReasonFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action is HorkheimerReasonAction.ConfirmAct2PunchCard
+                    or HorkheimerReasonAction.ConfirmAct3PunchCard
+                    ? HoverTipFactory.FromRelic<HorkheimerPunchCard>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -168,5 +218,4 @@ public sealed class HorkheimerReason : EventModel
 
     private MegaCrit.Sts2.Core.Localization.LocString PageDescription(HorkheimerReasonState state) =>
         L10NLookup($"{LocalizationRoot}.pages.{HorkheimerReasonFlow.DescriptionKey(state)}.description");
-
 }
