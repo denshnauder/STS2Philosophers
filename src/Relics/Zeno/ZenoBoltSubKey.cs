@@ -16,6 +16,7 @@ public sealed class ZenoBoltSubKey : RelicModel
     private ZenoBoltSubKeyTurnState? _turnState;
     private string? _invalidPayload;
     private HashSet<CardPlay>? _callbacks;
+    private CardModel? _preparedReturnCard;
 
     public override RelicRarity Rarity => RelicRarity.None;
 
@@ -45,6 +46,7 @@ public sealed class ZenoBoltSubKey : RelicModel
     {
         _turnState = null;
         _callbacks = null;
+        _preparedReturnCard = null;
         return Task.CompletedTask;
     }
 
@@ -54,6 +56,7 @@ public sealed class ZenoBoltSubKey : RelicModel
         {
             _turnState?.ResetForTurn(combat.TurnNumber);
             _callbacks = null;
+            _preparedReturnCard = null;
         }
         return Task.CompletedTask;
     }
@@ -62,7 +65,24 @@ public sealed class ZenoBoltSubKey : RelicModel
     {
         _turnState = null;
         _callbacks = null;
+        _preparedReturnCard = null;
         return Task.CompletedTask;
+    }
+
+    public override CardLocation ModifyCardPlayResultLocation(
+        CardModel card, bool isAutoPlay, ResourceInfo resources, CardLocation cardLocation)
+    {
+        if (!IsMutable || Owner is null || card.Owner != Owner || isAutoPlay
+            || _invalidPayload is not null
+            || cardLocation.pileType != PileType.Discard
+            || Owner.PlayerCombatState is not { } combat
+            || _turnState?.WouldTrigger(combat.TurnNumber, card) != true)
+        {
+            return cardLocation;
+        }
+
+        _preparedReturnCard = card;
+        return cardLocation with { pileType = PileType.Hand };
     }
 
     public override bool TryModifyEnergyCostInCombat(CardModel card, decimal cost, out decimal modifiedCost)
@@ -88,12 +108,24 @@ public sealed class ZenoBoltSubKey : RelicModel
         if (!_callbacks.Add(cardPlay)) return;
 
         _turnState ??= new();
-        if (!_turnState.Observe(combat.TurnNumber, cardPlay.Card)) return;
+        if (!_turnState.Observe(combat.TurnNumber, cardPlay.Card))
+        {
+            if (ReferenceEquals(_preparedReturnCard, cardPlay.Card))
+                _preparedReturnCard = null;
+            return;
+        }
 
-        // Return the exact played card instance from DiscardPile to Hand if present,
-        // mark it 0-cost for this turn, and grant 6 Block.
+        // In real STS2 OnPlayWrapper execution, AfterCardPlayed runs while the card
+        // is still in PlayPile; ModifyCardPlayResultLocation already redirected a
+        // Discard-bound card to Hand, so we mark that exact card 0-cost for this turn.
         CardModel target = cardPlay.Card;
-        if (target.Pile?.Type == PileType.Discard)
+        bool redirectedToHand = ReferenceEquals(_preparedReturnCard, target);
+        _preparedReturnCard = null;
+        if (redirectedToHand)
+        {
+            _turnState.MarkReturned(target);
+        }
+        else if (target.Pile?.Type == PileType.Discard)
         {
             await CardPileCmd.Add(target, PileType.Hand, CardPilePosition.Bottom, this);
             _turnState.MarkReturned(target);

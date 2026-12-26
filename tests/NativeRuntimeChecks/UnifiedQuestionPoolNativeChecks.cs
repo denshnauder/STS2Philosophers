@@ -564,20 +564,30 @@ internal static class UnifiedQuestionPoolNativeChecks
                 else combatFixture.PlayerState.DiscardPile.AddInternal(c, silent: true);
                 return c;
             }
-            Task TriggerPlay(CardModel c)
+            async Task TriggerPlay(CardModel c, PileType defaultResultPile = PileType.Discard)
             {
                 if (c.Pile?.Type == PileType.Hand)
-                {
                     combatFixture.PlayerState.Hand.RemoveInternal(c, silent: true);
-                    combatFixture.PlayerState.DiscardPile.AddInternal(c, silent: true);
-                }
-                return subKey.AfterCardPlayed(new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext(),
+                else if (c.Pile?.Type == PileType.Discard)
+                    combatFixture.PlayerState.DiscardPile.RemoveInternal(c, silent: true);
+                combatFixture.PlayerState.PlayPile.AddInternal(c, silent: true);
+                var resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo
+                {
+                    EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0,
+                };
+                CardLocation resultLoc = subKey.ModifyCardPlayResultLocation(
+                    c, isAutoPlay: false, resources, new CardLocation { pileType = defaultResultPile });
+                await subKey.AfterCardPlayed(new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext(),
                     new CardPlay { Player = combatFixture.Player, Card = c, IsAutoPlay = false,
-                        Target = null, ResultPile = PileType.Discard, PlayIndex = 0, PlayCount = 1,
-                        Resources = new MegaCrit.Sts2.Core.Entities.Cards.ResourceInfo
-                        {
-                            EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0,
-                        } });
+                        Target = null, ResultPile = resultLoc.pileType, PlayIndex = 0, PlayCount = 1,
+                        Resources = resources });
+                combatFixture.PlayerState.PlayPile.RemoveInternal(c, silent: true);
+                if (resultLoc.pileType == PileType.Hand)
+                    combatFixture.PlayerState.Hand.AddInternal(c, silent: true);
+                else if (resultLoc.pileType == PileType.Exhaust)
+                    combatFixture.PlayerState.ExhaustPile.AddInternal(c, silent: true);
+                else
+                    combatFixture.PlayerState.DiscardPile.AddInternal(c, silent: true);
             }
 
             CardModel atk1 = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad), PileType.Hand);
@@ -595,12 +605,12 @@ internal static class UnifiedQuestionPoolNativeChecks
             await TriggerPlay(skl1);
             Check(combatFixture.Player.Creature.Block == block0 && skl1.Pile?.Type == PileType.Discard,
                 "Different card type must not trigger Bolt Sub-Key.");
-            // 1st subsequent same-type card (atk2) -> returns exact atk2 to hand, 0-cost ONLY on atk2, +6 Block
+            // 1st subsequent same-type card (atk2) in real PlayPile->ModifyCardPlayResultLocation->AfterCardPlayed->ResultPile order
             await TriggerPlay(atk2);
             Check(combatFixture.Player.Creature.Block == block0 + 6,
                 $"Bolt Sub-Key must grant 6 Block on first same-type match, got {combatFixture.Player.Creature.Block - block0}.");
-            Check(combatFixture.PlayerState.Hand.Cards.Any(h => ReferenceEquals(h, atk2)),
-                "Bolt Sub-Key must return exact matching card from DiscardPile to Hand.");
+            Check(combatFixture.PlayerState.Hand.Cards.Any(h => ReferenceEquals(h, atk2)) && atk2.Pile?.Type == PileType.Hand,
+                "Bolt Sub-Key must return exact matching card to Hand in real OnPlayWrapper sequence.");
             Check(subKey.TryModifyEnergyCostInCombat(atk2, 1m, out decimal cost2) && cost2 == 0m,
                 "Returned card must have 0 energy cost this turn.");
             Check(!subKey.TryModifyEnergyCostInCombat(atk2Copy, 1m, out _),
@@ -618,6 +628,19 @@ internal static class UnifiedQuestionPoolNativeChecks
                 "Restored Bolt Sub-Key must keep 0-cost on exact returned card.");
             Check(!restoredKey.TryModifyEnergyCostInCombat(atk2Copy, 1m, out _),
                 "Restored Bolt Sub-Key must NOT discount same-name copy.");
+
+            // Cross-turn reset + Exhaust-bound card must NOT return to Hand or become 0-cost
+            Set(combatFixture.PlayerState, "<TurnNumber>k__BackingField", 2);
+            await subKey.AfterPlayerTurnStartLate(new MegaCrit.Sts2.Core.GameActions.Multiplayer.ThrowingPlayerChoiceContext(), combatFixture.Player);
+            Check(!subKey.TryModifyEnergyCostInCombat(atk2, 1m, out _), "Next turn must clear Bolt Sub-Key 0-cost.");
+            CardModel nextAtk1 = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad), PileType.Hand);
+            CardModel nextExhaustAtk = MakeCard(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad), PileType.Hand);
+            await TriggerPlay(nextAtk1);
+            await TriggerPlay(nextExhaustAtk, PileType.Exhaust);
+            Check(nextExhaustAtk.Pile?.Type == PileType.Exhaust
+                && !combatFixture.PlayerState.Hand.Cards.Any(h => ReferenceEquals(h, nextExhaustAtk))
+                && !subKey.TryModifyEnergyCostInCombat(nextExhaustAtk, 1m, out _),
+                "Exhaust-bound same-type card must stay in Exhaust and not receive 0-cost.");
         }
     }
 
@@ -3326,7 +3349,7 @@ internal static class UnifiedQuestionPoolNativeChecks
 
         var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
 
-        // 1. WittgensteinGameRuleCard: SameCost rule -> 2 consecutive 1-cost cards returns 2nd from discard at 0 cost + 4 Thorns
+        // 1. WittgensteinGameRuleCard: real OnPlayWrapper sequence (PlayPile -> ModifyCardPlayResultLocation -> AfterCardPlayed -> ResultPile)
         {
             var f = NewCombatFixture();
             var rule = (WittgensteinGameRuleCard)ModelDb.Relic<WittgensteinGameRuleCard>().ToMutable();
@@ -3340,26 +3363,78 @@ internal static class UnifiedQuestionPoolNativeChecks
             object sameCost = Enum.Parse(ruleEnumType, "SameCost");
             await (Task)chooseMethod.Invoke(rule, [ctx, f.Player, sameCost, false])!;
 
+            async Task PlayInRealOrder(CardModel c, PileType defaultResultPile = PileType.Discard)
+            {
+                if (c.Pile?.Type == PileType.Hand) f.PlayerState.Hand.RemoveInternal(c, silent: true);
+                f.PlayerState.PlayPile.AddInternal(c, silent: true);
+                var resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 };
+                CardLocation resultLoc = rule.ModifyCardPlayResultLocation(
+                    c, isAutoPlay: false, resources, new CardLocation { pileType = defaultResultPile });
+                await rule.AfterCardPlayed(ctx, new CardPlay
+                {
+                    Card = c, Player = f.Player, Target = null, ResultPile = resultLoc.pileType,
+                    Resources = resources, IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+                });
+                f.PlayerState.PlayPile.RemoveInternal(c, silent: true);
+                if (resultLoc.pileType == PileType.Hand) f.PlayerState.Hand.AddInternal(c, silent: true);
+                else if (resultLoc.pileType == PileType.Exhaust) f.PlayerState.ExhaustPile.AddInternal(c, silent: true);
+                else f.PlayerState.DiscardPile.AddInternal(c, silent: true);
+            }
+
             CardModel c1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
             CardModel c2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
-            f.PlayerState.DiscardPile.AddInternal(c2, silent: true);
+            CardModel c3 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            f.PlayerState.Hand.AddInternal(c1, silent: true);
+            f.PlayerState.Hand.AddInternal(c2, silent: true);
+            f.PlayerState.Hand.AddInternal(c3, silent: true);
 
-            await rule.AfterCardPlayed(ctx, new CardPlay
-            {
-                Card = c1, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
-                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
-                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
-            });
-            await rule.AfterCardPlayed(ctx, new CardPlay
-            {
-                Card = c2, Player = f.Player, Target = null, ResultPile = PileType.Discard,
-                Resources = new ResourceInfo { EnergySpent = 1, EnergyValue = 1, StarsSpent = 0, StarValue = 0 },
-                IsAutoPlay = false, PlayIndex = 1, PlayCount = 1,
-            });
-            Check(f.PlayerState.Hand.Cards.Contains(c2)
+            await PlayInRealOrder(c1);
+            await PlayInRealOrder(c2);
+            Check(f.PlayerState.Hand.Cards.Contains(c2) && c2.Pile?.Type == PileType.Hand
                 && rule.TryModifyEnergyCostInCombat(c2, 1m, out decimal zeroCost) && zeroCost == 0m
                 && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.ThornsPower>() == 4,
-                "WittgensteinGameRuleCard must return 2nd matching card at 0 cost and grant 4 Thorns.");
+                "WittgensteinGameRuleCard must return 2nd matching card to Hand at 0 cost and grant 4 Thorns in real OnPlayWrapper order.");
+
+            // Once per turn: 3rd matching card must NOT return to hand
+            await PlayInRealOrder(c3);
+            Check(c3.Pile?.Type == PileType.Discard
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.ThornsPower>() == 4,
+                "WittgensteinGameRuleCard must trigger at most once per turn.");
+
+            // Cross-turn reset + Exhaust-bound card must NOT return to hand or become 0-cost
+            await rule.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            Check(!rule.TryModifyEnergyCostInCombat(c2, 1m, out _), "Next turn must clear Game Rule Card 0-cost.");
+            CardModel next1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel nextExhaust = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.Hand.AddInternal(next1, silent: true);
+            f.PlayerState.Hand.AddInternal(nextExhaust, silent: true);
+            await PlayInRealOrder(next1);
+            await PlayInRealOrder(nextExhaust, PileType.Exhaust);
+            Check(nextExhaust.Pile?.Type == PileType.Exhaust
+                && !f.PlayerState.Hand.Cards.Contains(nextExhaust)
+                && !rule.TryModifyEnergyCostInCombat(nextExhaust, 1m, out _),
+                "Exhaust-bound card must not return to Hand or become 0-cost under Game Rule Card.");
+        }
+
+        // ENC-221: Verify game's SmartFormat parses ARISTOTLE_ROTATION_LEDGER.description cleanly for Rotation=true and Rotation=false
+        {
+            Type? smartType = AppDomain.CurrentDomain.GetAssemblies()
+                .Select(a => a.GetType("SmartFormat.Smart", throwOnError: false))
+                .FirstOrDefault(t => t is not null);
+            MethodInfo? formatMethod = smartType?.GetMethod("Format", [typeof(string), typeof(object[])]);
+            Check(formatMethod is not null, "SmartFormat.Smart.Format(string, object[]) must be available in Godot runtime.");
+            foreach (string lang in new[] { "zhs", "eng" })
+            {
+                string jsonPath = Path.Combine(Environment.CurrentDirectory, "content", "STS2Philosophers", "localization", lang, "relics.json");
+                if (!File.Exists(jsonPath)) continue;
+                using var doc = JsonDocument.Parse(File.ReadAllText(jsonPath));
+                string template = doc.RootElement.GetProperty("ARISTOTLE_ROTATION_LEDGER.description").GetString()!;
+                string fmtTrue = (string)formatMethod!.Invoke(null, [template, new object[] { new { Rotation = true } }])!;
+                string fmtFalse = (string)formatMethod!.Invoke(null, [template, new object[] { new { Rotation = false } }])!;
+                Check(!string.IsNullOrWhiteSpace(fmtTrue) && !string.IsNullOrWhiteSpace(fmtFalse) && fmtTrue != fmtFalse
+                    && !fmtTrue.Contains("choose(", StringComparison.Ordinal) && !fmtFalse.Contains("choose(", StringComparison.Ordinal),
+                    $"ARISTOTLE_ROTATION_LEDGER.description ({lang}) must format distinct non-empty text for Rotation=true and Rotation=false.");
+            }
         }
 
         // 2. CarnapTranslationTable: swap cost of 1 Attack (Bash=2) and 1 Skill (Defend=1) + +5 damage & +5 Block

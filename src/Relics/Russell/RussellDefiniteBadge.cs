@@ -87,6 +87,12 @@ public sealed class RussellDefiniteBadge : RelicModel
         }
     }
 
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        SyncDynamicVars();
+    }
+
     public override RelicRarity Rarity => RelicRarity.None;
 
     public override string PackedIconPath => "res://STS2Philosophers/images/aristotle_category_tablet.svg";

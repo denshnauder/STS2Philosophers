@@ -42,6 +42,19 @@ internal sealed class WittgensteinGameRuleCardState
         return true;
     }
 
+    public bool WouldTrigger(int cardType, bool costsX, int energyCost)
+    {
+        if (_activeRule == WittgensteinRuleKind.None || _triggeredThisTurn || !_hasPrev)
+            return false;
+
+        return _activeRule switch
+        {
+            WittgensteinRuleKind.SameCost => !_prevCostsX && !costsX && _prevCost == energyCost,
+            WittgensteinRuleKind.SameType => _prevType == cardType,
+            _ => false,
+        };
+    }
+
     public bool ObserveCardPlayed(int cardType, bool costsX, int energyCost)
     {
         if (_activeRule == WittgensteinRuleKind.None)

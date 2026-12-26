@@ -42,6 +42,9 @@ internal sealed class ZenoBoltSubKeyTurnState
         ReturnedCardInstanceKey = string.Empty;
     }
 
+    public bool WouldTrigger(int turnNumber, CardModel card) =>
+        turnNumber > 0 && TurnNumber == turnNumber && HasFirstCard && !TriggeredThisTurn && card.Type == FirstCardType;
+
     public bool Observe(int turnNumber, CardModel card)
     {
         if (turnNumber <= 0) return false;

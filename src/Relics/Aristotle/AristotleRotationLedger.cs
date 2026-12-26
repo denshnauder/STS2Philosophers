@@ -84,6 +84,12 @@ public sealed class AristotleRotationLedger : RelicModel
             boolVar.BoolVal = ResolveVariant() == AristotleLedgerVariant.Rotation;
     }
 
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        SyncDynamicVars();
+    }
+
     public override Task BeforeCombatStart()
     {
         _state.BeginCombat();

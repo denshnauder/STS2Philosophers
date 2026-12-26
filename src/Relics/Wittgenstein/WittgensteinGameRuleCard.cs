@@ -26,6 +26,7 @@ public sealed class WittgensteinGameRuleCard : RelicModel
     private readonly WittgensteinGameRuleCardState _state = new();
     private HashSet<CardModel>? _freeCardsThisTurn;
     private HashSet<CardPlay>? _callbacks;
+    private CardModel? _preparedReturnCard;
 
     internal WittgensteinRuleKind ActiveRule => _state.ActiveRule;
 
@@ -45,6 +46,7 @@ public sealed class WittgensteinGameRuleCard : RelicModel
         _state.BeginCombat();
         _freeCardsThisTurn = null;
         _callbacks = null;
+        _preparedReturnCard = null;
         return Task.CompletedTask;
     }
 
@@ -53,6 +55,7 @@ public sealed class WittgensteinGameRuleCard : RelicModel
         _state.BeginCombat();
         _freeCardsThisTurn = null;
         _callbacks = null;
+        _preparedReturnCard = null;
         return Task.CompletedTask;
     }
 
@@ -67,8 +70,28 @@ public sealed class WittgensteinGameRuleCard : RelicModel
             _state.BeginTurn();
             _freeCardsThisTurn = null;
             _callbacks = null;
+            _preparedReturnCard = null;
         }
         return Task.CompletedTask;
+    }
+
+    public override CardLocation ModifyCardPlayResultLocation(
+        CardModel card, bool isAutoPlay, ResourceInfo resources, CardLocation cardLocation)
+    {
+        if (!IsMutable || Owner is null || card.Owner != Owner
+            || cardLocation.pileType != PileType.Discard)
+        {
+            return cardLocation;
+        }
+
+        if (_state.ActiveRule == WittgensteinRuleKind.None)
+            _state.TryChooseRule(WittgensteinRuleKind.SameCost);
+
+        if (!_state.WouldTrigger((int)card.Type, card.EnergyCost.CostsX, resources.EnergySpent))
+            return cardLocation;
+
+        _preparedReturnCard = card;
+        return cardLocation with { pileType = PileType.Hand };
     }
 
     public override async Task BeforeHandDraw(
@@ -135,11 +158,23 @@ public sealed class WittgensteinGameRuleCard : RelicModel
             cardPlay.Card.EnergyCost.CostsX,
             cardPlay.Resources.EnergySpent))
         {
+            if (ReferenceEquals(_preparedReturnCard, cardPlay.Card))
+                _preparedReturnCard = null;
             return;
         }
 
         Flash();
-        if (Owner.PlayerCombatState is { } combat && combat.DiscardPile.Cards.Contains(cardPlay.Card))
+        bool redirectedToHand = ReferenceEquals(_preparedReturnCard, cardPlay.Card);
+        _preparedReturnCard = null;
+        if (redirectedToHand)
+        {
+            if (!cardPlay.Card.EnergyCost.CostsX)
+            {
+                _freeCardsThisTurn ??= new(ReferenceEqualityComparer.Instance);
+                _freeCardsThisTurn.Add(cardPlay.Card);
+            }
+        }
+        else if (Owner.PlayerCombatState is { } combat && combat.DiscardPile.Cards.Contains(cardPlay.Card))
         {
             await CardPileCmd.Add(cardPlay.Card, PileType.Hand, CardPilePosition.Bottom, this);
             if (!cardPlay.Card.EnergyCost.CostsX)
