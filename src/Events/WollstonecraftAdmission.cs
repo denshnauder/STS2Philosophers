@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -60,10 +61,15 @@ public sealed class WollstonecraftAdmission : EventModel
                 return;
             }
             if (state.PendingAction != WollstonecraftAdmissionAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved WollstonecraftAdmission choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsCoSeatPass && !await EnsureCoSeatPassGrantedAsync())
+            {
+                Block("WollstonecraftAdmission could not verify Co-Seat Admission Pass replacement on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -104,7 +110,7 @@ public sealed class WollstonecraftAdmission : EventModel
                 Block($"WollstonecraftAdmission prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"WollstonecraftAdmission choice could not commit: {action}.");
                 return;
@@ -126,11 +132,38 @@ public sealed class WollstonecraftAdmission : EventModel
         }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, WollstonecraftAdmissionState state) =>
-        ReferenceEquals(shared.WollstonecraftAdmission, state) && shared.WesternJourney is { } journey
-        && WollstonecraftAdmissionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, WollstonecraftAdmissionState state)
+    {
+        if (!ReferenceEquals(shared.WollstonecraftAdmission, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsPass = state.IsRedesigned && state.PendingAction is
+            WollstonecraftAdmissionAction.ConfirmAct1CoSeatPass
+            or WollstonecraftAdmissionAction.ConfirmAct2UnifyCoSeatPass;
+        if (!WollstonecraftAdmissionFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsPass && !await EnsureCoSeatPassGrantedAsync())
+            return false;
+        return true;
+    }
 
-    private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 1);
+    private async Task<bool> EnsureCoSeatPassGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<WollstonecraftCoSeatPass>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        WollstonecraftCoSeatPass pass = (WollstonecraftCoSeatPass)ModelDb.Relic<WollstonecraftCoSeatPass>().ToMutable();
+        await RelicCmd.Obtain(pass, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<WollstonecraftCoSeatPass>()) is not null;
+    }
+
+    private static int ActiveActIndex(RunState run) =>
+        PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) && shared?.WollstonecraftAdmission is { } state
+            ? Math.Clamp(state.ActIndex, 1, 2) - 1 : 1;
+
+    private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, ActiveActIndex(run));
 
     private void ShowConfirmedState(WollstonecraftAdmissionState state)
     {
@@ -151,7 +184,10 @@ public sealed class WollstonecraftAdmission : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{WollstonecraftAdmissionFlow.StageKey(stage)}.options.{WollstonecraftAdmissionFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action is WollstonecraftAdmissionAction.ConfirmAct1CoSeatPass
+                    or WollstonecraftAdmissionAction.ConfirmAct2UnifyCoSeatPass
+                    ? HoverTipFactory.FromRelic<WollstonecraftCoSeatPass>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -161,7 +197,7 @@ public sealed class WollstonecraftAdmission : EventModel
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.WollstonecraftAdmission is { } state
             && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2"
+            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:{state.ActIndex}"
             && WollstonecraftAdmissionFlow.IsRouteConsistent(state, journey)) return state;
         return null;
     }

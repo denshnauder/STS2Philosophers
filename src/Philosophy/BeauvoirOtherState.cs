@@ -5,16 +5,20 @@ namespace STS2Philosophers;
 internal enum BeauvoirOtherStage
 {
     Invitation, Testimony, ResultSubject, ResultAmbiguity, ResultKept,
-    // ENC-232 redesigned pages (Version == 2).
+    // ENC-232 redesigned Act 3 pages & ENC-234 redesigned Act 2 pages (Version == 2).
     RedesignedA,
     RedesignedB,
     RedesignedC,
     RedesignedD,
+    RedesignedAct2A,
+    RedesignedAct2B,
+    RedesignedAct2C,
+    RedesignedAct2D,
 }
 internal enum BeauvoirOtherAction
 {
     None, HearTestimony, RecognizeSubject, RecordAmbiguity, KeepWollstonecraft, Leave,
-    // ENC-232 redesigned actions (Version == 2).
+    // ENC-232 redesigned Act 3 actions (Version == 2).
     ChooseRefitArmor,
     ChooseRecordDualCondition,
     ChooseRejectRefit,
@@ -22,6 +26,14 @@ internal enum BeauvoirOtherAction
     ConfirmFarewellFromSubject,
     ConfirmRecordAmbiguity,
     ConfirmFarewell,
+    // ENC-234 redesigned Act 2 actions (Version == 2).
+    ChooseAuditRollCall,
+    ChooseRefitAmbiguityAct2,
+    ChooseRejectRefitAct2,
+    ConfirmShiftToNormRepetition,
+    ConfirmAct2FarewellFromB,
+    ConfirmAct2RecordAmbiguity,
+    ConfirmAct2FarewellFromD,
 }
 internal enum BeauvoirJudgment { None, Subject, Ambiguity }
 
@@ -49,30 +61,51 @@ internal sealed class BeauvoirOtherState : IJsonOnDeserialized
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
     public bool TransformApplied { get; set; }
+    public bool FromWollstonecraftOrSartre { get; set; }
 
     [JsonIgnore]
     public bool IsRedesigned => Version == RedesignedVersion;
 
     [JsonIgnore]
     public bool GrantsTwoSignatures => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
-        && ConfirmedActions.Contains(BeauvoirOtherAction.ConfirmRecordSubjectSituation);
+        && (ConfirmedActions.Contains(BeauvoirOtherAction.ConfirmRecordSubjectSituation)
+            || ConfirmedActions.Contains(BeauvoirOtherAction.ConfirmShiftToNormRepetition));
 
     [JsonIgnore]
     public bool GrantsDeckTransform => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
-        && ConfirmedActions.Contains(BeauvoirOtherAction.ConfirmRecordAmbiguity);
+        && (ConfirmedActions.Contains(BeauvoirOtherAction.ConfirmRecordAmbiguity)
+            || ConfirmedActions.Contains(BeauvoirOtherAction.ConfirmAct2RecordAmbiguity));
+
+    [JsonIgnore]
+    public bool OpensButlerAct3 => IsRedesigned && ActIndex == 2 && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(BeauvoirOtherAction.ConfirmShiftToNormRepetition);
 
     public static BeauvoirOtherState Create(string instanceId) => CreateAt(instanceId, 3, CompletionEdgeId, fixedMode: false);
 
     public static BeauvoirOtherState CreateAt(string instanceId, int actIndex, string edgeId, bool fixedMode) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId, FixedMode = fixedMode };
 
-    public static BeauvoirOtherState CreateRedesignedAct3(string instanceId) => new()
+    public static BeauvoirOtherState CreateRedesignedAct2(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 2,
+        EdgeId = CompletionEdgeId,
+        FixedMode = true,
+        Stage = BeauvoirOtherStage.RedesignedAct2A,
+        PendingAction = BeauvoirOtherAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
+
+    public static BeauvoirOtherState CreateRedesignedAct3(string instanceId, bool fromWollstonecraftOrSartre = false) => new()
     {
         Version = RedesignedVersion,
         InstanceId = instanceId,
         ActIndex = 3,
         EdgeId = CompletionEdgeId,
         FixedMode = true,
+        FromWollstonecraftOrSartre = fromWollstonecraftOrSartre,
         Stage = BeauvoirOtherStage.RedesignedA,
         PendingAction = BeauvoirOtherAction.None,
         ConfirmedActions = [],
@@ -92,7 +125,7 @@ internal sealed class BeauvoirOtherState : IJsonOnDeserialized
     {
         if (IsRedesigned)
         {
-            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex != 3
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is < 2 or > 3
                 || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
                 || ConfirmedActions is null || ConfirmedActions.Count > 2
                 || ConfirmedActions.Any(action => !Enum.IsDefined(action))
@@ -100,7 +133,9 @@ internal sealed class BeauvoirOtherState : IJsonOnDeserialized
                 || PendingAction != BeauvoirOtherAction.None
                     && !BeauvoirOtherFlow.Options(Stage).Contains(PendingAction))
                 return false;
-            var redesignedReplay = CreateRedesignedAct3(InstanceId);
+            BeauvoirOtherState redesignedReplay = ActIndex == 2
+                ? CreateRedesignedAct2(InstanceId)
+                : CreateRedesignedAct3(InstanceId, FromWollstonecraftOrSartre);
             foreach (BeauvoirOtherAction action in ConfirmedActions)
             {
                 if (redesignedReplay.Closed || !BeauvoirOtherFlow.Options(redesignedReplay.Stage).Contains(action))
@@ -146,6 +181,14 @@ internal static class BeauvoirOtherFlow
             [BeauvoirOtherAction.ConfirmRecordAmbiguity],
         BeauvoirOtherStage.RedesignedD =>
             [BeauvoirOtherAction.ConfirmFarewell],
+        BeauvoirOtherStage.RedesignedAct2A =>
+            [BeauvoirOtherAction.ChooseAuditRollCall, BeauvoirOtherAction.ChooseRefitAmbiguityAct2, BeauvoirOtherAction.ChooseRejectRefitAct2],
+        BeauvoirOtherStage.RedesignedAct2B =>
+            [BeauvoirOtherAction.ConfirmShiftToNormRepetition, BeauvoirOtherAction.ConfirmAct2FarewellFromB],
+        BeauvoirOtherStage.RedesignedAct2C =>
+            [BeauvoirOtherAction.ConfirmAct2RecordAmbiguity],
+        BeauvoirOtherStage.RedesignedAct2D =>
+            [BeauvoirOtherAction.ConfirmAct2FarewellFromD],
         _ => [],
     };
 
@@ -195,6 +238,30 @@ internal static class BeauvoirOtherFlow
                 state.FixedDeclined = true;
                 state.Closed = true;
                 break;
+            case BeauvoirOtherAction.ChooseAuditRollCall:
+                state.Stage = BeauvoirOtherStage.RedesignedAct2B;
+                break;
+            case BeauvoirOtherAction.ChooseRefitAmbiguityAct2:
+                state.Stage = BeauvoirOtherStage.RedesignedAct2C;
+                break;
+            case BeauvoirOtherAction.ChooseRejectRefitAct2:
+                state.Stage = BeauvoirOtherStage.RedesignedAct2D;
+                break;
+            case BeauvoirOtherAction.ConfirmShiftToNormRepetition:
+                state.Judgment = BeauvoirJudgment.Subject;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case BeauvoirOtherAction.ConfirmAct2RecordAmbiguity:
+                state.Judgment = BeauvoirJudgment.Ambiguity;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case BeauvoirOtherAction.ConfirmAct2FarewellFromB:
+            case BeauvoirOtherAction.ConfirmAct2FarewellFromD:
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = BeauvoirOtherAction.None;
@@ -206,15 +273,22 @@ internal static class BeauvoirOtherFlow
         BeauvoirOtherAction action = state.PendingAction;
         if (state.IsRedesigned)
         {
-            if (action is BeauvoirOtherAction.ConfirmRecordSubjectSituation or BeauvoirOtherAction.ConfirmRecordAmbiguity)
+            if (action is BeauvoirOtherAction.ConfirmRecordSubjectSituation
+                or BeauvoirOtherAction.ConfirmRecordAmbiguity
+                or BeauvoirOtherAction.ConfirmShiftToNormRepetition
+                or BeauvoirOtherAction.ConfirmAct2RecordAmbiguity)
             {
                 if (!journey.CompletedEdgeIds.Contains(state.EdgeId))
                     graph.TryApply(journey, state.EdgeId);
             }
-            else if (action is BeauvoirOtherAction.ConfirmFarewellFromSubject or BeauvoirOtherAction.ConfirmFarewell)
+            else if (action is BeauvoirOtherAction.ConfirmFarewellFromSubject
+                or BeauvoirOtherAction.ConfirmFarewell
+                or BeauvoirOtherAction.ConfirmAct2FarewellFromB
+                or BeauvoirOtherAction.ConfirmAct2FarewellFromD)
             {
-                if (!journey.DeclinedFixedActs.Contains(3))
-                    graph.TryDecline(journey, "Fixed", 3);
+                int declinedAct = state.ActIndex == 2 ? 2 : 3;
+                if (!journey.DeclinedFixedActs.Contains(declinedAct))
+                    graph.TryDecline(journey, "Fixed", declinedAct);
             }
             Apply(state, action);
             return IsRouteConsistent(state, journey);
@@ -269,6 +343,10 @@ internal static class BeauvoirOtherFlow
         BeauvoirOtherStage.RedesignedB => "REDESIGNED_B",
         BeauvoirOtherStage.RedesignedC => "REDESIGNED_C",
         BeauvoirOtherStage.RedesignedD => "REDESIGNED_D",
+        BeauvoirOtherStage.RedesignedAct2A => "REDESIGNED_ACT2_A",
+        BeauvoirOtherStage.RedesignedAct2B => "REDESIGNED_ACT2_B",
+        BeauvoirOtherStage.RedesignedAct2C => "REDESIGNED_ACT2_C",
+        BeauvoirOtherStage.RedesignedAct2D => "REDESIGNED_ACT2_D",
         _ => "INVITATION",
     };
 

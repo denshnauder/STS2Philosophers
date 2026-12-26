@@ -332,5 +332,8 @@
   "ROUSSEAU_UNCARVED_STONE.empirical.selectionPrompt": "Look at the top 2 cards: you may discard up to 1 and gain 1 Regen",
   "ROUSSEAU_UNCARVED_STONE.preparedness.suffix": " (Preparedness)",
   "ROUSSEAU_UNCARVED_STONE.preparedness.body": "At the start of each combat, gain 1 Buffer and 6 Block. At the end of each turn, you may Retain up to 1 Skill until next turn.",
-  "ROUSSEAU_UNCARVED_STONE.preparedness.selectionPrompt": "Choose up to 1 Skill to Retain until next turn"
+  "ROUSSEAU_UNCARVED_STONE.preparedness.selectionPrompt": "Choose up to 1 Skill to Retain until next turn",
+  "WOLLSTONECRAFT_CO_SEAT_PASS.title": "Co-Seat Admission Pass",
+  "WOLLSTONECRAFT_CO_SEAT_PASS.description": "All card reward options are offered upgraded. The first time you play an unupgraded card each turn, upgrade it for this combat and draw 1 card.",
+  "WOLLSTONECRAFT_CO_SEAT_PASS.flavor": "Only after the split-seating sign is taken down can the counting rods at the same bench be judged fairly."
 }

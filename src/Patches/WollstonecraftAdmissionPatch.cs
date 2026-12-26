@@ -29,7 +29,43 @@ internal static class WollstonecraftAdmissionPatch
         WollstonecraftAdmissionState? saved = shared.WollstonecraftAdmission;
         WollstonecraftAdmission? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
 
+        // ENC-234: Redesigned Rousseau Equality line.
+        RousseauUncarvedStone? stone = run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) as RousseauUncarvedStone;
+        if (stone is not null && stone.ResolveVariant() != RousseauStoneVariant.None)
+        {
+            if (stone.ResolveVariant() != RousseauStoneVariant.Equality || journey is null)
+                return null;
+
+            // Act 1 real ? node (early transition to Beauvoir Act 2).
+            if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
+            {
+                var act1 = saved is { IsRedesigned: true, ActIndex: 1 }
+                    ? saved
+                    : WollstonecraftAdmissionState.CreateRedesignedAct1($"WOLLSTONECRAFT_ADMISSION:{run.Rng.Seed}:1");
+                if (!WollstonecraftAdmissionFlow.IsRouteConsistent(act1, journey)) return null;
+                shared.WollstonecraftAdmission = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 ? Wollstonecraft.");
+                return canonical;
+            }
+
+            // Act 2 fixed boundary (default main line for Equality stone).
+            if (FixedEntryScope.Active && run.CurrentActIndex == 1)
+            {
+                var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
+                    ? saved
+                    : WollstonecraftAdmissionState.CreateRedesignedAct2($"WOLLSTONECRAFT_ADMISSION:{run.Rng.Seed}:2");
+                if (!WollstonecraftAdmissionFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.WollstonecraftAdmission = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Wollstonecraft.");
+                return canonical;
+            }
+
+            return null;
+        }
+
+        // Legacy flow (Version == 1).
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

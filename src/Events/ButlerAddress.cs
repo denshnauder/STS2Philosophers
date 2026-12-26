@@ -241,6 +241,13 @@ public sealed class ButlerAddress : EventModel
         else Log.Error($"[STS2Philosophers] {reason}");
     }
 
-    private MegaCrit.Sts2.Core.Localization.LocString PageDescription(ButlerAddressState state) =>
-        L10NLookup($"{LocalizationRoot}.pages.{ButlerAddressFlow.DescriptionKey(state)}.description");
+    private MegaCrit.Sts2.Core.Localization.LocString PageDescription(ButlerAddressState state)
+    {
+        string key = ButlerAddressFlow.DescriptionKey(state);
+        if (state.IsRedesigned && state.Stage == ButlerAddressStage.RedesignedA && state.FromBeauvoirOrFoucault)
+        {
+            key = "REDESIGNED_A_ALT";
+        }
+        return L10NLookup($"{LocalizationRoot}.pages.{key}.description");
+    }
 }

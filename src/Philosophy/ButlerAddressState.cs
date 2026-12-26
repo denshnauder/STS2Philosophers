@@ -61,6 +61,7 @@ internal sealed class ButlerAddressState : IJsonOnDeserialized, IEventGoldCostSt
     public bool CostAttempted { get; set; }
     /// <summary>True when this room follows Lacan's 190/191 line instead of Beauvoir's 193/194.</summary>
     public bool FromLacan { get; set; }
+    public bool FromBeauvoirOrFoucault { get; set; }
     public bool CostPaid { get; set; }
     public decimal CostGoldBefore { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
     public decimal CostGoldAfter { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
@@ -80,12 +81,13 @@ internal sealed class ButlerAddressState : IJsonOnDeserialized, IEventGoldCostSt
 
     public static ButlerAddressState Create(string instanceId) => new() { InstanceId = instanceId };
 
-    public static ButlerAddressState CreateRedesignedAct3(string instanceId) => new()
+    public static ButlerAddressState CreateRedesignedAct3(string instanceId, bool fromBeauvoirOrFoucault = false) => new()
     {
         Version = RedesignedVersion,
         InstanceId = instanceId,
         ActIndex = 3,
-        FromLacan = true,
+        FromLacan = !fromBeauvoirOrFoucault,
+        FromBeauvoirOrFoucault = fromBeauvoirOrFoucault,
         Stage = ButlerAddressStage.RedesignedA,
         PendingAction = ButlerAddressAction.None,
         ConfirmedActions = [],
@@ -117,7 +119,7 @@ internal sealed class ButlerAddressState : IJsonOnDeserialized, IEventGoldCostSt
                 || PendingAction != ButlerAddressAction.None
                     && !ButlerAddressFlow.Options(Stage).Contains(PendingAction))
                 return false;
-            var redesignedReplay = CreateRedesignedAct3(InstanceId);
+            var redesignedReplay = CreateRedesignedAct3(InstanceId, FromBeauvoirOrFoucault);
             foreach (ButlerAddressAction action in ConfirmedActions)
             {
                 if (redesignedReplay.Closed || !ButlerAddressFlow.Options(redesignedReplay.Stage).Contains(action))

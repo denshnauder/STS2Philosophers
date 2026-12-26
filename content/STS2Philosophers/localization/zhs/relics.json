@@ -332,5 +332,8 @@
   "ROUSSEAU_UNCARVED_STONE.empirical.selectionPrompt": "检视抽牌堆顶2张牌：可选择至多1张弃置并获得1层再生",
   "ROUSSEAU_UNCARVED_STONE.preparedness.suffix": "（备患）",
   "ROUSSEAU_UNCARVED_STONE.preparedness.body": "每场战斗开始时获得1层缓冲与6点格挡；每回合结束时，可保留至多1张技能牌至下回合。",
-  "ROUSSEAU_UNCARVED_STONE.preparedness.selectionPrompt": "选择至多1张技能牌保留至下回合"
+  "ROUSSEAU_UNCARVED_STONE.preparedness.selectionPrompt": "选择至多1张技能牌保留至下回合",
+  "WOLLSTONECRAFT_CO_SEAT_PASS.title": "同席入学证",
+  "WOLLSTONECRAFT_CO_SEAT_PASS.description": "每次卡牌奖励中的所有候选牌均已升级；每回合你首次打出未升级的牌时，将其在本场战斗中升级并抽1张牌。",
+  "WOLLSTONECRAFT_CO_SEAT_PASS.flavor": "门外那块分席木牌被拆掉之后，同一张长案前的算筹才算真正公允。"
 }

@@ -11,6 +11,7 @@ internal static class RousseauStoneChecks
         CheckEmpirical();
         CheckPreparedness();
         CheckActOneFlow();
+        CheckEqualityBranch();
     }
 
     private static void CheckVariantsParse()
@@ -84,6 +85,47 @@ internal static class RousseauStoneChecks
         Assert(PhilosophersGazeFlowPolicy.TryGetTransition(PhilosophersGazePage.ROUSSEAU_M2, PhilosophersGazeOption.RousseauF, out var t5) && t5.Destination == PhilosophersGazePage.ROUSSEAU_F, "M2 -> F.");
         Assert(PhilosophersGazeFlowPolicy.TryGetTransition(PhilosophersGazePage.ROUSSEAU_B, PhilosophersGazeOption.RousseauStoneEquality, out var t6) && t6.Effect == PhilosophersGazeEffect.ObtainRousseauStoneEquality, "B -> Equality.");
         Assert(PhilosophersGazeFlowPolicy.TryGetTransition(PhilosophersGazePage.ROUSSEAU_F, PhilosophersGazeOption.RousseauDeclineStone, out var t7) && t7.Effect == PhilosophersGazeEffect.None, "Decline grants nothing.");
+    }
+
+    private static void CheckEqualityBranch()
+    {
+        var pass = new WollstonecraftCoSeatPassState();
+        pass.BeginCombat();
+        pass.BeginTurn();
+        Assert(!pass.TryClaimFirstUnupgradedPlay(isUpgraded: true), "Upgraded card must not trigger Co-Seat Pass.");
+        Assert(pass.TryClaimFirstUnupgradedPlay(isUpgraded: false), "First unupgraded card must trigger Co-Seat Pass.");
+        Assert(!pass.TryClaimFirstUnupgradedPlay(isUpgraded: false), "Second unupgraded card same turn must not trigger.");
+        pass.BeginTurn();
+        Assert(pass.TryClaimFirstUnupgradedPlay(isUpgraded: false), "Next turn resets Co-Seat Pass.");
+
+        // Act 1 ? Wollstonecraft -> Beauvoir Act 2
+        var w1 = WollstonecraftAdmissionState.CreateRedesignedAct1("WOLLSTONECRAFT_ADMISSION:1:1");
+        Assert(w1.IsUsable(), "Act 1 Wollstonecraft initial state usable.");
+        Assert(WollstonecraftAdmissionFlow.TryPrepare(w1, WollstonecraftAdmissionAction.ChooseTearSplitExams), "Act 1 A -> B.");
+        WollstonecraftAdmissionFlow.Apply(w1, w1.PendingAction);
+        Assert(WollstonecraftAdmissionFlow.TryPrepare(w1, WollstonecraftAdmissionAction.ConfirmAct1CoSeatPass), "Act 1 B -> confirm.");
+        WollstonecraftAdmissionFlow.Apply(w1, w1.PendingAction);
+        Assert(w1.Closed && w1.GrantsCoSeatPass && w1.OpensBeauvoirAct2 && !w1.OpensBeauvoirAct3 && w1.IsUsable(), "Act 1 confirm state.");
+
+        // Act 2 fixed Wollstonecraft -> Beauvoir Act 3 (both B and C)
+        var w2 = WollstonecraftAdmissionState.CreateRedesignedAct2("WOLLSTONECRAFT_ADMISSION:2:2");
+        Assert(WollstonecraftAdmissionFlow.TryPrepare(w2, WollstonecraftAdmissionAction.ChooseFundCatchup), "Act 2 A -> C.");
+        WollstonecraftAdmissionFlow.Apply(w2, w2.PendingAction);
+        Assert(WollstonecraftAdmissionFlow.TryPrepare(w2, WollstonecraftAdmissionAction.ConfirmAct2CatchupAdopt), "Act 2 C -> adopt.");
+        WollstonecraftAdmissionFlow.Apply(w2, w2.PendingAction);
+        Assert(w2.Closed && !w2.GrantsCoSeatPass && w2.OpensBeauvoirAct3 && w2.IsUsable(), "Act 2 C opens Beauvoir Act 3 keeping stone.");
+
+        // Act 2 fixed Beauvoir -> Butler Act 3
+        var b2 = BeauvoirOtherState.CreateRedesignedAct2("BEAUVOIR_OTHER:1:2");
+        Assert(BeauvoirOtherFlow.TryPrepare(b2, BeauvoirOtherAction.ChooseAuditRollCall), "Beauvoir Act 2 A -> B.");
+        BeauvoirOtherFlow.Apply(b2, b2.PendingAction);
+        Assert(BeauvoirOtherFlow.TryPrepare(b2, BeauvoirOtherAction.ConfirmShiftToNormRepetition), "Beauvoir Act 2 B -> confirm.");
+        BeauvoirOtherFlow.Apply(b2, b2.PendingAction);
+        Assert(b2.Closed && b2.GrantsTwoSignatures && b2.OpensButlerAct3 && b2.IsUsable(), "Beauvoir Act 2 opens Butler Act 3.");
+
+        // Act 3 Butler alt opening
+        var bt = ButlerAddressState.CreateRedesignedAct3("BUTLER_ADDRESS:1:3", fromBeauvoirOrFoucault: true);
+        Assert(bt.FromBeauvoirOrFoucault && !bt.FromLacan && bt.IsUsable(), "Butler alt opening usable.");
     }
 
     private static void Assert(bool condition, string message)

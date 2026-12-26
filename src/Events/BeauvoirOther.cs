@@ -117,7 +117,9 @@ public sealed class BeauvoirOther : EventModel
     {
         if (!ReferenceEquals(shared.BeauvoirOther, state) || shared.WesternJourney is not { } journey)
             return false;
-        bool grantsSignatures = state.IsRedesigned && state.PendingAction == BeauvoirOtherAction.ConfirmRecordSubjectSituation;
+        bool grantsSignatures = state.IsRedesigned && state.PendingAction is
+            BeauvoirOtherAction.ConfirmRecordSubjectSituation
+            or BeauvoirOtherAction.ConfirmShiftToNormRepetition;
         if (!BeauvoirOtherFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
             return false;
         if (grantsSignatures && !await EnsureTwoSignaturesGrantedAsync())
@@ -130,7 +132,9 @@ public sealed class BeauvoirOther : EventModel
         if (Owner is null) return false;
         if (Owner.GetRelicById(ModelDb.GetId<BeauvoirTwoSignatures>()) is not null)
             return true;
-        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<MerleauPontyBlindCane>())
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<WollstonecraftCoSeatPass>())
+            ?? Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>())
+            ?? Owner.GetRelicById(ModelDb.GetId<MerleauPontyBlindCane>())
             ?? Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);
@@ -152,7 +156,11 @@ public sealed class BeauvoirOther : EventModel
         return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
-    private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 2);
+    private static int ActiveActIndex(RunState run) =>
+        PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) && shared?.BeauvoirOther is { } state
+            ? Math.Clamp(state.ActIndex, 2, 3) - 1 : 2;
+
+    private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, ActiveActIndex(run));
 
     private void ShowConfirmedState(BeauvoirOtherState state)
     {
@@ -174,7 +182,8 @@ public sealed class BeauvoirOther : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{BeauvoirOtherFlow.StageKey(stage)}.options.{OptionKey(action, variant)}",
-                action == BeauvoirOtherAction.ConfirmRecordSubjectSituation
+                action is BeauvoirOtherAction.ConfirmRecordSubjectSituation
+                    or BeauvoirOtherAction.ConfirmShiftToNormRepetition
                     ? HoverTipFactory.FromRelic<BeauvoirTwoSignatures>()
                     : Array.Empty<IHoverTip>()))
             .ToArray();
@@ -208,7 +217,7 @@ public sealed class BeauvoirOther : EventModel
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.BeauvoirOther is { } state && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3"
+            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:{state.ActIndex}"
             && BeauvoirOtherFlow.IsRouteConsistent(state, journey)) return state;
         return null;
     }
@@ -227,7 +236,11 @@ public sealed class BeauvoirOther : EventModel
     private MegaCrit.Sts2.Core.Localization.LocString PageDescription(BeauvoirOtherState state)
     {
         string key = BeauvoirOtherFlow.DescriptionKey(state);
-        if (!state.IsRedesigned)
+        if (state.IsRedesigned && state.Stage == BeauvoirOtherStage.RedesignedA && state.FromWollstonecraftOrSartre)
+        {
+            key = "REDESIGNED_A_ALT";
+        }
+        else if (!state.IsRedesigned)
         {
             string variant = SourceVariant();
             if (variant.Length > 0 && key is "INVITATION" or "RESULT_KEPT")

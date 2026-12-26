@@ -79,6 +79,7 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, LeviStraussWovenSpline>();
         ModHelper.AddModelToPool<EventRelicPool, DerridaMarginPencil>();
         ModHelper.AddModelToPool<EventRelicPool, RousseauUncarvedStone>();
+        ModHelper.AddModelToPool<EventRelicPool, WollstonecraftCoSeatPass>();
 
         if (Interlocked.Exchange(ref _harmonyInitialized, 1) == 0)
         {
