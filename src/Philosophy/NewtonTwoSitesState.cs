@@ -5,13 +5,23 @@ namespace STS2Philosophers;
 internal enum NewtonTwoSitesStage
 {
     Invitation, SiteChoice, FirstReading, OtherSite, Decision,
-    ResultConditional, ResultRechecked, ResultLocal, ResultDeclined
+    ResultConditional, ResultRechecked, ResultLocal, ResultDeclined,
+    // ENC-236 redesigned Act 2 fixed pages (Version == 2).
+    Act2BatteryWharf, Act2DropExperiment, Act2TideShipping, Act2Decline,
+    // ENC-236 redesigned Act 3 fixed pages (Version == 3).
+    Act3BatteryWharf, Act3DropExperiment, Act3TideShipping, Act3Decline,
 }
 
 internal enum NewtonTwoSitesAction
 {
     None, Accept, Decline, MeasureDrop, MeasureTide, RecordError,
-    RevealOther, ConditionRelation, RecheckOtherSite, KeepLocal, Leave
+    RevealOther, ConditionRelation, RecheckOtherSite, KeepLocal, Leave,
+    // ENC-236 redesigned Act 2 fixed actions (Version == 2).
+    ChooseAct2Drop, ChooseAct2Tide, ChooseAct2Decline,
+    TakeTideRulerAct2, DeclineAct2B, GainTideGoldAct2, DeclineAct2C, DeclineAct2D,
+    // ENC-236 redesigned Act 3 fixed actions (Version == 3).
+    ChooseAct3Drop, ChooseAct3Tide, ChooseAct3Decline,
+    TakeTideRulerAct3, DeclineAct3B, GainTideGoldAct3, DeclineAct3D,
 }
 
 internal enum NewtonSite { None, Drop, Tide }
@@ -21,6 +31,8 @@ internal enum NewtonDisposition { None, Conditional, Rechecked, Local }
 // ENC-128 event state and pure replay flow.
 internal sealed class NewtonTwoSitesState : IJsonOnDeserialized
 {
+    public const int RedesignedAct2Version = 2;
+    public const int RedesignedAct3Version = 3;
     public const string SourceNodeId = "SOCRATES__KNOWLEDGE_AND_DOUBT__CORE";
     public const string AdoptedNodeId = "ISAAC_NEWTON__KNOWLEDGE_AND_DOUBT__CORE";
     public const string CompletionEdgeId = "WESTERN_EDGE_049";
@@ -41,6 +53,7 @@ internal sealed class NewtonTwoSitesState : IJsonOnDeserialized
     public NewtonDisposition Disposition { get; set; } = NewtonDisposition.None;
     public bool FixedSlotResolved { get; set; }
     public bool EdgeCommitted { get; set; }
+    public bool GoldRewardApplied { get; set; }
 
     private bool? _closed;
     public bool Closed
@@ -48,6 +61,33 @@ internal sealed class NewtonTwoSitesState : IJsonOnDeserialized
         get => _closed ?? false;
         set => _closed = value;
     }
+
+    [JsonIgnore] public bool IsRedesignedAct2 => Version == RedesignedAct2Version;
+    [JsonIgnore] public bool IsRedesignedAct3 => Version == RedesignedAct3Version;
+    [JsonIgnore] public bool IsRedesigned => IsRedesignedAct2 || IsRedesignedAct3;
+    [JsonIgnore] public bool GrantsTideRuler => Closed && ConfirmedActions is not null
+        && ((IsRedesignedAct2 && ConfirmedActions.Contains(NewtonTwoSitesAction.TakeTideRulerAct2))
+            || (IsRedesignedAct3 && ConfirmedActions.Contains(NewtonTwoSitesAction.TakeTideRulerAct3)));
+    [JsonIgnore] public bool NeedsGoldReward => Closed && !GoldRewardApplied && ConfirmedActions is not null
+        && ((IsRedesignedAct2 && ConfirmedActions.Contains(NewtonTwoSitesAction.GainTideGoldAct2))
+            || (IsRedesignedAct3 && ConfirmedActions.Contains(NewtonTwoSitesAction.GainTideGoldAct3)));
+    [JsonIgnore] public bool OpensKuhnAndPopper => IsRedesignedAct2 && Closed && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(NewtonTwoSitesAction.TakeTideRulerAct2)
+            || ConfirmedActions.Contains(NewtonTwoSitesAction.GainTideGoldAct2));
+
+    public static NewtonTwoSitesState CreateRedesignedAct2(string instanceId) => new()
+    {
+        Version = RedesignedAct2Version, InstanceId = instanceId, EarlyBacon = true, ActIndex = 2,
+        Stage = NewtonTwoSitesStage.Act2BatteryWharf, PendingAction = NewtonTwoSitesAction.None,
+        ConfirmedActions = new(), Closed = false,
+    };
+
+    public static NewtonTwoSitesState CreateRedesignedAct3(string instanceId) => new()
+    {
+        Version = RedesignedAct3Version, InstanceId = instanceId, EarlyBacon = false, ActIndex = 3,
+        Stage = NewtonTwoSitesStage.Act3BatteryWharf, PendingAction = NewtonTwoSitesAction.None,
+        ConfirmedActions = new(), Closed = false,
+    };
 
     public static NewtonTwoSitesState Create(string instanceId, string sextusId, string descartesId) => new()
     {
@@ -103,6 +143,21 @@ internal sealed class NewtonTwoSitesState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (Version is RedesignedAct2Version or RedesignedAct3Version)
+        {
+            if (_closed is null || string.IsNullOrWhiteSpace(InstanceId) || ConfirmedActions is null
+                || ConfirmedActions.Count > 2 || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction))
+                return false;
+            var r = Version == RedesignedAct2Version ? CreateRedesignedAct2(InstanceId) : CreateRedesignedAct3(InstanceId);
+            foreach (var action in ConfirmedActions)
+            {
+                if (r.Closed || !NewtonTwoSitesFlow.Options(r.Stage).Contains(action)) return false;
+                NewtonTwoSitesFlow.Apply(r, action);
+            }
+            return r.Stage == Stage && r.Closed == Closed
+                && (PendingAction == NewtonTwoSitesAction.None
+                    || (!Closed && NewtonTwoSitesFlow.Options(Stage).Contains(PendingAction)));
+        }
         if (Version != 1 || _closed is null) return false;
         if (string.IsNullOrWhiteSpace(InstanceId)) return false;
         if (!EarlyBacon && (string.IsNullOrWhiteSpace(SextusInstanceId)

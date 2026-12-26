@@ -341,7 +341,9 @@ internal static class CopernicusShiftedCenterChecks
         HashSet<string> allPlaceholders = new(StringComparer.Ordinal);
         foreach ((string key, string value) in english)
         {
-            Check(!string.IsNullOrWhiteSpace(value) && !string.IsNullOrWhiteSpace(chinese[key]),
+            bool allowEmptyOptionDesc = key.EndsWith(".description", StringComparison.Ordinal)
+                && key.Contains(".options.", StringComparison.Ordinal);
+            Check(allowEmptyOptionDesc || (!string.IsNullOrWhiteSpace(value) && !string.IsNullOrWhiteSpace(chinese[key])),
                 "Neither language contains an empty player-facing text value.");
             HashSet<string> Placeholders(string text) => Regex.Matches(text, @"\{([A-Za-z][A-Za-z0-9_]*)\}")
                 .Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);

@@ -6,11 +6,16 @@ internal enum GalileoMeasuredPracticeStage
 {
     Invitation, FirstMeasure, SecondShort, SecondLong, Compare, Calibrated, Decision,
     ResultAdopted, ResultRaw, ResultKept, ResultDeclined,
+    // ENC-236 redesigned Act 2 question pages (Version == 2).
+    CityWallTelescope, CalibratedRetest, RawObservations, LeaveCityWall,
 }
 internal enum GalileoMeasuredPracticeAction
 {
     None, AcceptInvitation, DeclineInvitation, ShortFirst, LongFirst, TakeRemaining,
     CheckClock, PublishRaw, RepeatCorrected, AdoptProtocol, KeepOld, Leave,
+    // ENC-236 redesigned Act 2 question actions (Version == 2).
+    CalibrateTelescope, PublishRawSketches, LeaveCityWall,
+    TakeInclinedRuler, DeclineFromB, UpgradeCardForRaw, DeclineFromD,
 }
 internal enum GalileoMeasuredSegment { Short, Long }
 
@@ -24,6 +29,7 @@ internal sealed record GalileoMeasuredReading
 
 internal sealed class GalileoMeasuredPracticeState : IJsonOnDeserialized
 {
+    public const int RedesignedVersion = 2;
     private bool? _closed;
     private bool? _adopted;
     public int Version { get; set; }
@@ -35,13 +41,28 @@ internal sealed class GalileoMeasuredPracticeState : IJsonOnDeserialized
     public List<GalileoMeasuredPracticeAction> ConfirmedActions { get; set; } = null!;
     public List<GalileoMeasuredReading> Measurements { get; set; } = null!;
     public int? StationaryTicks { get; set; }
+    public bool UpgradeApplied { get; set; }
     public bool Adopted { get => _adopted ?? false; set => _adopted = value; }
     public bool Closed { get => _closed ?? false; set => _closed = value; }
+
+    [JsonIgnore] public bool IsRedesigned => Version == RedesignedVersion;
+    [JsonIgnore] public bool GrantsInclinedRuler => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(GalileoMeasuredPracticeAction.TakeInclinedRuler);
+    [JsonIgnore] public bool NeedsCardUpgrade => IsRedesigned && Closed && !UpgradeApplied && ConfirmedActions is not null
+        && ConfirmedActions.Contains(GalileoMeasuredPracticeAction.UpgradeCardForRaw);
 
     public static GalileoMeasuredPracticeState Create(string id, string democritusId, string empedoclesId) => new()
     {
         Version = 1, InstanceId = id, DemocritusInstanceId = democritusId,
         EmpedoclesInstanceId = empedoclesId, Stage = GalileoMeasuredPracticeStage.Invitation,
+        PendingAction = GalileoMeasuredPracticeAction.None, ConfirmedActions = [], Measurements = [],
+        Adopted = false, Closed = false,
+    };
+
+    public static GalileoMeasuredPracticeState CreateRedesigned(string id) => new()
+    {
+        Version = RedesignedVersion, InstanceId = id,
+        Stage = GalileoMeasuredPracticeStage.CityWallTelescope,
         PendingAction = GalileoMeasuredPracticeAction.None, ConfirmedActions = [], Measurements = [],
         Adopted = false, Closed = false,
     };
@@ -56,6 +77,21 @@ internal sealed class GalileoMeasuredPracticeState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (Version == RedesignedVersion)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || !_closed.HasValue || !_adopted.HasValue
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || ConfirmedActions is null
+                || ConfirmedActions.Count > 2) return false;
+            var r = CreateRedesigned(InstanceId);
+            foreach (var action in ConfirmedActions)
+            {
+                if (r.Closed || !GalileoMeasuredPracticeFlow.Options(r.Stage).Contains(action)) return false;
+                GalileoMeasuredPracticeFlow.Apply(r, action);
+            }
+            return Stage == r.Stage && Closed == r.Closed
+                && (PendingAction == GalileoMeasuredPracticeAction.None
+                    || !Closed && GalileoMeasuredPracticeFlow.Options(Stage).Contains(PendingAction));
+        }
         if (Version != 1 || string.IsNullOrWhiteSpace(InstanceId) || string.IsNullOrWhiteSpace(DemocritusInstanceId)
             || string.IsNullOrWhiteSpace(EmpedoclesInstanceId) || !_closed.HasValue || !_adopted.HasValue
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || ConfirmedActions is null
@@ -85,6 +121,10 @@ internal static class GalileoMeasuredPracticeFlow
         GalileoMeasuredPracticeStage.Calibrated => [GalileoMeasuredPracticeAction.RepeatCorrected],
         GalileoMeasuredPracticeStage.Decision => [GalileoMeasuredPracticeAction.AdoptProtocol, GalileoMeasuredPracticeAction.KeepOld],
         >= GalileoMeasuredPracticeStage.ResultAdopted and <= GalileoMeasuredPracticeStage.ResultDeclined => [GalileoMeasuredPracticeAction.Leave],
+        GalileoMeasuredPracticeStage.CityWallTelescope => [GalileoMeasuredPracticeAction.CalibrateTelescope, GalileoMeasuredPracticeAction.PublishRawSketches, GalileoMeasuredPracticeAction.LeaveCityWall],
+        GalileoMeasuredPracticeStage.CalibratedRetest => [GalileoMeasuredPracticeAction.TakeInclinedRuler, GalileoMeasuredPracticeAction.DeclineFromB],
+        GalileoMeasuredPracticeStage.RawObservations => [GalileoMeasuredPracticeAction.UpgradeCardForRaw],
+        GalileoMeasuredPracticeStage.LeaveCityWall => [GalileoMeasuredPracticeAction.DeclineFromD],
         _ => [],
     };
 
@@ -118,6 +158,14 @@ internal static class GalileoMeasuredPracticeFlow
                 state.Adopted = true; state.Stage = GalileoMeasuredPracticeStage.ResultAdopted; break;
             case GalileoMeasuredPracticeAction.KeepOld: state.Stage = GalileoMeasuredPracticeStage.ResultKept; break;
             case GalileoMeasuredPracticeAction.Leave: state.Closed = true; break;
+            case GalileoMeasuredPracticeAction.CalibrateTelescope: state.Stage = GalileoMeasuredPracticeStage.CalibratedRetest; break;
+            case GalileoMeasuredPracticeAction.PublishRawSketches: state.Stage = GalileoMeasuredPracticeStage.RawObservations; break;
+            case GalileoMeasuredPracticeAction.LeaveCityWall: state.Stage = GalileoMeasuredPracticeStage.LeaveCityWall; break;
+            case GalileoMeasuredPracticeAction.TakeInclinedRuler:
+            case GalileoMeasuredPracticeAction.DeclineFromB:
+            case GalileoMeasuredPracticeAction.UpgradeCardForRaw:
+            case GalileoMeasuredPracticeAction.DeclineFromD:
+                state.Closed = true; break;
         }
         state.ConfirmedActions.Add(action); state.PendingAction = GalileoMeasuredPracticeAction.None;
     }

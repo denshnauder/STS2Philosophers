@@ -101,6 +101,10 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, EmpedoclesFourRootsBox>();
         ModHelper.AddModelToPool<EventRelicPool, EpicurusBreadKnife>();
         ModHelper.AddModelToPool<EventRelicPool, AnaxagorasMixtureVial>();
+        ModHelper.AddModelToPool<EventRelicPool, CopernicusHeliocentricAstrolabe>();
+        ModHelper.AddModelToPool<EventRelicPool, GalileoInclinedRuler>();
+        ModHelper.AddModelToPool<EventRelicPool, NewtonTideRuler>();
+        ModHelper.AddModelToPool<EventRelicPool, PopperFalsificationCard>();
 
         if (Interlocked.Exchange(ref _harmonyInitialized, 1) == 0)
         {

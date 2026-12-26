@@ -166,7 +166,8 @@ public sealed class BaconSampleLedger : EventModel
         if (Owner is null) return false;
         if (Owner.GetRelicById(ModelDb.GetId<BaconCounterexampleBox>()) is not null)
             return true;
-        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>());
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SocratesQuestionCup>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);
         BaconCounterexampleBox box = (BaconCounterexampleBox)ModelDb.Relic<BaconCounterexampleBox>().ToMutable();
@@ -265,10 +266,14 @@ public sealed class BaconSampleLedger : EventModel
         else Log.Error($"[STS2Philosophers] {reason}");
     }
 
-    private MegaCrit.Sts2.Core.Localization.LocString PageDescription(BaconSampleLedgerState state) =>
-        state.Inspecting
-            ? L10NLookup($"DIDEROT_PRACTICE.pages.{DiderotPracticeFlow.DescriptionKey(state.Diderot!)}.description")
-            : L10NLookup($"{LocalizationRoot}.pages.{BaconSampleLedgerFlow.DescriptionKey(state)}.description");
+    private MegaCrit.Sts2.Core.Localization.LocString PageDescription(BaconSampleLedgerState state)
+    {
+        if (state.Inspecting)
+            return L10NLookup($"DIDEROT_PRACTICE.pages.{DiderotPracticeFlow.DescriptionKey(state.Diderot!)}.description");
+        string key = BaconSampleLedgerFlow.DescriptionKey(state);
+        if (state.IsSocratesLine) key = "SOCRATES_" + key;
+        return L10NLookup($"{LocalizationRoot}.pages.{key}.description");
+    }
 
     private async Task ChooseDiderot(BaconSampleLedgerState expectedState, string expectedInstanceId,
         DiderotPracticeStage expectedStage, int expectedActionCount, DiderotPracticeAction action)

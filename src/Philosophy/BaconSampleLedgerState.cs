@@ -62,23 +62,40 @@ internal sealed class BaconSampleLedgerState : IJsonOnDeserialized
     public bool IsRedesigned => Version == RedesignedVersion;
 
     [JsonIgnore]
+    public bool IsSocratesLine => IsRedesigned && string.Equals(OckhamInstanceId, "SOCRATES_VERIFY", StringComparison.Ordinal);
+
+    [JsonIgnore]
     public bool GrantsCounterexampleBox => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
         && (ConfirmedActions.Contains(BaconSampleLedgerAction.ConfirmAct1CounterexampleBox)
             || ConfirmedActions.Contains(BaconSampleLedgerAction.ConfirmAct2CounterexampleBox));
 
     [JsonIgnore]
-    public bool OpensComteAct2 => IsRedesigned && ActIndex == 1 && Closed && EdgeCommitted
+    public bool OpensComteAct2 => IsRedesigned && !IsSocratesLine && ActIndex == 1 && Closed && EdgeCommitted
         && ConfirmedActions is not null
         && ConfirmedActions.Contains(BaconSampleLedgerAction.ConfirmAct1CounterexampleBox);
 
     [JsonIgnore]
-    public bool OpensComteAct3 => IsRedesigned && ActIndex == 2 && Closed && EdgeCommitted
+    public bool OpensComteAct3 => IsRedesigned && !IsSocratesLine && ActIndex == 2 && Closed && EdgeCommitted
         && ConfirmedActions is not null
         && (ConfirmedActions.Contains(BaconSampleLedgerAction.ConfirmAct2CounterexampleBox)
             || ConfirmedActions.Contains(BaconSampleLedgerAction.ConfirmAct2ColdWaterArchive));
 
     [JsonIgnore]
     public bool OpensDiderotPool => OpensComteAct3;
+
+    [JsonIgnore]
+    public bool OpensNewtonAct2 => IsSocratesLine && ActIndex == 1 && Closed && EdgeCommitted
+        && ConfirmedActions is not null
+        && ConfirmedActions.Contains(BaconSampleLedgerAction.ConfirmAct1CounterexampleBox);
+
+    [JsonIgnore]
+    public bool OpensNewtonAct3 => IsSocratesLine && ActIndex == 2 && Closed && EdgeCommitted
+        && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(BaconSampleLedgerAction.ConfirmAct2CounterexampleBox)
+            || ConfirmedActions.Contains(BaconSampleLedgerAction.ConfirmAct2ColdWaterArchive));
+
+    [JsonIgnore]
+    public bool OpensCopernicusAndGalileoPool => OpensNewtonAct3;
 
     public static BaconSampleLedgerState Create(string instanceId, string ockhamInstanceId) =>
         CreateAt(instanceId, 3, ockhamInstanceId);
@@ -101,6 +118,20 @@ internal sealed class BaconSampleLedgerState : IJsonOnDeserialized
     public static BaconSampleLedgerState CreateRedesignedAct2(string instanceId) => new()
     {
         Version = RedesignedVersion, ActIndex = 2, InstanceId = instanceId, OckhamInstanceId = "ROUSSEAU_EMPIRICAL",
+        Stage = BaconSampleLedgerStage.RedesignedAct2A, PendingAction = BaconSampleLedgerAction.None,
+        ConfirmedActions = [], Samples = [], Closed = false,
+    };
+
+    public static BaconSampleLedgerState CreateRedesignedSocratesAct1(string instanceId) => new()
+    {
+        Version = RedesignedVersion, ActIndex = 1, InstanceId = instanceId, OckhamInstanceId = "SOCRATES_VERIFY",
+        Stage = BaconSampleLedgerStage.RedesignedAct1A, PendingAction = BaconSampleLedgerAction.None,
+        ConfirmedActions = [], Samples = [], Closed = false,
+    };
+
+    public static BaconSampleLedgerState CreateRedesignedSocratesAct2(string instanceId) => new()
+    {
+        Version = RedesignedVersion, ActIndex = 2, InstanceId = instanceId, OckhamInstanceId = "SOCRATES_VERIFY",
         Stage = BaconSampleLedgerStage.RedesignedAct2A, PendingAction = BaconSampleLedgerAction.None,
         ConfirmedActions = [], Samples = [], Closed = false,
     };

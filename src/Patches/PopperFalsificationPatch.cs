@@ -35,6 +35,21 @@ internal static class PopperFalsificationPatch
         int actIndex = run.CurrentActIndex == 1 ? 2 : 3;
         PopperFalsificationState? saved = shared.PopperFalsification;
         if (saved is { Closed: true } || saved is not null && !saved.IsUsable()) return null;
+
+        // ENC-236: Redesigned Act 2 question after Act 2 Newton (holding BaconCounterexampleBox or NewtonTideRuler).
+        if (!FixedEntryScope.Active
+            && run.CurrentActIndex == 1
+            && shared.NewtonTwoSites is { IsRedesignedAct2: true, OpensKuhnAndPopper: true }
+            && run.Players[0].Relics.Any(r => r is BaconCounterexampleBox or NewtonTideRuler))
+        {
+            var redesigned = saved is { IsRedesigned: true }
+                ? saved
+                : PopperFalsificationState.CreateRedesignedAct2($"POPPER_FALSIFICATION:{run.Rng.Seed}:2");
+            if (!redesigned.IsUsable()) return null;
+            shared.PopperFalsification = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Popper Act 2 question.");
+            return canonical;
+        }
         var candidate = saved is not null && saved.ActIndex == actIndex
             ? saved
             : PopperFalsificationState.CreateAt($"POPPER_FALSIFICATION:{run.Rng.Seed}:{actIndex}", actIndex);

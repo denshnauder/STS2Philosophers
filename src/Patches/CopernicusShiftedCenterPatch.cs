@@ -23,6 +23,23 @@ internal static class CopernicusShiftedCenterPatch
         if (run.VisitedEventIds.Contains(canonical.Id)) return null;
         var player = run.Players.Count == 1 ? run.Players[0] : null;
         string id = $"COPERNICUS_SHIFTED_CENTER:{run.Rng.Seed}:2";
+
+        // ENC-236: Redesigned Act 2 question after Socrates Act 2 Bacon (holding BaconCounterexampleBox or SocratesQuestionCup).
+        if (!FixedEntryScope.Active
+            && run.CurrentActIndex == 1
+            && player is not null
+            && shared.BaconSampleLedger is { IsSocratesLine: true, OpensCopernicusAndGalileoPool: true }
+            && player.Relics.Any(r => r is BaconCounterexampleBox or SocratesQuestionCup))
+        {
+            if (saved is { Closed: true }) return null;
+            CopernicusShiftedCenterState redesigned = saved is { IsRedesigned: true }
+                ? saved
+                : CopernicusShiftedCenterState.CreateRedesigned(id);
+            if (!redesigned.IsUsable()) return null;
+            shared.CopernicusShiftedCenter = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Copernicus Act 2 question.");
+            return canonical;
+        }
         bool captured = CopernicusNativeTravel.TryCaptureQuestion(run, out var fork);
         bool Consistent(CopernicusShiftedCenterState state) => state.InstanceId == id && journey is not null
             && democritus is not null && empedocles is not null && CopernicusShiftedCenterFlow.IsRouteConsistent(

@@ -46,6 +46,20 @@ internal static class KuhnParadigmPatch
             Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Kuhn after Act 2 Comte.");
             return canonical;
         }
+
+        // ENC-236: Redesigned Act 3 fixed Kuhn after Act 2 Newton (holding NewtonTideRuler, PopperFalsificationCard, or BaconCounterexampleBox).
+        if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
+            && shared.NewtonTwoSites is { IsRedesignedAct2: true, OpensKuhnAndPopper: true }
+            && run.Players[0].Relics.Any(r => r is NewtonTideRuler or PopperFalsificationCard or BaconCounterexampleBox))
+        {
+            var act3 = saved is { IsRedesigned: true }
+                ? saved
+                : KuhnParadigmState.CreateRedesignedAct3($"KUHN_PARADIGM:{run.Rng.Seed}:3", KuhnParadigmState.NewtonCompletionEdgeId);
+            if (!KuhnParadigmFlow.IsRouteConsistent(act3, journey)) return null;
+            shared.KuhnParadigm = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Kuhn after Act 2 Newton.");
+            return canonical;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = 3;

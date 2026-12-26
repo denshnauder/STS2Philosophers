@@ -43,6 +43,45 @@ internal static class NewtonTwoSitesPatch
             return null;
         }
 
+        // ENC-236: Redesigned Act 2 fixed Newton after Socrates Act 1 Bacon turn (holding BaconCounterexampleBox).
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 1
+            && canonical is not null
+            && player is not null
+            && shared.BaconSampleLedger is { IsSocratesLine: true, OpensNewtonAct2: true }
+            && player.GetRelicById(ModelDb.GetId<BaconCounterexampleBox>()) is not null)
+        {
+            if (saved is { Closed: true }) return null;
+            string act2Id = $"NEWTON_TWO_SITES:{run.Rng.Seed}:2";
+            NewtonTwoSitesState act2 = saved is { IsRedesignedAct2: true }
+                ? saved
+                : NewtonTwoSitesState.CreateRedesignedAct2(act2Id);
+            if (!act2.IsUsable()) return null;
+            shared.NewtonTwoSites = act2;
+            Log.Info("[STS2Philosophers] Presenting redesigned Newton Act 2 fixed.");
+            return canonical;
+        }
+
+        // ENC-236: Redesigned Act 3 fixed Newton after Socrates Act 2 Bacon.
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && canonical is not null
+            && player is not null
+            && shared.BaconSampleLedger is { IsSocratesLine: true, OpensNewtonAct3: true }
+            && player.Relics.Any(r => r is BaconCounterexampleBox or GalileoInclinedRuler
+                or CopernicusHeliocentricAstrolabe or SocratesQuestionCup))
+        {
+            if (saved is { Closed: true }) return null;
+            string act3Id = $"NEWTON_TWO_SITES:{run.Rng.Seed}:3";
+            NewtonTwoSitesState act3 = saved is { IsRedesignedAct3: true }
+                ? saved
+                : NewtonTwoSitesState.CreateRedesignedAct3(act3Id);
+            if (!act3.IsUsable()) return null;
+            shared.NewtonTwoSites = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Newton Act 3 fixed.");
+            return canonical;
+        }
+
         // The scientific line can reach Newton in act two after the first-act
         // Bacon turn. That branch has no Sextus/Descartes predecessors: 166 is
         // its own fixed handover and 167 carries it on to Kuhn.

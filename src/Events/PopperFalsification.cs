@@ -69,6 +69,16 @@ public sealed class PopperFalsification : EventModel
                 return;
             }
             if (!await ApplyCostAsync(run, shared, state)) return;
+            if (state.GrantsFalsificationCard && !await EnsureFalsificationCardGrantedAsync())
+            {
+                Block("PopperFalsification could not verify Falsification Card grant on resume.");
+                return;
+            }
+            if (state.NeedsGoldReward && !await EnsureGoldRewardAppliedAsync(run, shared, state))
+            {
+                Block("PopperFalsification could not apply gold reward on resume.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -119,6 +129,16 @@ public sealed class PopperFalsification : EventModel
                 return;
             }
             if (!await ApplyCostAsync(run, shared, state)) return;
+            if (state.GrantsFalsificationCard && !await EnsureFalsificationCardGrantedAsync())
+            {
+                Block("PopperFalsification could not verify Falsification Card grant.");
+                return;
+            }
+            if (state.NeedsGoldReward && !await EnsureGoldRewardAppliedAsync(run, shared, state))
+            {
+                Block("PopperFalsification could not apply gold reward.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -129,6 +149,29 @@ public sealed class PopperFalsification : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> EnsureFalsificationCardGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<PopperFalsificationCard>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.Where(r => r is BaconCounterexampleBox or NewtonTideRuler).ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.Where(r => r is BaconCounterexampleBox or NewtonTideRuler).ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<PopperFalsificationCard>(Owner);
+        return Owner.Relics.OfType<PopperFalsificationCard>().Any();
+    }
+
+    private async Task<bool> EnsureGoldRewardAppliedAsync(RunState run, PhilosophyRunState shared, PopperFalsificationState state)
+    {
+        if (state.GoldRewardApplied || Owner is null) return true;
+        await PlayerCmd.GainGold(65m, Owner);
+        state.GoldRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private async Task<bool> ApplyCostAsync(RunState run, PhilosophyRunState shared,
@@ -181,10 +224,17 @@ public sealed class PopperFalsification : EventModel
         PopperFalsificationStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
         return PopperFalsificationFlow.Options(stage)
-            .Select(action => new EventOption(this,
-                () => Choose(state, instanceId, stage, actionCount, action),
-                $"{LocalizationRoot}.pages.{PopperFalsificationFlow.StageKey(stage)}.options.{PopperFalsificationFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+            .Select(action =>
+            {
+                bool locked = action == PopperFalsificationAction.ConfirmCalibrateCard
+                    && (Owner is null || Owner.Gold < 12);
+                return new EventOption(this,
+                    locked ? null : () => Choose(state, instanceId, stage, actionCount, action),
+                    $"{LocalizationRoot}.pages.{PopperFalsificationFlow.StageKey(stage)}.options.{PopperFalsificationFlow.ActionKey(action)}",
+                    action == PopperFalsificationAction.ConfirmCalibrateCard
+                        ? HoverTipFactory.FromRelicExcludingItself<PopperFalsificationCard>().ToArray()
+                        : Array.Empty<IHoverTip>());
+            })
             .ToArray();
     }
 

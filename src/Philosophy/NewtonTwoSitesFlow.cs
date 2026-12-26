@@ -21,6 +21,14 @@ internal static class NewtonTwoSitesFlow
             or NewtonTwoSitesStage.ResultRechecked
             or NewtonTwoSitesStage.ResultLocal
             or NewtonTwoSitesStage.ResultDeclined => new[] { NewtonTwoSitesAction.Leave },
+        NewtonTwoSitesStage.Act2BatteryWharf => new[] { NewtonTwoSitesAction.ChooseAct2Drop, NewtonTwoSitesAction.ChooseAct2Tide, NewtonTwoSitesAction.ChooseAct2Decline },
+        NewtonTwoSitesStage.Act2DropExperiment => new[] { NewtonTwoSitesAction.TakeTideRulerAct2, NewtonTwoSitesAction.DeclineAct2B },
+        NewtonTwoSitesStage.Act2TideShipping => new[] { NewtonTwoSitesAction.GainTideGoldAct2, NewtonTwoSitesAction.DeclineAct2C },
+        NewtonTwoSitesStage.Act2Decline => new[] { NewtonTwoSitesAction.DeclineAct2D },
+        NewtonTwoSitesStage.Act3BatteryWharf => new[] { NewtonTwoSitesAction.ChooseAct3Drop, NewtonTwoSitesAction.ChooseAct3Tide, NewtonTwoSitesAction.ChooseAct3Decline },
+        NewtonTwoSitesStage.Act3DropExperiment => new[] { NewtonTwoSitesAction.TakeTideRulerAct3, NewtonTwoSitesAction.DeclineAct3B },
+        NewtonTwoSitesStage.Act3TideShipping => new[] { NewtonTwoSitesAction.GainTideGoldAct3 },
+        NewtonTwoSitesStage.Act3Decline => new[] { NewtonTwoSitesAction.DeclineAct3D },
         _ => Array.Empty<NewtonTwoSitesAction>()
     };
 
@@ -109,6 +117,24 @@ internal static class NewtonTwoSitesFlow
                     state.Closed = true;
                 }
                 break;
+            case NewtonTwoSitesStage.Act2BatteryWharf:
+                if (action == NewtonTwoSitesAction.ChooseAct2Drop) state.Stage = NewtonTwoSitesStage.Act2DropExperiment;
+                else if (action == NewtonTwoSitesAction.ChooseAct2Tide) state.Stage = NewtonTwoSitesStage.Act2TideShipping;
+                else if (action == NewtonTwoSitesAction.ChooseAct2Decline) state.Stage = NewtonTwoSitesStage.Act2Decline;
+                break;
+            case NewtonTwoSitesStage.Act3BatteryWharf:
+                if (action == NewtonTwoSitesAction.ChooseAct3Drop) state.Stage = NewtonTwoSitesStage.Act3DropExperiment;
+                else if (action == NewtonTwoSitesAction.ChooseAct3Tide) state.Stage = NewtonTwoSitesStage.Act3TideShipping;
+                else if (action == NewtonTwoSitesAction.ChooseAct3Decline) state.Stage = NewtonTwoSitesStage.Act3Decline;
+                break;
+            case NewtonTwoSitesStage.Act2DropExperiment:
+            case NewtonTwoSitesStage.Act2TideShipping:
+            case NewtonTwoSitesStage.Act2Decline:
+            case NewtonTwoSitesStage.Act3DropExperiment:
+            case NewtonTwoSitesStage.Act3TideShipping:
+            case NewtonTwoSitesStage.Act3Decline:
+                state.Closed = true;
+                break;
         }
 
         state.ConfirmedActions.Add(action);
@@ -133,6 +159,14 @@ internal static class NewtonTwoSitesFlow
         NewtonTwoSitesStage.ResultRechecked => "RESULT_RECHECKED",
         NewtonTwoSitesStage.ResultLocal => "RESULT_LOCAL",
         NewtonTwoSitesStage.ResultDeclined => "RESULT_DECLINED",
+        NewtonTwoSitesStage.Act2BatteryWharf => "ACT2_BATTERY_WHARF",
+        NewtonTwoSitesStage.Act2DropExperiment => "ACT2_DROP_EXPERIMENT",
+        NewtonTwoSitesStage.Act2TideShipping => "ACT2_TIDE_SHIPPING",
+        NewtonTwoSitesStage.Act2Decline => "ACT2_DECLINE",
+        NewtonTwoSitesStage.Act3BatteryWharf => "ACT3_BATTERY_WHARF",
+        NewtonTwoSitesStage.Act3DropExperiment => "ACT3_DROP_EXPERIMENT",
+        NewtonTwoSitesStage.Act3TideShipping => "ACT3_TIDE_SHIPPING",
+        NewtonTwoSitesStage.Act3Decline => "ACT3_DECLINE",
         _ => ""
     };
 
@@ -148,6 +182,21 @@ internal static class NewtonTwoSitesFlow
         NewtonTwoSitesAction.RecheckOtherSite => "RECHECK_OTHER_SITE",
         NewtonTwoSitesAction.KeepLocal => "KEEP_LOCAL",
         NewtonTwoSitesAction.Leave => "LEAVE",
+        NewtonTwoSitesAction.ChooseAct2Drop => "CHOOSE_ACT2_DROP",
+        NewtonTwoSitesAction.ChooseAct2Tide => "CHOOSE_ACT2_TIDE",
+        NewtonTwoSitesAction.ChooseAct2Decline => "CHOOSE_ACT2_DECLINE",
+        NewtonTwoSitesAction.TakeTideRulerAct2 => "TAKE_TIDE_RULER_ACT2",
+        NewtonTwoSitesAction.DeclineAct2B => "DECLINE_ACT2_B",
+        NewtonTwoSitesAction.GainTideGoldAct2 => "GAIN_TIDE_GOLD_ACT2",
+        NewtonTwoSitesAction.DeclineAct2C => "DECLINE_ACT2_C",
+        NewtonTwoSitesAction.DeclineAct2D => "DECLINE_ACT2_D",
+        NewtonTwoSitesAction.ChooseAct3Drop => "CHOOSE_ACT3_DROP",
+        NewtonTwoSitesAction.ChooseAct3Tide => "CHOOSE_ACT3_TIDE",
+        NewtonTwoSitesAction.ChooseAct3Decline => "CHOOSE_ACT3_DECLINE",
+        NewtonTwoSitesAction.TakeTideRulerAct3 => "TAKE_TIDE_RULER_ACT3",
+        NewtonTwoSitesAction.DeclineAct3B => "DECLINE_ACT3_B",
+        NewtonTwoSitesAction.GainTideGoldAct3 => "GAIN_TIDE_GOLD_ACT3",
+        NewtonTwoSitesAction.DeclineAct3D => "DECLINE_ACT3_D",
         _ => ""
     };
 

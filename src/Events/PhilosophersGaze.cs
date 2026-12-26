@@ -318,6 +318,26 @@ public sealed partial class PhilosophersGaze : EventModel
                 await ObtainWesternEntry("HERACLITUS", "BEING_AND_CHANGE",
                     "NATURE_AND_BECOMING", PhilosophersGazePage.HERACLITUS_LYRE_B_RESULT);
                 break;
+            case PhilosophersGazeEffect.ObtainSocratesCupVerify:
+                await ObtainWesternEntry("SOCRATES", "KNOWLEDGE_AND_DOUBT",
+                    "SCIENTIFIC_MODEL", PhilosophersGazePage.SOCRATES_CUP_E_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainSocratesCupRevise:
+                await ObtainWesternEntry("SOCRATES", "KNOWLEDGE_AND_DOUBT",
+                    "FALLIBLE_INQUIRY", PhilosophersGazePage.SOCRATES_CUP_F_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainSocratesWeightMotive:
+                await ObtainWesternEntry("SOCRATES", "VIRTUE_AND_HAPPINESS",
+                    "WILL_AND_VALUE", PhilosophersGazePage.SOCRATES_WEIGHT_G_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainSocratesWeightCommit:
+                await ObtainWesternEntry("SOCRATES", "VIRTUE_AND_HAPPINESS",
+                    "INDIVIDUAL_COMMITMENT", PhilosophersGazePage.SOCRATES_WEIGHT_H_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainSocratesWeightWeigh:
+                await ObtainWesternEntry("SOCRATES", "VIRTUE_AND_HAPPINESS",
+                    "CONSEQUENCE_AND_FREEDOM", PhilosophersGazePage.SOCRATES_WEIGHT_I_RESULT);
+                break;
             case PhilosophersGazeEffect.ReplaceWithMengziXiongZhang:
                 await AcceptMengziXiongZhang();
                 break;
@@ -903,6 +923,15 @@ public sealed partial class PhilosophersGaze : EventModel
                 or PhilosophersGazePage.HERACLITUS_A
                 or PhilosophersGazePage.HERACLITUS_B
                 or PhilosophersGazePage.HERACLITUS_C
+                or PhilosophersGazePage.SOCRATES_A
+                or PhilosophersGazePage.SOCRATES_M1
+                or PhilosophersGazePage.SOCRATES_M2
+                or PhilosophersGazePage.SOCRATES_E
+                or PhilosophersGazePage.SOCRATES_F
+                or PhilosophersGazePage.SOCRATES_G
+                or PhilosophersGazePage.SOCRATES_H
+                or PhilosophersGazePage.SOCRATES_I
+                or PhilosophersGazePage.SOCRATES_J
                 or PhilosophersGazePage.MOZI_JIANAI
                 or PhilosophersGazePage.MOZI_FEIGONG
                 or PhilosophersGazePage.LAOZI_STILL

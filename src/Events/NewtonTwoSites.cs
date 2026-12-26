@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -59,16 +60,26 @@ public sealed class NewtonTwoSites : EventModel
                 Block("NewtonTwoSites entry persistence is unknown.");
                 return;
             }
-            if (!HasValidCarrier(run))
+            if (!state.IsRedesigned && !HasValidCarrier(run))
             {
                 Block("NewtonTwoSites requires an owned SocratesQuestionCup carrier.");
                 return;
             }
             if (state.PendingAction != NewtonTwoSitesAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(run, shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved NewtonTwoSites choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsTideRuler && !await EnsureTideRulerGrantedAsync())
+            {
+                Block("NewtonTwoSites could not verify Tide Ruler grant on resume.");
+                return;
+            }
+            if (state.NeedsGoldReward && !await EnsureGoldRewardAppliedAsync(run, shared, state))
+            {
+                Block("NewtonTwoSites could not apply gold reward on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -91,7 +102,7 @@ public sealed class NewtonTwoSites : EventModel
                 Block("NewtonTwoSites run state is unavailable.");
                 return;
             }
-            if (!HasValidCarrier(run))
+            if (!expectedState.IsRedesigned && !HasValidCarrier(run))
             {
                 Block("NewtonTwoSites requires an owned SocratesQuestionCup carrier.");
                 return;
@@ -108,7 +119,7 @@ public sealed class NewtonTwoSites : EventModel
                 Block($"NewtonTwoSites prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(run, shared, state))
             {
                 Block($"NewtonTwoSites choice could not commit: {action}.");
                 return;
@@ -122,6 +133,46 @@ public sealed class NewtonTwoSites : EventModel
         }
         catch (Exception exception) { Block($"NewtonTwoSites choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
+    }
+
+    private async Task<bool> CommitPendingAsync(RunState run, PhilosophyRunState shared, NewtonTwoSitesState state)
+    {
+        if (!ReferenceEquals(shared.NewtonTwoSites, state)) return false;
+        if (state.IsRedesigned)
+        {
+            if (!state.IsUsable() || state.Closed || state.PendingAction == NewtonTwoSitesAction.None) return false;
+            NewtonTwoSitesFlow.Apply(state, state.PendingAction);
+            if (!state.IsUsable()) return false;
+            if (state.GrantsTideRuler && !await EnsureTideRulerGrantedAsync()) return false;
+            if (state.NeedsGoldReward && !await EnsureGoldRewardAppliedAsync(run, shared, state)) return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureTideRulerGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<NewtonTideRuler>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.Where(r => r is BaconCounterexampleBox or SocratesQuestionCup
+                or CopernicusHeliocentricAstrolabe or GalileoInclinedRuler).ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.Where(r => r is BaconCounterexampleBox or SocratesQuestionCup
+            or CopernicusHeliocentricAstrolabe or GalileoInclinedRuler).ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<NewtonTideRuler>(Owner);
+        return Owner.Relics.OfType<NewtonTideRuler>().Any();
+    }
+
+    private async Task<bool> EnsureGoldRewardAppliedAsync(RunState run, PhilosophyRunState shared, NewtonTwoSitesState state)
+    {
+        if (state.GoldRewardApplied || Owner is null) return true;
+        await PlayerCmd.GainGold(85m, Owner);
+        state.GoldRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private static bool CommitPending(PhilosophyRunState shared, NewtonTwoSitesState state) =>
@@ -161,7 +212,9 @@ public sealed class NewtonTwoSites : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{NewtonTwoSitesFlow.StageKey(stage)}.options.{NewtonTwoSitesFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action is NewtonTwoSitesAction.TakeTideRulerAct2 or NewtonTwoSitesAction.TakeTideRulerAct3
+                    ? HoverTipFactory.FromRelicExcludingItself<NewtonTideRuler>().ToArray()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -170,11 +223,16 @@ public sealed class NewtonTwoSites : EventModel
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.NewtonTwoSites is { } state
-            && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:{state.ActIndex}"
-            && HasValidCarrier(run)
-            && NewtonTwoSitesFlow.IsRouteConsistent(state, journey,
-                shared.SextusOpposedAppearances, shared.DescartesMethodicReconstruction)) return state;
+            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:{state.ActIndex}")
+        {
+            if (state.IsRedesigned)
+                return state.IsUsable() ? state : null;
+            if (shared.WesternJourney is { } journey
+                && HasValidCarrier(run)
+                && NewtonTwoSitesFlow.IsRouteConsistent(state, journey,
+                    shared.SextusOpposedAppearances, shared.DescartesMethodicReconstruction))
+                return state;
+        }
         return null;
     }
 

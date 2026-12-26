@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -57,8 +59,8 @@ public sealed class CopernicusShiftedCenter : EventModel
                 Block("CopernicusShiftedCenter saved event state is unavailable.");
                 return;
             }
-            if (!CopernicusNativeTravel.TryBindQuestion(run, state)
-                || !CopernicusNativeTravel.MatchesSource(run, state.Fork))
+            if (!state.IsRedesigned && (!CopernicusNativeTravel.TryBindQuestion(run, state)
+                || !CopernicusNativeTravel.MatchesSource(run, state.Fork)))
             {
                 Block("CopernicusShiftedCenter source fork changed before entry recovery.");
                 return;
@@ -69,10 +71,21 @@ public sealed class CopernicusShiftedCenter : EventModel
                 return;
             }
             if (state.PendingAction != CopernicusShiftedCenterAction.None
-                && (!CopernicusNativeTravel.MatchesSource(run, state.Fork) || !CommitPending(shared, state)
+                && ((!state.IsRedesigned && !CopernicusNativeTravel.MatchesSource(run, state.Fork))
+                    || !await CommitPendingAsync(run, shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved CopernicusShiftedCenter choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsAstrolabe && !await EnsureAstrolabeGrantedAsync())
+            {
+                Block("CopernicusShiftedCenter could not verify Astrolabe grant on resume.");
+                return;
+            }
+            if (state.NeedsCardUpgrade && !await EnsureCardUpgradeAppliedAsync(run, shared, state))
+            {
+                Block("CopernicusShiftedCenter could not complete card upgrade on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowOrScheduleTravel(run, state);
@@ -106,7 +119,7 @@ public sealed class CopernicusShiftedCenter : EventModel
                 || state.InstanceId != expectedInstanceId || state.Stage != expectedStage
                 || state.ConfirmedActions.Count != expectedActionCount
                 || state.PendingAction != CopernicusShiftedCenterAction.None || state.Closed) return;
-            if (!CopernicusNativeTravel.MatchesSource(run, state.Fork))
+            if (!state.IsRedesigned && !CopernicusNativeTravel.MatchesSource(run, state.Fork))
             {
                 Block("CopernicusShiftedCenter source fork changed before a prepared choice.");
                 return;
@@ -119,7 +132,7 @@ public sealed class CopernicusShiftedCenter : EventModel
                 Block($"CopernicusShiftedCenter prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CopernicusNativeTravel.MatchesSource(run, state.Fork) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || (!state.IsRedesigned && !CopernicusNativeTravel.MatchesSource(run, state.Fork)) || !await CommitPendingAsync(run, shared, state))
             {
                 Block($"CopernicusShiftedCenter choice could not commit: {action}.");
                 return;
@@ -176,7 +189,9 @@ public sealed class CopernicusShiftedCenter : EventModel
         {
             EventOption option = new(this, () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{CopernicusShiftedCenterFlow.StageKey(stage)}.options.{CopernicusShiftedCenterFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>());
+                action == CopernicusShiftedCenterAction.TakeAstrolabe
+                    ? HoverTipFactory.FromRelicExcludingItself<CopernicusHeliocentricAstrolabe>().ToArray()
+                    : Array.Empty<IHoverTip>());
             ApplyLabels(option.Title, state);
             ApplyLabels(option.Description, state);
             return option;
@@ -188,11 +203,57 @@ public sealed class CopernicusShiftedCenter : EventModel
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.CopernicusShiftedCenter is { } state
-            && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2"
-            && shared.DemocritusArrangement is { } democritus && shared.EmpedoclesRootsInquiry is { } empedocles
-            && CopernicusShiftedCenterFlow.IsRouteConsistent(state, journey, democritus, empedocles, WesternRouteGraph.LoadEmbedded())) return state;
+            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2")
+        {
+            if (state.IsRedesigned)
+                return state.IsUsable() ? state : null;
+            if (shared.WesternJourney is { } journey
+                && shared.DemocritusArrangement is { } democritus && shared.EmpedoclesRootsInquiry is { } empedocles
+                && CopernicusShiftedCenterFlow.IsRouteConsistent(state, journey, democritus, empedocles, WesternRouteGraph.LoadEmbedded()))
+                return state;
+        }
         return null;
+    }
+
+    private async Task<bool> CommitPendingAsync(RunState run, PhilosophyRunState shared, CopernicusShiftedCenterState state)
+    {
+        if (!ReferenceEquals(shared.CopernicusShiftedCenter, state)) return false;
+        if (state.IsRedesigned)
+        {
+            if (!state.IsUsable() || state.Closed || state.PendingAction == CopernicusShiftedCenterAction.None) return false;
+            CopernicusShiftedCenterFlow.Apply(state, state.PendingAction);
+            if (!state.IsUsable()) return false;
+            if (state.GrantsAstrolabe && !await EnsureAstrolabeGrantedAsync()) return false;
+            if (state.NeedsCardUpgrade && !await EnsureCardUpgradeAppliedAsync(run, shared, state)) return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureAstrolabeGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<CopernicusHeliocentricAstrolabe>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.Where(r => r is BaconCounterexampleBox or SocratesQuestionCup).ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.Where(r => r is BaconCounterexampleBox or SocratesQuestionCup).ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<CopernicusHeliocentricAstrolabe>(Owner);
+        return Owner.Relics.OfType<CopernicusHeliocentricAstrolabe>().Any();
+    }
+
+    private async Task<bool> EnsureCardUpgradeAppliedAsync(RunState run, PhilosophyRunState shared, CopernicusShiftedCenterState state)
+    {
+        if (state.UpgradeApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.UpgradeSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForUpgrade(Owner, prefs);
+        foreach (CardModel card in selected)
+            CardCmd.Upgrade(card);
+        state.UpgradeApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private void Block(string reason)

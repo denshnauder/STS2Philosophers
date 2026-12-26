@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -47,11 +49,6 @@ public sealed class GalileoMeasuredPractice : EventModel
         try
         {
             if (Owner?.RunState is not RunState run || !IsActiveRoom(run)) return;
-            if (!HasCarrier())
-            {
-                Block("The actual owned Galileo lyre is unavailable.");
-                return;
-            }
             if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null)
             {
                 Block("GalileoMeasuredPractice run state is unavailable.");
@@ -62,16 +59,31 @@ public sealed class GalileoMeasuredPractice : EventModel
                 Block("GalileoMeasuredPractice saved event state is unavailable.");
                 return;
             }
+            if (!state.IsRedesigned && !HasCarrier())
+            {
+                Block("The actual owned Galileo lyre is unavailable.");
+                return;
+            }
             if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
             {
                 Block("GalileoMeasuredPractice entry persistence is unknown.");
                 return;
             }
             if (state.PendingAction != GalileoMeasuredPracticeAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(run, shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved GalileoMeasuredPractice choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsInclinedRuler && !await EnsureInclinedRulerGrantedAsync())
+            {
+                Block("GalileoMeasuredPractice could not verify Inclined Ruler grant on resume.");
+                return;
+            }
+            if (state.NeedsCardUpgrade && !await EnsureCardUpgradeAppliedAsync(run, shared, state))
+            {
+                Block("GalileoMeasuredPractice could not complete card upgrade on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -118,7 +130,7 @@ public sealed class GalileoMeasuredPractice : EventModel
                 Block($"GalileoMeasuredPractice prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(run, shared, state))
             {
                 Block($"GalileoMeasuredPractice choice could not commit: {action}.");
                 return;
@@ -140,6 +152,49 @@ public sealed class GalileoMeasuredPractice : EventModel
         }
     }
 
+    private async Task<bool> CommitPendingAsync(RunState run, PhilosophyRunState shared, GalileoMeasuredPracticeState state)
+    {
+        if (!ReferenceEquals(shared.GalileoMeasuredPractice, state)) return false;
+        if (state.IsRedesigned)
+        {
+            if (!state.IsUsable() || state.Closed || state.PendingAction == GalileoMeasuredPracticeAction.None) return false;
+            GalileoMeasuredPracticeFlow.Apply(state, state.PendingAction);
+            state.ConfirmedActions.Add(state.PendingAction);
+            state.PendingAction = GalileoMeasuredPracticeAction.None;
+            if (!state.IsUsable()) return false;
+            if (state.GrantsInclinedRuler && !await EnsureInclinedRulerGrantedAsync()) return false;
+            if (state.NeedsCardUpgrade && !await EnsureCardUpgradeAppliedAsync(run, shared, state)) return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureInclinedRulerGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<GalileoInclinedRuler>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.Where(r => r is BaconCounterexampleBox or SocratesQuestionCup).ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.Where(r => r is BaconCounterexampleBox or SocratesQuestionCup).ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<GalileoInclinedRuler>(Owner);
+        return Owner.Relics.OfType<GalileoInclinedRuler>().Any();
+    }
+
+    private async Task<bool> EnsureCardUpgradeAppliedAsync(RunState run, PhilosophyRunState shared, GalileoMeasuredPracticeState state)
+    {
+        if (state.UpgradeApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.UpgradeSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForUpgrade(Owner, prefs);
+        foreach (CardModel card in selected)
+            CardCmd.Upgrade(card);
+        state.UpgradeApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
+
     private static bool CommitPending(PhilosophyRunState shared, GalileoMeasuredPracticeState state) =>
         ReferenceEquals(shared.GalileoMeasuredPractice, state) && shared.WesternJourney is { } journey
         && shared.DemocritusArrangement is { } democritus && shared.EmpedoclesRootsInquiry is { } empedocles
@@ -148,7 +203,12 @@ public sealed class GalileoMeasuredPractice : EventModel
     private bool HasCarrier() => Owner?.GetRelicById(ModelDb.GetId<HeraclitusLyre>())
         is HeraclitusLyre { CanOfferGalileo: true };
 
-    private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 2);
+    private bool IsActiveRoom(RunState run)
+    {
+        int expectedAct = PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
+            && shared?.GalileoMeasuredPractice?.IsRedesigned == true ? 1 : 2;
+        return RouteEventMapBoundary.IsActiveEvent(run, this, expectedAct);
+    }
 
     private void ShowConfirmedState(GalileoMeasuredPracticeState state)
     {
@@ -169,19 +229,26 @@ public sealed class GalileoMeasuredPractice : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{GalileoMeasuredPracticeFlow.StageKey(stage)}.options.{GalileoMeasuredPracticeFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == GalileoMeasuredPracticeAction.TakeInclinedRuler
+                    ? HoverTipFactory.FromRelicExcludingItself<GalileoInclinedRuler>().ToArray()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
     private GalileoMeasuredPracticeState? TryRestoreState()
     {
-        if (HasCarrier() && Owner?.RunState is RunState run
+        if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
-            && shared?.GalileoMeasuredPractice is { } state
-            && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3"
-            && shared.DemocritusArrangement is { } democritus && shared.EmpedoclesRootsInquiry is { } empedocles
-            && GalileoMeasuredPracticeFlow.IsRouteConsistent(state, journey, democritus, empedocles)) return state;
+            && shared?.GalileoMeasuredPractice is { } state)
+        {
+            if (state.IsRedesigned)
+                return state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2" && state.IsUsable() ? state : null;
+            if (HasCarrier() && shared.WesternJourney is { } journey
+                && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3"
+                && shared.DemocritusArrangement is { } democritus && shared.EmpedoclesRootsInquiry is { } empedocles
+                && GalileoMeasuredPracticeFlow.IsRouteConsistent(state, journey, democritus, empedocles))
+                return state;
+        }
         return null;
     }
 

@@ -24,17 +24,23 @@ internal enum CopernicusShiftedCenterStage
     Invitation, Reference, OrderFirst, OrderAfterObserver, OrderAfterPlanet,
     LastObserver, LastPlanet, LastApparent, ResidualOriginal, ResidualSolar,
     RouteOriginal, RouteSolar, ResultDeclined, ResultWithdrawn, TravelReady,
+    // ENC-236 redesigned Act 2 question pages (Version == 3).
+    ObservatoryTower, SolarReference, ResidualErrors, LeaveTower,
 }
 internal enum CopernicusShiftedCenterAction
 {
     None, AcceptInvitation, DeclineInvitation, KeepOldTable, RecenterOnSun,
     PlaceObserver, PlacePlanet, PlaceApparent, RecordResidual, Withdraw, FollowTable, Leave,
+    // ENC-236 redesigned Act 2 question actions (Version == 3).
+    RedrawSolarChart, LogMarsResidual, LeaveObservatory,
+    TakeAstrolabe, DeclineFromB, UpgradeCardForResiduals, DeclineFromD,
 }
 internal enum CopernicusReference { None, Original, Solar }
 internal enum CopernicusObservation { Observer, Planet, Apparent }
 
 internal sealed class CopernicusShiftedCenterState : IJsonOnDeserialized
 {
+    public const int RedesignedVersion = 3;
     private bool? _closed;
     public int Version { get; set; }
     public string InstanceId { get; set; } = string.Empty;
@@ -48,14 +54,26 @@ internal sealed class CopernicusShiftedCenterState : IJsonOnDeserialized
     public List<CopernicusObservation> Order { get; set; } = null!;
     public bool ResidualRecorded { get; set; }
     public int SelectedExitIndex { get; set; } = -1;
+    public bool UpgradeApplied { get; set; }
     public bool Closed { get => _closed ?? false; set => _closed = value; }
     // This is an intention. Native coordinates, history and room state prove arrival.
-    [JsonIgnore] public bool TravelPending => Closed && SelectedExitIndex >= 0;
+    [JsonIgnore] public bool TravelPending => !IsRedesigned && Closed && SelectedExitIndex >= 0;
+    [JsonIgnore] public bool IsRedesigned => Version == RedesignedVersion;
+    [JsonIgnore] public bool GrantsAstrolabe => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(CopernicusShiftedCenterAction.TakeAstrolabe);
+    [JsonIgnore] public bool NeedsCardUpgrade => IsRedesigned && Closed && !UpgradeApplied && ConfirmedActions is not null
+        && ConfirmedActions.Contains(CopernicusShiftedCenterAction.UpgradeCardForResiduals);
     public static CopernicusShiftedCenterState Create(string id, string democritusId, string empedoclesId, CopernicusForkSnapshot fork) => new()
     {
         Version = fork.Source == CopernicusForkSource.LegacyCombat ? 1 : 2, InstanceId = id, DemocritusInstanceId = democritusId, EmpedoclesInstanceId = empedoclesId, Fork = fork,
         Stage = CopernicusShiftedCenterStage.Invitation, PendingAction = CopernicusShiftedCenterAction.None,
         ConfirmedActions = [], Order = [CopernicusObservation.Apparent, CopernicusObservation.Planet, CopernicusObservation.Observer], Closed = false,
+    };
+    public static CopernicusShiftedCenterState CreateRedesigned(string id) => new()
+    {
+        Version = RedesignedVersion, InstanceId = id,
+        Stage = CopernicusShiftedCenterStage.ObservatoryTower, PendingAction = CopernicusShiftedCenterAction.None,
+        ConfirmedActions = [], Order = [], Closed = false,
     };
     public void NormalizeAfterLoad()
     {
@@ -65,6 +83,21 @@ internal sealed class CopernicusShiftedCenterState : IJsonOnDeserialized
     void IJsonOnDeserialized.OnDeserialized() => NormalizeAfterLoad();
     public bool IsUsable()
     {
+        if (Version == RedesignedVersion)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || !_closed.HasValue
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || ConfirmedActions is null
+                || ConfirmedActions.Count > 2) return false;
+            var r = CreateRedesigned(InstanceId);
+            foreach (var action in ConfirmedActions)
+            {
+                if (r.Closed || !CopernicusShiftedCenterFlow.Options(r.Stage).Contains(action)) return false;
+                CopernicusShiftedCenterFlow.Apply(r, action);
+            }
+            return Stage == r.Stage && Closed == r.Closed
+                && (PendingAction == CopernicusShiftedCenterAction.None
+                    || !Closed && CopernicusShiftedCenterFlow.Options(Stage).Contains(PendingAction));
+        }
         if ((Version != 1 || Fork?.Source != CopernicusForkSource.LegacyCombat)
                 && (Version != 2 || Fork?.Source is not (CopernicusForkSource.QuestionPending or CopernicusForkSource.QuestionEvent))
             || string.IsNullOrWhiteSpace(InstanceId) || string.IsNullOrWhiteSpace(DemocritusInstanceId)
@@ -101,6 +134,10 @@ internal static class CopernicusShiftedCenterFlow
         CopernicusShiftedCenterStage.ResidualOriginal or CopernicusShiftedCenterStage.ResidualSolar => [CopernicusShiftedCenterAction.RecordResidual, CopernicusShiftedCenterAction.Withdraw],
         CopernicusShiftedCenterStage.RouteOriginal or CopernicusShiftedCenterStage.RouteSolar => [CopernicusShiftedCenterAction.FollowTable, CopernicusShiftedCenterAction.Withdraw],
         CopernicusShiftedCenterStage.ResultDeclined or CopernicusShiftedCenterStage.ResultWithdrawn => [CopernicusShiftedCenterAction.Leave],
+        CopernicusShiftedCenterStage.ObservatoryTower => [CopernicusShiftedCenterAction.RedrawSolarChart, CopernicusShiftedCenterAction.LogMarsResidual, CopernicusShiftedCenterAction.LeaveObservatory],
+        CopernicusShiftedCenterStage.SolarReference => [CopernicusShiftedCenterAction.TakeAstrolabe, CopernicusShiftedCenterAction.DeclineFromB],
+        CopernicusShiftedCenterStage.ResidualErrors => [CopernicusShiftedCenterAction.UpgradeCardForResiduals],
+        CopernicusShiftedCenterStage.LeaveTower => [CopernicusShiftedCenterAction.DeclineFromD],
         _ => [],
     };
     internal static void Apply(CopernicusShiftedCenterState state, CopernicusShiftedCenterAction action)
@@ -124,6 +161,14 @@ internal static class CopernicusShiftedCenterFlow
                 state.SelectedExitIndex = state.Reference == CopernicusReference.Original ? 0 : 1;
                 state.Stage = CopernicusShiftedCenterStage.TravelReady; state.Closed = true; break;
             case CopernicusShiftedCenterAction.Leave: state.Closed = true; break;
+            case CopernicusShiftedCenterAction.RedrawSolarChart: state.Stage = CopernicusShiftedCenterStage.SolarReference; break;
+            case CopernicusShiftedCenterAction.LogMarsResidual: state.Stage = CopernicusShiftedCenterStage.ResidualErrors; break;
+            case CopernicusShiftedCenterAction.LeaveObservatory: state.Stage = CopernicusShiftedCenterStage.LeaveTower; break;
+            case CopernicusShiftedCenterAction.TakeAstrolabe:
+            case CopernicusShiftedCenterAction.DeclineFromB:
+            case CopernicusShiftedCenterAction.UpgradeCardForResiduals:
+            case CopernicusShiftedCenterAction.DeclineFromD:
+                state.Closed = true; break;
         }
         state.ConfirmedActions.Add(action); state.PendingAction = CopernicusShiftedCenterAction.None;
     }

@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -6,6 +7,9 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves.Runs;
@@ -17,6 +21,77 @@ public sealed class SocratesQuestionCup : WesternPracticeRelic
 {
     protected override string ProblemId => "KNOWLEDGE_AND_DOUBT";
     protected override string ResourceName => "socrates_question_cup";
+
+    private const string TitleSuffixVarName = "CupTitleSuffix";
+    private const string EffectBodyVarName = "CupEffectBody";
+
+    private readonly SocratesQuestionCupState _cupState = new();
+    private string _cupVariantPayload = string.Empty;
+    private CardModel? _verifyDiscountCard;
+    private bool _awaitingVerifyDraw;
+
+    [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
+    public string CupVariantPayload
+    {
+        get => _cupVariantPayload;
+        private set
+        {
+            AssertMutable();
+            _cupVariantPayload = SocratesQuestionCupState.EncodeVariant(
+                SocratesQuestionCupState.ParseVariant(value));
+            SyncCupDynamicVars();
+        }
+    }
+
+    internal SocratesCupVariant ResolveVariant() =>
+        SocratesQuestionCupState.ParseVariant(_cupVariantPayload);
+
+    internal void ConfigureVariant(SocratesCupVariant variant)
+    {
+        AssertMutable();
+        _cupVariantPayload = SocratesQuestionCupState.EncodeVariant(variant);
+        SyncCupDynamicVars();
+    }
+
+    protected override IEnumerable<DynamicVar> CanonicalVars =>
+    [
+        new StringVar(TitleSuffixVarName, string.Empty),
+        new StringVar(EffectBodyVarName, string.Empty),
+    ];
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        SyncCupDynamicVars();
+    }
+
+    private void SyncCupDynamicVars()
+    {
+        if (!IsMutable) return;
+        SocratesCupVariant variant = ResolveVariant();
+        string suffixKey = variant switch
+        {
+            SocratesCupVariant.Verify => "SOCRATES_QUESTION_CUP.verify.suffix",
+            SocratesCupVariant.Revise => "SOCRATES_QUESTION_CUP.revise.suffix",
+            _ => string.Empty,
+        };
+        string bodyKey = variant switch
+        {
+            SocratesCupVariant.Verify => "SOCRATES_QUESTION_CUP.verify.body",
+            SocratesCupVariant.Revise => "SOCRATES_QUESTION_CUP.revise.body",
+            _ => "SOCRATES_QUESTION_CUP.legacy.body",
+        };
+        try
+        {
+            if (DynamicVars.TryGetValue(TitleSuffixVarName, out DynamicVar? suffix) && suffix is StringVar sv)
+                sv.StringValue = suffixKey.Length > 0 ? new LocString("relics", suffixKey).GetRawText() : string.Empty;
+            if (DynamicVars.TryGetValue(EffectBodyVarName, out DynamicVar? body) && body is StringVar bv)
+                bv.StringValue = new LocString("relics", bodyKey).GetRawText();
+        }
+        catch { }
+    }
+
+    public override bool ShowCounter => ResolveVariant() == SocratesCupVariant.None && base.ShowCounter;
 
     private AnselmCombatPracticeState _anselmPractice = new();
     private string? _invalidAnselmPayload;
@@ -131,6 +206,13 @@ public sealed class SocratesQuestionCup : WesternPracticeRelic
 
     public override async Task BeforeCombatStart()
     {
+        if (ResolveVariant() != SocratesCupVariant.None)
+        {
+            _cupState.BeginCombat();
+            _verifyDiscountCard = null;
+            _awaitingVerifyDraw = false;
+            return;
+        }
         await base.BeforeCombatStart();
         if (_invalidNewtonPayload is not null
             || !TryGetNewtonSite(out _)
@@ -139,9 +221,31 @@ public sealed class SocratesQuestionCup : WesternPracticeRelic
             _newtonCallbacks = null;
     }
 
+    public override Task AfterCombatEnd(CombatRoom room)
+    {
+        if (ResolveVariant() != SocratesCupVariant.None)
+        {
+            _cupState.BeginCombat();
+            _verifyDiscountCard = null;
+            _awaitingVerifyDraw = false;
+            return Task.CompletedTask;
+        }
+        return base.AfterCombatEnd(room);
+    }
+
     public override async Task BeforeSideTurnStart(PlayerChoiceContext choiceContext,
         CombatSide side, IReadOnlyList<Creature> participants, ICombatState combatState)
     {
+        if (ResolveVariant() != SocratesCupVariant.None)
+        {
+            if (side == CombatSide.Player && Owner is not null && participants.Contains(Owner.Creature))
+            {
+                _cupState.BeginTurn();
+                _verifyDiscountCard = null;
+                _awaitingVerifyDraw = false;
+            }
+            return;
+        }
         await base.BeforeSideTurnStart(choiceContext, side, participants, combatState);
         if (side != CombatSide.Player || !participants.Contains(Owner.Creature)) return;
         int turn = Owner.PlayerCombatState?.TurnNumber ?? 0;
@@ -152,8 +256,86 @@ public sealed class SocratesQuestionCup : WesternPracticeRelic
             _newtonCallbacks = null;
     }
 
+    public override async Task AfterPlayerTurnStart(PlayerChoiceContext choiceContext, Player player)
+    {
+        SocratesCupVariant variant = ResolveVariant();
+        if (variant != SocratesCupVariant.None)
+        {
+            if (!IsMutable || Owner is null || !ReferenceEquals(player, Owner)) return;
+            if ((Owner.PlayerCombatState?.TurnNumber ?? 0) != 1 || !_cupState.TryClaimTurn1Redraw()) return;
+            if (Owner.PlayerCombatState?.Hand.Cards is not { Count: > 0 } hand) return;
+
+            var prefs = new CardSelectorPrefs(
+                new LocString("relics", "SOCRATES_QUESTION_CUP.redrawPrompt"), 0, hand.Count);
+            List<CardModel> selected = (await CardSelectCmd.FromHand(
+                choiceContext, Owner, prefs, _ => true, this)).ToList();
+            if (selected.Count == 0) return;
+
+            Flash();
+            foreach (CardModel card in selected)
+                await CardPileCmd.Add(card, PileType.Draw, CardPilePosition.Bottom);
+            _awaitingVerifyDraw = variant == SocratesCupVariant.Verify;
+            await CardPileCmd.Draw(choiceContext, selected.Count, Owner);
+            _awaitingVerifyDraw = false;
+            return;
+        }
+        await base.AfterPlayerTurnStart(choiceContext, player);
+    }
+
+    public override Task AfterCardDrawn(PlayerChoiceContext choiceContext, CardModel card, bool fromHandDraw)
+    {
+        if (ResolveVariant() != SocratesCupVariant.None)
+        {
+            if (_awaitingVerifyDraw && _verifyDiscountCard is null && Owner is not null
+                && card.Owner == Owner && !card.EnergyCost.CostsX)
+            {
+                _verifyDiscountCard = card;
+                _awaitingVerifyDraw = false;
+            }
+            return Task.CompletedTask;
+        }
+        return base.AfterCardDrawn(choiceContext, card, fromHandDraw);
+    }
+
+    public override bool TryModifyEnergyCostInCombat(CardModel card, decimal cost, out decimal modifiedCost)
+    {
+        if (ResolveVariant() != SocratesCupVariant.None)
+        {
+            modifiedCost = cost;
+            if (!IsMutable || Owner is null || card.Owner != Owner || card.EnergyCost.CostsX
+                || _verifyDiscountCard is null || !ReferenceEquals(card, _verifyDiscountCard))
+                return false;
+            modifiedCost = Math.Max(0m, cost - SocratesQuestionCupState.VerifyCostReduction);
+            return modifiedCost != cost;
+        }
+        return base.TryModifyEnergyCostInCombat(card, cost, out modifiedCost);
+    }
+
+    public override async Task BeforeFlush(PlayerChoiceContext choiceContext, Player player)
+    {
+        if (ResolveVariant() == SocratesCupVariant.Revise)
+        {
+            if (!IsMutable || Owner is null || !ReferenceEquals(player, Owner)) return;
+            if (!_cupState.TryClaimTurnEnd()) return;
+            if (Owner.PlayerCombatState is { } combat
+                && combat.DiscardPile.Cards.Count > combat.DrawPile.Cards.Count)
+            {
+                Flash();
+                await PowerCmd.Apply<StretchPower>(
+                    choiceContext,
+                    Owner.Creature,
+                    SocratesQuestionCupState.ReviseStretchReward,
+                    Owner.Creature,
+                    null);
+            }
+            return;
+        }
+        await base.BeforeFlush(choiceContext, player);
+    }
+
     public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {
+        if (ResolveVariant() != SocratesCupVariant.None) return;
         await base.AfterCardPlayed(choiceContext, cardPlay);
         if (!ReferenceEquals(cardPlay.Player, Owner) || cardPlay.IsAutoPlay) return;
         int turn = Owner.PlayerCombatState?.TurnNumber ?? 0;

@@ -72,6 +72,11 @@ public sealed partial class PhilosophersGaze
             return ShowEastPage(PhilosophersGazePage.HERACLITUS_A);
         }
 
+        if (thinkerId == "SOCRATES")
+        {
+            return ShowEastPage(PhilosophersGazePage.SOCRATES_A);
+        }
+
         List<EventOption> options = [];
         foreach (WesternProblem problem in WesternRouteCatalog.Problems.Where(p => p.EntryThinkerId == thinkerId))
         {
@@ -151,6 +156,21 @@ public sealed partial class PhilosophersGaze
                 });
             if (owned is HeraclitusLyre lyre && resultPage == PhilosophersGazePage.HERACLITUS_LYRE_B_RESULT)
                 lyre.ConfigureRedesigned();
+            if (owned is SocratesQuestionCup cup)
+                cup.ConfigureVariant(resultPage switch
+                {
+                    PhilosophersGazePage.SOCRATES_CUP_E_RESULT => SocratesCupVariant.Verify,
+                    PhilosophersGazePage.SOCRATES_CUP_F_RESULT => SocratesCupVariant.Revise,
+                    _ => SocratesCupVariant.None,
+                });
+            if (owned is SocratesBalanceWeight weight)
+                weight.ConfigureVariant(resultPage switch
+                {
+                    PhilosophersGazePage.SOCRATES_WEIGHT_G_RESULT => SocratesWeightVariant.Motive,
+                    PhilosophersGazePage.SOCRATES_WEIGHT_H_RESULT => SocratesWeightVariant.Commit,
+                    PhilosophersGazePage.SOCRATES_WEIGHT_I_RESULT => SocratesWeightVariant.Weigh,
+                    _ => SocratesWeightVariant.None,
+                });
             if (!WesternEntryPolicy.RecordObtained(state, candidates, thinkerId, problemId, relic.Id.Entry, routeId)) return;
             SetEventFinished(resultPage is { } page
                 ? PageDescription(page)

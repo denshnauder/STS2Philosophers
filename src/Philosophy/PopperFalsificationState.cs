@@ -8,6 +8,11 @@ internal enum PopperFalsificationStage
     ResultCalibrated,
     ResultCounterexample,
     ResultNotConclusive,
+    // ENC-236 redesigned Act 2 question pages (Version == 2).
+    BallisticsRoom,
+    FalsificationLine,
+    AuxiliaryConditions,
+    LeaveBallistics,
 }
 
 internal enum PopperFalsificationAction
@@ -19,6 +24,14 @@ internal enum PopperFalsificationAction
     PublishCounterexample,
     RefuseFinalVerdict,
     Leave,
+    // ENC-236 redesigned Act 2 question actions (Version == 2).
+    ChooseCalibrateLine,
+    ChooseAuxiliaryNotes,
+    ChooseLeaveBallistics,
+    ConfirmCalibrateCard,
+    DeclineFromB,
+    ConfirmAuxiliaryGold,
+    DeclineFromD,
 }
 
 internal enum PopperFalsificationOutcome
@@ -33,6 +46,7 @@ internal enum PopperFalsificationOutcome
 internal sealed class PopperFalsificationState : IEventGoldCostState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "FRANCIS_BACON__KNOWLEDGE_AND_DOUBT__CORE";
     public const string NewtonSourceNodeId = "ISAAC_NEWTON__KNOWLEDGE_AND_DOUBT__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_048";
@@ -54,9 +68,29 @@ internal sealed class PopperFalsificationState : IEventGoldCostState
     public bool CostPaid { get; set; }
     public decimal CostGoldBefore { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
     public decimal CostGoldAfter { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
+    public bool GoldRewardApplied { get; set; }
     public bool Closed { get; set; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool GrantsFalsificationCard => IsRedesigned && Closed
+        && ConfirmedActions.Contains(PopperFalsificationAction.ConfirmCalibrateCard);
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool NeedsGoldReward => IsRedesigned && Closed && !GoldRewardApplied
+        && ConfirmedActions.Contains(PopperFalsificationAction.ConfirmAuxiliaryGold);
+
     public static PopperFalsificationState Create(string instanceId) => CreateAt(instanceId, 3);
+
+    public static PopperFalsificationState CreateRedesignedAct2(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 2,
+        Stage = PopperFalsificationStage.BallisticsRoom,
+    };
 
     public static PopperFalsificationState CreateAt(string instanceId, int actIndex) => new()
     {
@@ -74,6 +108,23 @@ internal sealed class PopperFalsificationState : IEventGoldCostState
 
     public bool IsUsable()
     {
+        if (Version == RedesignedVersion)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId)
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(a => !Enum.IsDefined(a))
+                || Closed && PendingAction != PopperFalsificationAction.None
+                || PendingAction != PopperFalsificationAction.None
+                    && !PopperFalsificationFlow.Options(Stage).Contains(PendingAction)) return false;
+            var r = CreateRedesignedAct2(InstanceId);
+            foreach (PopperFalsificationAction action in ConfirmedActions)
+            {
+                if (r.Closed || !PopperFalsificationFlow.Options(r.Stage).Contains(action)) return false;
+                PopperFalsificationFlow.ApplyRedesigned(r, action);
+            }
+            return Stage == r.Stage && Closed == r.Closed;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || !Enum.IsDefined(Outcome) || ConfirmedActions is null
@@ -116,7 +167,8 @@ internal sealed class PopperFalsificationState : IEventGoldCostState
                 || !Closed && PopperFalsificationFlow.Options(Stage).Contains(PendingAction));
     }
 
-    public decimal Cost => Outcome == PopperFalsificationOutcome.Calibrated ? 12 : 0;
+    public decimal Cost => Outcome == PopperFalsificationOutcome.Calibrated
+        || (IsRedesigned && ConfirmedActions.Contains(PopperFalsificationAction.ConfirmCalibrateCard)) ? 12 : 0;
 }
 
 internal static class PopperFalsificationFlow
@@ -131,6 +183,16 @@ internal static class PopperFalsificationFlow
 
     public static bool TryCommitPending(PopperFalsificationState state, WesternJourneyState journey)
     {
+        if (state.IsRedesigned)
+        {
+            if (!state.IsUsable() || state.Closed || state.PendingAction == PopperFalsificationAction.None
+                || !Options(state.Stage).Contains(state.PendingAction)) return false;
+            PopperFalsificationAction rAction = state.PendingAction;
+            ApplyRedesigned(state, rAction);
+            state.ConfirmedActions.Add(rAction);
+            state.PendingAction = PopperFalsificationAction.None;
+            return state.IsUsable();
+        }
         if (!IsRouteConsistent(state, journey)
             || state.PendingAction == PopperFalsificationAction.None
             || !Options(state.Stage).Contains(state.PendingAction)) return false;
@@ -155,6 +217,16 @@ internal static class PopperFalsificationFlow
             PopperFalsificationStage.ResultCalibrated or
             PopperFalsificationStage.ResultCounterexample or
             PopperFalsificationStage.ResultNotConclusive => [PopperFalsificationAction.Leave],
+            PopperFalsificationStage.BallisticsRoom =>
+                [PopperFalsificationAction.ChooseCalibrateLine,
+                    PopperFalsificationAction.ChooseAuxiliaryNotes,
+                    PopperFalsificationAction.ChooseLeaveBallistics],
+            PopperFalsificationStage.FalsificationLine =>
+                [PopperFalsificationAction.ConfirmCalibrateCard, PopperFalsificationAction.DeclineFromB],
+            PopperFalsificationStage.AuxiliaryConditions =>
+                [PopperFalsificationAction.ConfirmAuxiliaryGold],
+            PopperFalsificationStage.LeaveBallistics =>
+                [PopperFalsificationAction.DeclineFromD],
             _ => [],
         };
 
@@ -179,6 +251,7 @@ internal static class PopperFalsificationFlow
 
     public static bool IsRouteConsistent(PopperFalsificationState state, WesternJourneyState journey)
     {
+        if (state.IsRedesigned) return state.IsUsable();
         if (!state.IsUsable() || journey.RetainedEnding) return false;
         if (state.ActIndex == 2)
         {
@@ -212,8 +285,37 @@ internal static class PopperFalsificationFlow
         PopperFalsificationStage.ResultCalibrated => "RESULT_CALIBRATED",
         PopperFalsificationStage.ResultCounterexample => "RESULT_COUNTEREXAMPLE",
         PopperFalsificationStage.ResultNotConclusive => "RESULT_NOT_CONCLUSIVE",
+        PopperFalsificationStage.BallisticsRoom => "BALLISTICS_ROOM",
+        PopperFalsificationStage.FalsificationLine => "FALSIFICATION_LINE",
+        PopperFalsificationStage.AuxiliaryConditions => "AUXILIARY_CONDITIONS",
+        PopperFalsificationStage.LeaveBallistics => "LEAVE_BALLISTICS",
         _ => "REPORTS",
     };
+
+    internal static void ApplyRedesigned(PopperFalsificationState state, PopperFalsificationAction action)
+    {
+        switch (action)
+        {
+            case PopperFalsificationAction.ChooseCalibrateLine:
+                state.Stage = PopperFalsificationStage.FalsificationLine;
+                break;
+            case PopperFalsificationAction.ChooseAuxiliaryNotes:
+                state.Stage = PopperFalsificationStage.AuxiliaryConditions;
+                break;
+            case PopperFalsificationAction.ChooseLeaveBallistics:
+                state.Stage = PopperFalsificationStage.LeaveBallistics;
+                break;
+            case PopperFalsificationAction.ConfirmCalibrateCard:
+                state.Outcome = PopperFalsificationOutcome.Calibrated;
+                state.Closed = true;
+                break;
+            case PopperFalsificationAction.DeclineFromB:
+            case PopperFalsificationAction.ConfirmAuxiliaryGold:
+            case PopperFalsificationAction.DeclineFromD:
+                state.Closed = true;
+                break;
+        }
+    }
 
     private static void Apply(PopperFalsificationState state, PopperFalsificationAction action)
     {

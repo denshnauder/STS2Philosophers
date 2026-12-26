@@ -67,6 +67,38 @@ internal static class BaconSampleLedgerPatch
 
             return null;
         }
+
+        // ENC-236: Redesigned Socrates Verify line (Act 1 ? and Act 2 fixed).
+        if (player?.GetRelicById(ModelDb.GetId<SocratesQuestionCup>()) is SocratesQuestionCup cup
+            && cup.ResolveVariant() != SocratesCupVariant.None)
+        {
+            if (cup.ResolveVariant() != SocratesCupVariant.Verify || journey is null)
+                return null;
+
+            if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
+            {
+                var act1 = saved is { IsSocratesLine: true, ActIndex: 1 }
+                    ? saved
+                    : BaconSampleLedgerState.CreateRedesignedSocratesAct1($"BACON_SAMPLE_LEDGER:{run.Rng.Seed}:1");
+                if (!BaconSampleLedgerFlow.IsRouteConsistent(act1, journey, ockham, gorgias)) return null;
+                shared.BaconSampleLedger = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 ? Bacon (Socrates Verify).");
+                return canonical;
+            }
+
+            if (FixedEntryScope.Active && run.CurrentActIndex == 1)
+            {
+                var act2 = saved is { IsSocratesLine: true, ActIndex: 2 }
+                    ? saved
+                    : BaconSampleLedgerState.CreateRedesignedSocratesAct2($"BACON_SAMPLE_LEDGER:{run.Rng.Seed}:2");
+                if (!BaconSampleLedgerFlow.IsRouteConsistent(act2, journey, ockham, gorgias)) return null;
+                shared.BaconSampleLedger = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Bacon (Socrates Verify).");
+                return canonical;
+            }
+
+            return null;
+        }
         if (run.CurrentActIndex == 1)
         {
             string actTwoId = $"BACON_SAMPLE_LEDGER:{run.Rng.Seed}:2";
