@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -63,10 +64,15 @@ public sealed class MachiavelliFloodPreparation : EventModel
                 return;
             }
             if (state.PendingAction != MachiavelliFloodPreparationAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved MachiavelliFloodPreparation choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsSluiceModel && !await EnsureSluiceModelGrantedAsync())
+            {
+                Block("MachiavelliFloodPreparation could not verify Sluice Model replacement on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -108,7 +114,7 @@ public sealed class MachiavelliFloodPreparation : EventModel
                 Block($"MachiavelliFloodPreparation prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"MachiavelliFloodPreparation choice could not commit: {action}.");
                 return;
@@ -128,6 +134,27 @@ public sealed class MachiavelliFloodPreparation : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, MachiavelliFloodPreparationState state)
+    {
+        bool grantsSluice = state.IsRedesigned && state.PendingAction == MachiavelliFloodPreparationAction.ConfirmSluiceModel;
+        if (!CommitPending(shared, state)) return false;
+        if (grantsSluice && !await EnsureSluiceModelGrantedAsync()) return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureSluiceModelGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<MachiavelliSluiceModel>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        MachiavelliSluiceModel model = (MachiavelliSluiceModel)ModelDb.Relic<MachiavelliSluiceModel>().ToMutable();
+        await RelicCmd.Obtain(model, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<MachiavelliSluiceModel>()) is not null;
     }
 
     private static bool CommitPending(PhilosophyRunState shared, MachiavelliFloodPreparationState state) =>
@@ -155,7 +182,9 @@ public sealed class MachiavelliFloodPreparation : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{MachiavelliFloodPreparationFlow.StageKey(stage)}.options.{MachiavelliFloodPreparationFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == MachiavelliFloodPreparationAction.ConfirmSluiceModel
+                    ? HoverTipFactory.FromRelic<MachiavelliSluiceModel>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

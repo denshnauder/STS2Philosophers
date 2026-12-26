@@ -14,6 +14,7 @@ internal static class RousseauStoneChecks
         CheckEqualityBranch();
         CheckLaborBranch();
         CheckIconoclastBranch();
+        CheckEmpiricalAndPreparednessBranches();
     }
 
     private static void CheckVariantsParse()
@@ -238,6 +239,81 @@ internal static class RousseauStoneChecks
         BenjaminHistoryFlow.Apply(bj, bj.PendingAction);
         Assert(bj.Closed && bj.GrantsSplicedNegative && bj.IsUsable(), "BJ B grants Spliced Negative.");
         Assert(f2.OpensArendtAct3 && !f2.OpensButlerAct3, "Benjamin does not alter Foucault's Act 3 target.");
+    }
+
+    private static void CheckEmpiricalAndPreparednessBranches()
+    {
+        var box = new BaconCounterexampleBoxState();
+        box.BeginCombat();
+        box.BeginTurn();
+        Assert(box.TryClaimTurnDraw(), "Bacon box once per turn.");
+        Assert(!box.TryClaimTurnDraw(), "Not twice.");
+        Assert(BaconCounterexampleBoxState.ShouldGrantDifferentTypeBonus(1, 2), "Different types trigger.");
+        Assert(!BaconCounterexampleBoxState.ShouldGrantDifferentTypeBonus(1, 1), "Same type does not trigger.");
+
+        Assert(DiderotWorkshopLooseleafState.ComputeTurnStartBonus(5) == (2m, 2m), "5 upgraded commons -> 1 stack.");
+        Assert(DiderotWorkshopLooseleafState.ComputeTurnStartBonus(6) == (4m, 4m), "6 upgraded commons -> 2 stacks.");
+
+        var comte = new ComteThreeColumnJournalState();
+        comte.BeginCombat();
+        Assert(!comte.ObserveCardType(true, false, false), "Attack 1/3.");
+        Assert(!comte.ObserveCardType(false, true, false), "Skill 2/3.");
+        Assert(comte.ObserveCardType(false, false, true), "Power 3/3 completes & resets.");
+        Assert(comte.CompletedColumns == 0, "Resets to 0 after completion.");
+
+        var kuhn = new KuhnNewScaleState();
+        kuhn.BeginCombat();
+        Assert(kuhn.TryClaimCombatStartUpgrade(), "Upgrade once at combat start.");
+        kuhn.BeginTurn();
+        Assert(!kuhn.TryClaimLowCostPlay(2), "Cost 2 does not trigger.");
+        Assert(kuhn.TryClaimLowCostPlay(1), "Cost 1 triggers.");
+        Assert(!kuhn.TryClaimLowCostPlay(0), "Once per turn.");
+
+        var sluice = new MachiavelliSluiceModelState();
+        sluice.BeginCombat();
+        sluice.BeginTurn();
+        Assert(sluice.TryClaimTurnEnd(), "Turn end once.");
+        sluice.RecordRetainedCards(2);
+        sluice.BeginTurn();
+        Assert(sluice.EvaluateTurnStart(anyEnemyAttacking: true) == (true, 2), "Attacking enemy grants thorns + 2 retained energy.");
+        Assert(sluice.EvaluateTurnStart(anyEnemyAttacking: true) == (false, 0), "Once per turn.");
+
+        // Bacon Act 1 ? -> Comte Act 2 -> Kuhn Act 3
+        var b1 = BaconSampleLedgerState.CreateRedesignedAct1("BACON_SAMPLE_LEDGER:1:1");
+        Assert(BaconSampleLedgerFlow.TryPrepare(b1, BaconSampleLedgerAction.ChooseAct1TestWells), "B1 A -> B.");
+        BaconSampleLedgerFlow.Apply(b1, b1.PendingAction);
+        Assert(BaconSampleLedgerFlow.TryPrepare(b1, BaconSampleLedgerAction.ConfirmAct1CounterexampleBox), "B1 B -> confirm.");
+        BaconSampleLedgerFlow.Apply(b1, b1.PendingAction);
+        Assert(b1.Closed && b1.GrantsCounterexampleBox && b1.OpensComteAct2 && b1.IsUsable(), "B1 opens Comte Act 2.");
+
+        var c2 = ComtePositivismState.CreateRedesignedAct2("COMTE_POSITIVISM:1:2");
+        Assert(ComtePositivismFlow.TryPrepare(c2, ComtePositivismAction.ChooseAct2StageModel), "C2 A -> B.");
+        ComtePositivismFlow.Apply(c2, c2.PendingAction);
+        Assert(ComtePositivismFlow.TryPrepare(c2, ComtePositivismAction.ConfirmAct2ThreeColumnJournal), "C2 B -> confirm.");
+        ComtePositivismFlow.Apply(c2, c2.PendingAction);
+        Assert(c2.Closed && c2.GrantsThreeColumnJournal && c2.OpensKuhnAct3 && c2.IsUsable(), "C2 opens Kuhn Act 3.");
+
+        var k3 = KuhnParadigmState.CreateRedesignedAct3("KUHN_PARADIGM:1:3", KuhnParadigmState.ComteCompletionEdgeId);
+        Assert(KuhnParadigmFlow.TryPrepare(k3, KuhnParadigmAction.ChooseNewScale), "K3 A -> B.");
+        KuhnParadigmFlow.Apply(k3, k3.PendingAction);
+        Assert(KuhnParadigmFlow.TryPrepare(k3, KuhnParadigmAction.ConfirmNewScale), "K3 B -> confirm.");
+        KuhnParadigmFlow.Apply(k3, k3.PendingAction);
+        Assert(k3.Closed && k3.GrantsNewScale && k3.Cost == 75m && k3.IsUsable(), "K3 costs 75g and grants New Scale.");
+
+        // Machiavelli Act 2 -> Act 3
+        var m2 = MachiavelliFloodPreparationState.CreateRedesignedAct2("MACHIAVELLI_FLOOD_PREPARATION:1:2");
+        Assert(MachiavelliFloodPreparationFlow.TryPrepare(m2, MachiavelliFloodPreparationAction.ChooseReinforceDike), "M2 A -> B.");
+        MachiavelliFloodPreparationFlow.Apply(m2, m2.PendingAction);
+        Assert(MachiavelliFloodPreparationFlow.TryPrepare(m2, MachiavelliFloodPreparationAction.ConfirmSluiceModel), "M2 B -> confirm.");
+        MachiavelliFloodPreparationFlow.Apply(m2, m2.PendingAction);
+        Assert(m2.Closed && m2.GrantsSluiceModel && m2.OpensFortuneAfterAct3 && m2.IsUsable(), "M2 opens Machiavelli Act 3.");
+
+        var m3 = MachiavelliFortuneAfterState.CreateRedesignedAct3("MACHIAVELLI_FORTUNE_AFTER:1:3");
+        Assert(MachiavelliFortuneAfterFlow.TryPrepare(m3, MachiavelliFortuneAfterAction.ChooseAdaptNewChannel), "M3 A -> C.");
+        MachiavelliFortuneAfterFlow.Apply(m3, m3.PendingAction);
+        Assert(MachiavelliFortuneAfterFlow.TryPrepare(m3, MachiavelliFortuneAfterAction.ConfirmAdaptNewChannel), "M3 C -> confirm.");
+        MachiavelliFortuneAfterFlow.Apply(m3, m3.PendingAction);
+        Assert(m3.Closed && m3.GrantsDeckTransform && m3.IsUsable(), "M3 C grants deck transform.");
     }
 
     private static void Assert(bool condition, string message)

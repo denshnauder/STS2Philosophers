@@ -24,7 +24,23 @@ internal static class DiderotPublicPracticePatch
         DiderotPracticeState? saved = shared.DiderotPublicPractice;
         DiderotPublicPractice? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
         BaconSampleLedgerState? host = shared.BaconSampleLedger;
+
+        // ENC-234: Redesigned Act 2 real ? Diderot after Act 2 Bacon (Rousseau Empirical).
+        if (!FixedEntryScope.Active && run.CurrentActIndex == 1
+            && host is { IsRedesigned: true, OpensDiderotPool: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<BaconCounterexampleBox>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null))
+        {
+            var act2 = saved is { IsRedesigned: true }
+                ? saved
+                : DiderotPracticeState.CreateRedesignedAct2($"DIDEROT_PUBLIC_PRACTICE:{run.Rng.Seed}:2");
+            if (!act2.IsUsable()) return null;
+            shared.DiderotPublicPractice = act2;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 2 ? Diderot after Bacon.");
+            return canonical;
+        }
         DiderotPublicPracticeContext context = new(
             RunManager.Instance.IsInProgress, NativeQuestionNodeEvents.IsEntry(run), run.Players.Count == 1,
             run.CurrentActIndex, journey?.RouteId, journey?.CurrentNodeId, journey?.LastFixedAct ?? 0,

@@ -86,6 +86,11 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, NietzscheRecarvedPriceTag>();
         ModHelper.AddModelToPool<EventRelicPool, FoucaultPeephole>();
         ModHelper.AddModelToPool<EventRelicPool, BenjaminSplicedNegative>();
+        ModHelper.AddModelToPool<EventRelicPool, BaconCounterexampleBox>();
+        ModHelper.AddModelToPool<EventRelicPool, DiderotWorkshopLooseleaf>();
+        ModHelper.AddModelToPool<EventRelicPool, ComteThreeColumnJournal>();
+        ModHelper.AddModelToPool<EventRelicPool, KuhnNewScale>();
+        ModHelper.AddModelToPool<EventRelicPool, MachiavelliSluiceModel>();
 
         if (Interlocked.Exchange(ref _harmonyInitialized, 1) == 0)
         {

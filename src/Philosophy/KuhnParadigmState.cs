@@ -2,30 +2,37 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum KuhnParadigmStage { Measurement, Decision, ResultKeptMethod, ResultTrained, ResultParallel }
+internal enum KuhnParadigmStage
+{
+    Measurement, Decision, ResultKeptMethod, ResultTrained, ResultParallel,
+    // ENC-234 redesigned Act 3 fixed (4 pages), Version == 2.
+    RedesignedA,
+    RedesignedB,
+    RedesignedC,
+    RedesignedD,
+}
 internal enum KuhnParadigmAction
 {
     None, CheckInstruments, StudyNewClassification, KeepOldMethod, TrainTeam, ObserveInParallel, Leave,
+    ChooseNewScale,
+    ChoosePublishAnomalies,
+    ChoosePatchOldScale,
+    ConfirmNewScale,
+    ConfirmFarewellFromB,
+    ConfirmPublishAnomalies,
+    ConfirmFarewellFromD,
 }
 internal enum KuhnParadigmStandard { None, OldMethod, Trained, Parallel }
 
-/// <summary>
-/// Kuhn's third-act room on the two turned knowledge lines. The room owns the
-/// act's fixed slot: Newton's route (166 -> 167) or Comte's route (198 -> 199).
-/// The default lines still close on Newton/Comte; only the early first-act turn
-/// reaches this room. An anomaly is recorded before any paradigm change, and a
-/// single counterexample never replaces the whole method by itself.
-/// </summary>
 internal sealed class KuhnParadigmState : IJsonOnDeserialized, IEventGoldCostState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string NewtonSourceNodeId = "ISAAC_NEWTON__KNOWLEDGE_AND_DOUBT__CORE";
     public const string ComteSourceNodeId = "COMTE__KNOWLEDGE_AND_DOUBT__CORE";
     public const string SourceNodeId = NewtonSourceNodeId;
     public const string AdoptedNodeId = "THOMAS_KUHN__KNOWLEDGE_AND_DOUBT__CORE";
 
-    // The old question-mode record stays readable; the fixed room uses the two
-    // route-specific edges that the graph already carries.
     public const string LegacyRequiredEdgeId = "WESTERN_EDGE_049";
     public const string LegacyCompletionEdgeId = "WESTERN_EDGE_090";
     public const string NewtonRequiredEdgeId = "WESTERN_EDGE_166";
@@ -38,23 +45,14 @@ internal sealed class KuhnParadigmState : IJsonOnDeserialized, IEventGoldCostSta
     public const string RequiredEdgeId = LegacyRequiredEdgeId;
     public const string CompletionEdgeId = NewtonCompletionEdgeId;
     public const decimal TrainTeamGoldCost = 75m;
+    public const decimal PublishAnomaliesHealAmount = 10m;
 
     public int Version { get; set; } = CurrentVersion;
     public string InstanceId { get; set; } = string.Empty;
-
-    /// <summary>The act this room occupies; both fixed edges are third-act edges.</summary>
     public int ActIndex { get; set; } = 3;
-
-    /// <summary>True for the new fixed modes; false for the old question mode.</summary>
     public bool FixedMode { get; set; }
-
-    /// <summary>The edge this room's adoption commits.</summary>
     public string EdgeId { get; set; } = LegacyCompletionEdgeId;
-
-    /// <summary>True when a route, not the default line, placed this room in its act.</summary>
     public bool RoutePlaced { get; set; }
-
-    /// <summary>The node a route arrives from when it places this room.</summary>
     public string RouteSourceNodeId { get; set; } = string.Empty;
 
     public KuhnParadigmStage Stage { get; set; }
@@ -70,6 +68,18 @@ internal sealed class KuhnParadigmState : IJsonOnDeserialized, IEventGoldCostSta
     public bool CostPaid { get; set; }
     public decimal CostGoldBefore { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
     public decimal CostGoldAfter { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
+    public bool AnomalyRewardApplied { get; set; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsNewScale => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
+        && ConfirmedActions.Contains(KuhnParadigmAction.ConfirmNewScale);
+
+    [JsonIgnore]
+    public bool GrantsAnomalyReward => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(KuhnParadigmAction.ConfirmPublishAnomalies);
 
     public decimal Cost => Standard == KuhnParadigmStandard.Trained ? TrainTeamGoldCost : 0m;
 
@@ -77,6 +87,20 @@ internal sealed class KuhnParadigmState : IJsonOnDeserialized, IEventGoldCostSta
 
     public static KuhnParadigmState CreateAt(string instanceId, int actIndex, string edgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId, FixedMode = true };
+
+    public static KuhnParadigmState CreateRedesignedAct3(string instanceId, string edgeId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 3,
+        EdgeId = edgeId,
+        FixedMode = true,
+        RoutePlaced = true,
+        Stage = KuhnParadigmStage.RedesignedA,
+        PendingAction = KuhnParadigmAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
 
     public static string RequiredEdgeFor(string edgeId) => edgeId switch
     {
@@ -103,6 +127,26 @@ internal sealed class KuhnParadigmState : IJsonOnDeserialized, IEventGoldCostSta
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex != 3
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != KuhnParadigmAction.None
+                || PendingAction != KuhnParadigmAction.None
+                    && !KuhnParadigmFlow.Options(Stage).Contains(PendingAction))
+                return false;
+            var replay = CreateRedesignedAct3(InstanceId, EdgeId);
+            foreach (KuhnParadigmAction action in ConfirmedActions)
+            {
+                if (replay.Closed || !KuhnParadigmFlow.Options(replay.Stage).Contains(action)) return false;
+                KuhnParadigmFlow.Apply(replay, action);
+            }
+            return Stage == replay.Stage && Standard == replay.Standard
+                && EdgeCommitted == replay.EdgeCommitted
+                && QuestionDeclined == replay.QuestionDeclined && Closed == replay.Closed;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || ActIndex is < 1 or > 3
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
@@ -114,8 +158,6 @@ internal sealed class KuhnParadigmState : IJsonOnDeserialized, IEventGoldCostSta
                 && !KuhnParadigmFlow.Options(Stage).Contains(PendingAction)
             || FixedMode && PendingAction == KuhnParadigmAction.TrainTeam
                 && !KuhnParadigmFlow.CanAdopt(this)) return false;
-        // A fixed record is bound to one of the two route edges and to act three.
-        // The legacy question record is bound to the old 090 edge.
         if (FixedMode)
         {
             if (ActIndex != 3 || EdgeId is not (NewtonCompletionEdgeId or ComteCompletionEdgeId)) return false;
@@ -125,24 +167,20 @@ internal sealed class KuhnParadigmState : IJsonOnDeserialized, IEventGoldCostSta
             return false;
         }
 
-        var replay = FixedMode ? CreateAt(InstanceId, ActIndex, EdgeId) : Create(InstanceId);
+        var legacyReplay = FixedMode ? CreateAt(InstanceId, ActIndex, EdgeId) : Create(InstanceId);
         foreach (KuhnParadigmAction action in ConfirmedActions)
         {
-            if (replay.Closed || !KuhnParadigmFlow.Options(replay.Stage).Contains(action)) return false;
-            // A fixed record cannot claim a paradigm change from a single
-            // anomaly: adoption needs the incompatible dimensions recorded by
-            // the classification page. Legacy question records keep their old
-            // replay path so pre-fixed saves stay readable.
+            if (legacyReplay.Closed || !KuhnParadigmFlow.Options(legacyReplay.Stage).Contains(action)) return false;
             if (FixedMode && action == KuhnParadigmAction.TrainTeam
-                && !KuhnParadigmFlow.CanAdopt(replay)) return false;
-            KuhnParadigmFlow.Apply(replay, action);
+                && !KuhnParadigmFlow.CanAdopt(legacyReplay)) return false;
+            KuhnParadigmFlow.Apply(legacyReplay, action);
         }
-        return Stage == replay.Stage && Standard == replay.Standard
-            && AnomalyCount == replay.AnomalyCount
-            && IncomparableDimensions == replay.IncomparableDimensions
-            && EdgeCommitted == replay.EdgeCommitted && QuestionDeclined == replay.QuestionDeclined
-            && Closed == replay.Closed && FixedMode == replay.FixedMode
-            && EdgeId == replay.EdgeId && ActIndex == replay.ActIndex;
+        return Stage == legacyReplay.Stage && Standard == legacyReplay.Standard
+            && AnomalyCount == legacyReplay.AnomalyCount
+            && IncomparableDimensions == legacyReplay.IncomparableDimensions
+            && EdgeCommitted == legacyReplay.EdgeCommitted && QuestionDeclined == legacyReplay.QuestionDeclined
+            && Closed == legacyReplay.Closed && FixedMode == legacyReplay.FixedMode
+            && EdgeId == legacyReplay.EdgeId && ActIndex == legacyReplay.ActIndex;
     }
 }
 
@@ -155,6 +193,14 @@ internal static class KuhnParadigmFlow
             [KuhnParadigmAction.KeepOldMethod, KuhnParadigmAction.TrainTeam, KuhnParadigmAction.ObserveInParallel],
         KuhnParadigmStage.ResultKeptMethod or KuhnParadigmStage.ResultTrained or KuhnParadigmStage.ResultParallel =>
             [KuhnParadigmAction.Leave],
+        KuhnParadigmStage.RedesignedA =>
+            [KuhnParadigmAction.ChooseNewScale, KuhnParadigmAction.ChoosePublishAnomalies, KuhnParadigmAction.ChoosePatchOldScale],
+        KuhnParadigmStage.RedesignedB =>
+            [KuhnParadigmAction.ConfirmNewScale, KuhnParadigmAction.ConfirmFarewellFromB],
+        KuhnParadigmStage.RedesignedC =>
+            [KuhnParadigmAction.ConfirmPublishAnomalies],
+        KuhnParadigmStage.RedesignedD =>
+            [KuhnParadigmAction.ConfirmFarewellFromD],
         _ => [],
     };
 
@@ -189,6 +235,28 @@ internal static class KuhnParadigmFlow
                 state.Standard = KuhnParadigmStandard.Parallel; state.QuestionDeclined = true;
                 state.Stage = KuhnParadigmStage.ResultParallel; break;
             case KuhnParadigmAction.Leave: state.Closed = true; break;
+            case KuhnParadigmAction.ChooseNewScale:
+                state.Stage = KuhnParadigmStage.RedesignedB; break;
+            case KuhnParadigmAction.ChoosePublishAnomalies:
+                state.Stage = KuhnParadigmStage.RedesignedC; break;
+            case KuhnParadigmAction.ChoosePatchOldScale:
+                state.Stage = KuhnParadigmStage.RedesignedD; break;
+            case KuhnParadigmAction.ConfirmNewScale:
+                state.Standard = KuhnParadigmStandard.Trained;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case KuhnParadigmAction.ConfirmPublishAnomalies:
+                state.Standard = KuhnParadigmStandard.Parallel;
+                state.QuestionDeclined = true;
+                state.Closed = true;
+                break;
+            case KuhnParadigmAction.ConfirmFarewellFromB:
+            case KuhnParadigmAction.ConfirmFarewellFromD:
+                state.Standard = KuhnParadigmStandard.OldMethod;
+                state.QuestionDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = KuhnParadigmAction.None;
@@ -199,6 +267,11 @@ internal static class KuhnParadigmFlow
         if (!IsRouteConsistent(state, journey) || state.Closed
             || state.PendingAction == KuhnParadigmAction.None) return false;
         KuhnParadigmAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action == KuhnParadigmAction.TrainTeam;
         bool declines = action is KuhnParadigmAction.KeepOldMethod or KuhnParadigmAction.ObserveInParallel;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
@@ -220,10 +293,9 @@ internal static class KuhnParadigmFlow
     public static bool IsRouteConsistent(KuhnParadigmState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         if (state.FixedMode) return IsFixedRouteConsistent(state, journey);
 
-        // The old question mode stays playable for saves written before the
-        // fixed handover. New runs always use the fixed mode above.
         if (!journey.CompletedEdgeIds.Contains(KuhnParadigmState.RequiredEdgeId)) return false;
         bool legacyAdopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
         if (!state.EdgeCommitted && !state.QuestionDeclined)
@@ -269,7 +341,9 @@ internal static class KuhnParadigmFlow
         KuhnParadigmStage.ResultKeptMethod => "RESULT_KEPT_METHOD",
         KuhnParadigmStage.ResultTrained => "RESULT_TRAINED",
         KuhnParadigmStage.ResultParallel => "RESULT_PARALLEL",
-        _ => state.Stage == KuhnParadigmStage.Measurement ? "MEASUREMENT" : "DECISION",
+        KuhnParadigmStage.Measurement => "MEASUREMENT",
+        KuhnParadigmStage.Decision => "DECISION",
+        _ => UpperSnake(state.Stage.ToString()),
     };
 
     private static string UpperSnake(string value)

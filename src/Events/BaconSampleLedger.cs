@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -63,10 +64,15 @@ public sealed class BaconSampleLedger : EventModel
                 return;
             }
             if (state.PendingAction != BaconSampleLedgerAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved BaconSampleLedger choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsCounterexampleBox && !await EnsureCounterexampleBoxGrantedAsync())
+            {
+                Block("BaconSampleLedger could not verify Counterexample Box replacement on resume.");
                 return;
             }
             if (state.Diderot is { PendingAction: not DiderotPracticeAction.None } segment)
@@ -123,7 +129,7 @@ public sealed class BaconSampleLedger : EventModel
                 Block($"BaconSampleLedger prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"BaconSampleLedger choice could not commit: {action}.");
                 return;
@@ -143,6 +149,29 @@ public sealed class BaconSampleLedger : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, BaconSampleLedgerState state)
+    {
+        bool grantsBox = state.IsRedesigned && state.PendingAction is
+            BaconSampleLedgerAction.ConfirmAct1CounterexampleBox
+            or BaconSampleLedgerAction.ConfirmAct2CounterexampleBox;
+        if (!CommitPending(shared, state)) return false;
+        if (grantsBox && !await EnsureCounterexampleBoxGrantedAsync()) return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureCounterexampleBoxGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<BaconCounterexampleBox>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        BaconCounterexampleBox box = (BaconCounterexampleBox)ModelDb.Relic<BaconCounterexampleBox>().ToMutable();
+        await RelicCmd.Obtain(box, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<BaconCounterexampleBox>()) is not null;
     }
 
     private static bool CommitPending(PhilosophyRunState shared, BaconSampleLedgerState state) =>
@@ -188,7 +217,10 @@ public sealed class BaconSampleLedger : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{BaconSampleLedgerFlow.StageKey(stage)}.options.{BaconSampleLedgerFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action is BaconSampleLedgerAction.ConfirmAct1CounterexampleBox
+                    or BaconSampleLedgerAction.ConfirmAct2CounterexampleBox
+                    ? HoverTipFactory.FromRelic<BaconCounterexampleBox>()
+                    : Array.Empty<IHoverTip>()))
             .ToList();
         if (state.Diderot is { Closed: false } practice && practice.IsUsable()
             && stage is BaconSampleLedgerStage.ResultLimited or BaconSampleLedgerStage.ResultControl
@@ -208,9 +240,10 @@ public sealed class BaconSampleLedger : EventModel
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.BaconSampleLedger is { } state
             && shared.WesternJourney is { } journey
-            && (state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3"
+            && (state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:{state.ActIndex}"
+                || state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3"
                 || state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2")
-            && (state.ActIndex == 2
+            && (state.IsRedesigned || state.ActIndex == 2
                 || shared.OckhamNamesInquiry is { } && shared.GorgiasSpeechInquiry is { }))
         {
             OckhamNamesInquiryState? ockham = shared.OckhamNamesInquiry;

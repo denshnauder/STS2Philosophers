@@ -1,6 +1,7 @@
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Gold;
 using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
@@ -69,6 +70,12 @@ public sealed class KuhnParadigm : EventModel
                 return;
             }
             if (!await ApplyTrainingCostAsync(run, shared, state)) return;
+            if (state.GrantsNewScale && !await EnsureNewScaleGrantedAsync())
+            {
+                Block("KuhnParadigm could not verify New Scale replacement on resume.");
+                return;
+            }
+            if (state.GrantsAnomalyReward && !await EnsureAnomalyRewardAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -95,7 +102,7 @@ public sealed class KuhnParadigm : EventModel
                 Block("KuhnParadigm run state is unavailable.");
                 return;
             }
-            if (action == KuhnParadigmAction.TrainTeam && !CanAffordTraining()) return;
+            if (action is KuhnParadigmAction.TrainTeam or KuhnParadigmAction.ConfirmNewScale && !CanAffordTraining()) return;
             if (shared.KuhnParadigm is not { } state || !ReferenceEquals(state, expectedState)
                 || state.InstanceId != expectedInstanceId || state.Stage != expectedStage
                 || state.ConfirmedActions.Count != expectedActionCount
@@ -119,6 +126,12 @@ public sealed class KuhnParadigm : EventModel
                 return;
             }
             if (!await ApplyTrainingCostAsync(run, shared, state)) return;
+            if (state.GrantsNewScale && !await EnsureNewScaleGrantedAsync())
+            {
+                Block("KuhnParadigm could not verify New Scale replacement.");
+                return;
+            }
+            if (state.GrantsAnomalyReward && !await EnsureAnomalyRewardAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -134,6 +147,37 @@ public sealed class KuhnParadigm : EventModel
     private static bool CommitPending(PhilosophyRunState shared, KuhnParadigmState state) =>
         ReferenceEquals(shared.KuhnParadigm, state) && shared.WesternJourney is { } journey
         && KuhnParadigmFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+
+    private async Task<bool> EnsureNewScaleGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<KuhnNewScale>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<ComteThreeColumnJournal>())
+            ?? Owner.GetRelicById(ModelDb.GetId<BaconCounterexampleBox>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        KuhnNewScale scale = (KuhnNewScale)ModelDb.Relic<KuhnNewScale>().ToMutable();
+        await RelicCmd.Obtain(scale, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<KuhnNewScale>()) is not null;
+    }
+
+    private async Task<bool> EnsureAnomalyRewardAppliedAsync(RunState run, PhilosophyRunState shared, KuhnParadigmState state)
+    {
+        if (state.AnomalyRewardApplied || Owner is null) return true;
+        try
+        {
+            PotionModel potion = PotionFactory.CreateRandomPotionOutOfCombat(Owner, run.Rng.Niche).ToMutable();
+            await PotionCmd.TryToProcure(potion, Owner);
+            await CreatureCmd.Heal(Owner.Creature, KuhnParadigmState.PublishAnomaliesHealAmount);
+        }
+        catch (Exception exception)
+        {
+            Log.Error($"[STS2Philosophers] KuhnParadigm anomaly reward failed: {exception}");
+        }
+        state.AnomalyRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 2);
 
@@ -178,12 +222,15 @@ public sealed class KuhnParadigm : EventModel
         KuhnParadigmStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
         return KuhnParadigmFlow.Options(stage)
-            .Where(action => action != KuhnParadigmAction.TrainTeam
-                || KuhnParadigmFlow.CanAdopt(state) && CanAffordTraining())
+            .Where(action =>
+                (action != KuhnParadigmAction.TrainTeam || KuhnParadigmFlow.CanAdopt(state) && CanAffordTraining())
+                && (action != KuhnParadigmAction.ConfirmNewScale || CanAffordTraining()))
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{KuhnParadigmFlow.StageKey(stage)}.options.{KuhnParadigmFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == KuhnParadigmAction.ConfirmNewScale
+                    ? HoverTipFactory.FromRelic<KuhnNewScale>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

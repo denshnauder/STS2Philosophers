@@ -30,6 +30,37 @@ internal static class ComtePositivismPatch
         ComtePositivismState? saved = shared.ComtePositivism;
         ComtePositivism? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-234: Redesigned Act 2 fixed Comte after Act 1 ? Bacon (holding BaconCounterexampleBox).
+        if (fixedEntry && run.CurrentActIndex == 1 && journey is not null
+            && shared.BaconSampleLedger is { IsRedesigned: true, OpensComteAct2: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<BaconCounterexampleBox>()) is not null)
+        {
+            var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
+                ? saved
+                : ComtePositivismState.CreateRedesignedAct2($"COMTE_POSITIVISM:{run.Rng.Seed}:2");
+            if (!ComtePositivismFlow.IsRouteConsistent(act2, journey)) return null;
+            shared.ComtePositivism = act2;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Comte after Act 1 ? Bacon.");
+            return canonical;
+        }
+
+        // ENC-234: Redesigned Act 3 fixed Comte after Act 2 Bacon (holding BaconCounterexampleBox, DiderotWorkshopLooseleaf, or RousseauUncarvedStone).
+        if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
+            && shared.BaconSampleLedger is { IsRedesigned: true, OpensComteAct3: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<BaconCounterexampleBox>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<DiderotWorkshopLooseleaf>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null))
+        {
+            var act3 = saved is { IsRedesigned: true, ActIndex: 3 }
+                ? saved
+                : ComtePositivismState.CreateRedesignedAct3($"COMTE_POSITIVISM:{run.Rng.Seed}:3");
+            if (!ComtePositivismFlow.IsRouteConsistent(act3, journey)) return null;
+            shared.ComtePositivism = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Comte after Act 2 Bacon.");
+            return canonical;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

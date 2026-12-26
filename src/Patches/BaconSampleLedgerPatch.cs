@@ -33,7 +33,40 @@ internal static class BaconSampleLedgerPatch
         try { canonical = ModelDb.Event<BaconSampleLedger>(); }
         catch (Exception e) { Log.Error($"[STS2Philosophers] Bacon event unavailable: {e}"); return null; }
         if (run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
         var player = run.Players.Count == 1 ? run.Players[0] : null;
+
+        // ENC-234: Redesigned Rousseau Empirical line (Act 1 ? and Act 2 fixed).
+        if (player?.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is RousseauUncarvedStone stone
+            && stone.ResolveVariant() != RousseauStoneVariant.None)
+        {
+            if (stone.ResolveVariant() != RousseauStoneVariant.Empirical || journey is null)
+                return null;
+
+            if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
+            {
+                var act1 = saved is { IsRedesigned: true, ActIndex: 1 }
+                    ? saved
+                    : BaconSampleLedgerState.CreateRedesignedAct1($"BACON_SAMPLE_LEDGER:{run.Rng.Seed}:1");
+                if (!BaconSampleLedgerFlow.IsRouteConsistent(act1, journey, ockham, gorgias)) return null;
+                shared.BaconSampleLedger = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 ? Bacon (Rousseau Empirical).");
+                return canonical;
+            }
+
+            if (FixedEntryScope.Active && run.CurrentActIndex == 1)
+            {
+                var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
+                    ? saved
+                    : BaconSampleLedgerState.CreateRedesignedAct2($"BACON_SAMPLE_LEDGER:{run.Rng.Seed}:2");
+                if (!BaconSampleLedgerFlow.IsRouteConsistent(act2, journey, ockham, gorgias)) return null;
+                shared.BaconSampleLedger = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Bacon (Rousseau Empirical).");
+                return canonical;
+            }
+
+            return null;
+        }
         if (run.CurrentActIndex == 1)
         {
             string actTwoId = $"BACON_SAMPLE_LEDGER:{run.Rng.Seed}:2";

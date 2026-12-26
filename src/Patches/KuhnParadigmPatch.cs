@@ -30,6 +30,22 @@ internal static class KuhnParadigmPatch
         KuhnParadigmState? saved = shared.KuhnParadigm;
         KuhnParadigm? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-234: Redesigned Act 3 fixed Kuhn after Act 2 Comte (holding ComteThreeColumnJournal or BaconCounterexampleBox).
+        if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
+            && shared.ComtePositivism is { IsRedesigned: true, OpensKuhnAct3: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<ComteThreeColumnJournal>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<BaconCounterexampleBox>()) is not null))
+        {
+            var act3 = saved is { IsRedesigned: true }
+                ? saved
+                : KuhnParadigmState.CreateRedesignedAct3($"KUHN_PARADIGM:{run.Rng.Seed}:3", KuhnParadigmState.ComteCompletionEdgeId);
+            if (!KuhnParadigmFlow.IsRouteConsistent(act3, journey)) return null;
+            shared.KuhnParadigm = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Kuhn after Act 2 Comte.");
+            return canonical;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = 3;

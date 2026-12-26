@@ -24,15 +24,32 @@ internal static class MachiavelliFortuneAfterPatch
             || !NativeQuestionNodeEvents.IsEntry(run) || run.Players.Count != 1) return null;
         if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null) return null;
         WesternJourneyState? journey = shared.WesternJourney;
+        MachiavelliFortuneAfterState? saved = shared.MachiavelliFortuneAfter;
+        MachiavelliFortuneAfter? canonical = TryGetCanonicalEvent();
+        if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-234: Redesigned Act 3 fixed Machiavelli After the Flood after Act 2 Machiavelli.
+        if (journey is not null
+            && shared.MachiavelliFloodPreparation is { IsRedesigned: true, OpensFortuneAfterAct3: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<MachiavelliSluiceModel>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null))
+        {
+            var act3 = saved is { IsRedesigned: true }
+                ? saved
+                : MachiavelliFortuneAfterState.CreateRedesignedAct3($"MACHIAVELLI_FORTUNE_AFTER:{run.Rng.Seed}:3");
+            if (!MachiavelliFortuneAfterFlow.IsRouteConsistent(act3, journey)) return null;
+            shared.MachiavelliFortuneAfter = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Machiavelli After the Flood.");
+            return canonical;
+        }
+
         if (journey is null || journey.RouteId != MachiavelliFortuneAfterState.RouteId
             || journey.CurrentNodeId != MachiavelliFortuneAfterState.SourceNodeId
             || !journey.CompletedEdgeIds.Contains(MachiavelliFortuneAfterState.RequiredEdgeId)
             || journey.CompletedEdgeIds.Contains("WESTERN_EDGE_040")
             || journey.CompletedEdgeIds.Contains("WESTERN_EDGE_047")
             || journey.RetainedEnding) return null;
-        MachiavelliFortuneAfterState? saved = shared.MachiavelliFortuneAfter;
-        MachiavelliFortuneAfter? canonical = TryGetCanonicalEvent();
-        if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         var candidate = saved ?? MachiavelliFortuneAfterState.Create(
             $"MACHIAVELLI_FORTUNE_AFTER:{run.Rng.Seed}:3");
         if (!candidate.IsUsable() || !MachiavelliFortuneAfterFlow.IsRouteConsistent(candidate, journey)) return null;

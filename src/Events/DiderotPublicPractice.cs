@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -6,10 +8,6 @@ using MegaCrit.Sts2.Core.Runs;
 
 namespace STS2Philosophers;
 
-// Voltaire's act-two question node on the checks line. The same tolerance case
-// that Montesquieu's room may offer as an in-batch segment also stands on its own
-// at a real map question: it owns no edge, never moves the fixed position, and a
-// run that never draws it loses nothing. An old save keeps its nested segment.
 public sealed class DiderotPublicPractice : EventModel
 {
     private const string LocalizationRoot = "DIDEROT_PUBLIC_PRACTICE";
@@ -62,21 +60,29 @@ public sealed class DiderotPublicPractice : EventModel
             {
                 Block("DiderotPublicPractice entry persistence is unknown."); return;
             }
-            // A choice written before the crash is completed here, never dropped:
-            // the page it belongs to still accepts it.
             if (state.PendingAction != DiderotPracticeAction.None)
             {
                 if (!DiderotPracticeFlow.Options(state.Stage).Contains(state.PendingAction))
                 {
                     Block("The saved DiderotPublicPractice choice no longer fits its page."); return;
                 }
+                bool grantsLooseleaf = state.IsRedesigned && state.PendingAction == DiderotPracticeAction.ConfirmWorkshopLooseleaf;
                 DiderotPracticeFlow.Apply(state, state.PendingAction);
                 state.PendingAction = DiderotPracticeAction.None;
+                if (grantsLooseleaf && !await EnsureWorkshopLooseleafGrantedAsync())
+                {
+                    Block("DiderotPublicPractice could not verify Workshop Looseleaf on resume."); return;
+                }
                 if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
                 {
                     Block("DiderotPublicPractice recovered choice persistence is unknown."); return;
                 }
             }
+            if (state.GrantsWorkshopLooseleaf && !await EnsureWorkshopLooseleafGrantedAsync())
+            {
+                Block("DiderotPublicPractice could not verify Workshop Looseleaf on resume."); return;
+            }
+            if (state.GrantsDeckUpgrade && !await EnsureDeckUpgradeAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"DiderotPublicPractice entry failed: {exception}"); }
@@ -111,15 +117,48 @@ public sealed class DiderotPublicPractice : EventModel
             {
                 Block($"DiderotPublicPractice choice could not commit: {action}."); return;
             }
+            bool grantsLooseleaf = state.IsRedesigned && action == DiderotPracticeAction.ConfirmWorkshopLooseleaf;
             DiderotPracticeFlow.Apply(state, action);
+            if (grantsLooseleaf && !await EnsureWorkshopLooseleafGrantedAsync())
+            {
+                Block("DiderotPublicPractice could not grant Workshop Looseleaf."); return;
+            }
             if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
             {
                 Block($"DiderotPublicPractice committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsDeckUpgrade && !await EnsureDeckUpgradeAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"DiderotPublicPractice choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
+    }
+
+    private async Task<bool> EnsureWorkshopLooseleafGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<DiderotWorkshopLooseleaf>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<BaconCounterexampleBox>())
+            ?? Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        DiderotWorkshopLooseleaf looseleaf = (DiderotWorkshopLooseleaf)ModelDb.Relic<DiderotWorkshopLooseleaf>().ToMutable();
+        await RelicCmd.Obtain(looseleaf, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<DiderotWorkshopLooseleaf>()) is not null;
+    }
+
+    private async Task<bool> EnsureDeckUpgradeAppliedAsync(RunState run, PhilosophyRunState shared, DiderotPracticeState state)
+    {
+        if (state.UpgradeApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.UpgradeSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForUpgrade(Owner, prefs);
+        foreach (CardModel card in selected)
+        {
+            if (card.IsUpgradable) CardCmd.Upgrade(card);
+        }
+        state.UpgradeApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private static int ActiveActIndex() => 1;
@@ -146,7 +185,9 @@ public sealed class DiderotPublicPractice : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{PageRoot}.pages.{DiderotPracticeFlow.StageKey(stage)}.options.{DiderotPracticeFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == DiderotPracticeAction.ConfirmWorkshopLooseleaf
+                    ? HoverTipFactory.FromRelic<DiderotWorkshopLooseleaf>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -156,8 +197,6 @@ public sealed class DiderotPublicPractice : EventModel
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.DiderotPublicPractice is { } state
             && (state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2"
-                // Keep the Voltaire-prefixed instance written by 0.5.32/0.5.33;
-                // the room identity is Diderot's even though the old prefix was wrong.
                 || state.InstanceId == $"VOLTAIRE_PUBLIC_CRITIQUE:{run.Rng.Seed}:2")) return state;
         return null;
     }

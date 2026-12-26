@@ -299,5 +299,10 @@
     <Compile Include="..\..\src\Relics\Nietzsche\NietzscheRecarvedPriceTagState.cs" Link="NietzscheRecarvedPriceTagState.cs" />
     <Compile Include="..\..\src\Relics\Foucault\FoucaultPeepholeState.cs" Link="FoucaultPeepholeState.cs" />
     <Compile Include="..\..\src\Relics\Benjamin\BenjaminSplicedNegativeState.cs" Link="BenjaminSplicedNegativeState.cs" />
+    <Compile Include="..\..\src\Relics\Bacon\BaconCounterexampleBoxState.cs" Link="BaconCounterexampleBoxState.cs" />
+    <Compile Include="..\..\src\Relics\Diderot\DiderotWorkshopLooseleafState.cs" Link="DiderotWorkshopLooseleafState.cs" />
+    <Compile Include="..\..\src\Relics\Comte\ComteThreeColumnJournalState.cs" Link="ComteThreeColumnJournalState.cs" />
+    <Compile Include="..\..\src\Relics\Kuhn\KuhnNewScaleState.cs" Link="KuhnNewScaleState.cs" />
+    <Compile Include="..\..\src\Relics\Machiavelli\MachiavelliSluiceModelState.cs" Link="MachiavelliSluiceModelState.cs" />
   </ItemGroup>
 </Project>

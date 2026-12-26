@@ -2,18 +2,31 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum MachiavelliFortuneAfterStage { Invitation, ResultConfirmed, ResultKept }
-internal enum MachiavelliFortuneAfterAction { None, KeepPractice, LetFortuneChange, Leave }
+internal enum MachiavelliFortuneAfterStage
+{
+    Invitation, ResultConfirmed, ResultKept,
+    // ENC-234 redesigned Act 3 fixed (4 pages), Version == 2.
+    RedesignedA,
+    RedesignedB,
+    RedesignedC,
+    RedesignedD,
+}
+internal enum MachiavelliFortuneAfterAction
+{
+    None, KeepPractice, LetFortuneChange, Leave,
+    ChooseKeepOldPlan,
+    ChooseAdaptNewChannel,
+    ChooseRestUntilNextYear,
+    ConfirmSluiceModel,
+    ConfirmFarewellFromB,
+    ConfirmAdaptNewChannel,
+    ConfirmFarewellFromD,
+}
 
-/// <summary>
-/// Machiavelli's third-act closing on the fortune-and-virtue line. The line
-/// already stands on Machiavelli after the act-two flood preparation; this room
-/// owns the act-three fixed slot without taking another handover edge, so it
-/// cannot create a fourth fixed room or move the line to a new figure.
-/// </summary>
 internal sealed class MachiavelliFortuneAfterState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "NICCOLO_MACHIAVELLI__HISTORY_AND_POWER__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_046";
     public const string RouteId = "FORTUNE_AND_VIRTUE";
@@ -26,8 +39,30 @@ internal sealed class MachiavelliFortuneAfterState : IJsonOnDeserialized
     public bool FixedSlotResolved { get; set; }
     public bool Confirmed { get; set; }
     public bool Closed { get; set; }
+    public bool TransformApplied { get; set; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsSluiceModel => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(MachiavelliFortuneAfterAction.ConfirmSluiceModel);
+
+    [JsonIgnore]
+    public bool GrantsDeckTransform => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(MachiavelliFortuneAfterAction.ConfirmAdaptNewChannel);
 
     public static MachiavelliFortuneAfterState Create(string instanceId) => new() { InstanceId = instanceId };
+
+    public static MachiavelliFortuneAfterState CreateRedesignedAct3(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        Stage = MachiavelliFortuneAfterStage.RedesignedA,
+        PendingAction = MachiavelliFortuneAfterAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -39,6 +74,25 @@ internal sealed class MachiavelliFortuneAfterState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId)
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != MachiavelliFortuneAfterAction.None
+                || PendingAction != MachiavelliFortuneAfterAction.None
+                    && !MachiavelliFortuneAfterFlow.Options(Stage).Contains(PendingAction))
+                return false;
+            var replay = CreateRedesignedAct3(InstanceId);
+            foreach (MachiavelliFortuneAfterAction action in ConfirmedActions)
+            {
+                if (replay.Closed || !MachiavelliFortuneAfterFlow.Options(replay.Stage).Contains(action)) return false;
+                MachiavelliFortuneAfterFlow.Apply(replay, action);
+            }
+            return Stage == replay.Stage && FixedSlotResolved == replay.FixedSlotResolved
+                && Confirmed == replay.Confirmed && Closed == replay.Closed;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || ConfirmedActions is null || ConfirmedActions.Count > 3
@@ -46,14 +100,14 @@ internal sealed class MachiavelliFortuneAfterState : IJsonOnDeserialized
             || Closed && PendingAction != MachiavelliFortuneAfterAction.None
             || PendingAction != MachiavelliFortuneAfterAction.None
                 && !MachiavelliFortuneAfterFlow.Options(Stage).Contains(PendingAction)) return false;
-        var replay = Create(InstanceId);
+        var legacyReplay = Create(InstanceId);
         foreach (MachiavelliFortuneAfterAction action in ConfirmedActions)
         {
-            if (replay.Closed || !MachiavelliFortuneAfterFlow.Options(replay.Stage).Contains(action)) return false;
-            MachiavelliFortuneAfterFlow.Apply(replay, action);
+            if (legacyReplay.Closed || !MachiavelliFortuneAfterFlow.Options(legacyReplay.Stage).Contains(action)) return false;
+            MachiavelliFortuneAfterFlow.Apply(legacyReplay, action);
         }
-        return Stage == replay.Stage && FixedSlotResolved == replay.FixedSlotResolved
-            && Confirmed == replay.Confirmed && Closed == replay.Closed;
+        return Stage == legacyReplay.Stage && FixedSlotResolved == legacyReplay.FixedSlotResolved
+            && Confirmed == legacyReplay.Confirmed && Closed == legacyReplay.Closed;
     }
 }
 
@@ -65,6 +119,14 @@ internal static class MachiavelliFortuneAfterFlow
             [MachiavelliFortuneAfterAction.KeepPractice, MachiavelliFortuneAfterAction.LetFortuneChange],
         MachiavelliFortuneAfterStage.ResultConfirmed or MachiavelliFortuneAfterStage.ResultKept =>
             [MachiavelliFortuneAfterAction.Leave],
+        MachiavelliFortuneAfterStage.RedesignedA =>
+            [MachiavelliFortuneAfterAction.ChooseKeepOldPlan, MachiavelliFortuneAfterAction.ChooseAdaptNewChannel, MachiavelliFortuneAfterAction.ChooseRestUntilNextYear],
+        MachiavelliFortuneAfterStage.RedesignedB =>
+            [MachiavelliFortuneAfterAction.ConfirmSluiceModel, MachiavelliFortuneAfterAction.ConfirmFarewellFromB],
+        MachiavelliFortuneAfterStage.RedesignedC =>
+            [MachiavelliFortuneAfterAction.ConfirmAdaptNewChannel],
+        MachiavelliFortuneAfterStage.RedesignedD =>
+            [MachiavelliFortuneAfterAction.ConfirmFarewellFromD],
         _ => [],
     };
 
@@ -93,6 +155,27 @@ internal static class MachiavelliFortuneAfterFlow
             case MachiavelliFortuneAfterAction.Leave:
                 state.Closed = true;
                 break;
+            case MachiavelliFortuneAfterAction.ChooseKeepOldPlan:
+                state.Stage = MachiavelliFortuneAfterStage.RedesignedB;
+                break;
+            case MachiavelliFortuneAfterAction.ChooseAdaptNewChannel:
+                state.Stage = MachiavelliFortuneAfterStage.RedesignedC;
+                break;
+            case MachiavelliFortuneAfterAction.ChooseRestUntilNextYear:
+                state.Stage = MachiavelliFortuneAfterStage.RedesignedD;
+                break;
+            case MachiavelliFortuneAfterAction.ConfirmSluiceModel:
+            case MachiavelliFortuneAfterAction.ConfirmAdaptNewChannel:
+                state.Confirmed = true;
+                state.FixedSlotResolved = true;
+                state.Closed = true;
+                break;
+            case MachiavelliFortuneAfterAction.ConfirmFarewellFromB:
+            case MachiavelliFortuneAfterAction.ConfirmFarewellFromD:
+                state.Confirmed = false;
+                state.FixedSlotResolved = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = MachiavelliFortuneAfterAction.None;
@@ -100,8 +183,9 @@ internal static class MachiavelliFortuneAfterFlow
 
     public static bool IsRouteConsistent(MachiavelliFortuneAfterState state, WesternJourneyState journey)
     {
-        if (!state.IsUsable() || journey.RetainedEnding
-            || journey.RouteId != MachiavelliFortuneAfterState.RouteId
+        if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
+        if (journey.RouteId != MachiavelliFortuneAfterState.RouteId
             || journey.CurrentNodeId != MachiavelliFortuneAfterState.SourceNodeId
             || !journey.CompletedEdgeIds.Contains(MachiavelliFortuneAfterState.RequiredEdgeId)
             || journey.CompletedEdgeIds.Contains("WESTERN_EDGE_040")) return false;
@@ -120,6 +204,11 @@ internal static class MachiavelliFortuneAfterFlow
         if (!IsRouteConsistent(state, journey) || state.Closed
             || state.PendingAction == MachiavelliFortuneAfterAction.None) return false;
         MachiavelliFortuneAfterAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool committed = action switch
         {
             MachiavelliFortuneAfterAction.KeepPractice => graph.TryConfirmFixedSlot(journey, 3),
@@ -134,13 +223,7 @@ internal static class MachiavelliFortuneAfterFlow
 
     public static string StageKey(MachiavelliFortuneAfterStage stage) => UpperSnake(stage.ToString());
     public static string ActionKey(MachiavelliFortuneAfterAction action) => UpperSnake(action.ToString());
-    public static string DescriptionKey(MachiavelliFortuneAfterState state) => state.Stage switch
-    {
-        MachiavelliFortuneAfterStage.Invitation => "INVITATION",
-        MachiavelliFortuneAfterStage.ResultConfirmed => "RESULT_CONFIRMED",
-        MachiavelliFortuneAfterStage.ResultKept => "RESULT_KEPT",
-        _ => "INVITATION",
-    };
+    public static string DescriptionKey(MachiavelliFortuneAfterState state) => UpperSnake(state.Stage.ToString());
 
     private static string UpperSnake(string value) => string.Concat(value.SelectMany((character, index) =>
         index > 0 && char.IsUpper(character) ? new[] { '_', character } : new[] { char.ToUpperInvariant(character) }));

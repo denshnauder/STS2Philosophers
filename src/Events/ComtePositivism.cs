@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -58,10 +60,15 @@ public sealed class ComtePositivism : EventModel
                 Block("ComtePositivism entry persistence is unknown."); return;
             }
             if (state.PendingAction != ComtePositivismAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved ComtePositivism choice remains blocked for recovery."); return;
             }
+            if (state.GrantsThreeColumnJournal && !await EnsureJournalGrantedAsync())
+            {
+                Block("ComtePositivism could not verify Three-Column Journal replacement on resume."); return;
+            }
+            if (state.GrantsDeckTransform && !await EnsureDeckTransformAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"ComtePositivism entry failed: {exception}"); }
@@ -92,7 +99,7 @@ public sealed class ComtePositivism : EventModel
             {
                 Block($"ComtePositivism prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"ComtePositivism choice could not commit: {action}."); return;
             }
@@ -100,22 +107,63 @@ public sealed class ComtePositivism : EventModel
             {
                 Block($"ComtePositivism committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsDeckTransform && !await EnsureDeckTransformAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"ComtePositivism choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, ComtePositivismState state) =>
-        ReferenceEquals(shared.ComtePositivism, state) && shared.WesternJourney is { } journey
-        && ComtePositivismFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, ComtePositivismState state)
+    {
+        if (!ReferenceEquals(shared.ComtePositivism, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsJournal = state.IsRedesigned && state.PendingAction is
+            ComtePositivismAction.ConfirmAct2ThreeColumnJournal
+            or ComtePositivismAction.ConfirmAct3ThreeColumnJournal;
+        if (!ComtePositivismFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsJournal && !await EnsureJournalGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureJournalGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<ComteThreeColumnJournal>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<BaconCounterexampleBox>())
+            ?? Owner.GetRelicById(ModelDb.GetId<DiderotWorkshopLooseleaf>())
+            ?? Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        ComteThreeColumnJournal journal = (ComteThreeColumnJournal)ModelDb.Relic<ComteThreeColumnJournal>().ToMutable();
+        await RelicCmd.Obtain(journal, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<ComteThreeColumnJournal>()) is not null;
+    }
+
+    private async Task<bool> EnsureDeckTransformAppliedAsync(RunState run, PhilosophyRunState shared, ComtePositivismState state)
+    {
+        if (state.TransformApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.TransformSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForTransformation(Owner, prefs);
+        foreach (CardModel card in selected)
+            await CardCmd.TransformToRandom(card, Owner.RunState.Rng.Niche);
+        state.TransformApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
 
     private bool IsActiveRoom(RunState run)
     {
         int actIndex = 2;
         if (PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.ComtePositivism is { } state)
-            actIndex = state.EdgeId == "WESTERN_EDGE_198" ? 1 : 2;
+        {
+            actIndex = state.IsRedesigned
+                ? Math.Clamp(state.ActIndex, 2, 3) - 1
+                : (state.EdgeId == "WESTERN_EDGE_198" ? 1 : 2);
+        }
         return RouteEventMapBoundary.IsActiveEvent(run, this, actIndex);
     }
 
@@ -138,7 +186,10 @@ public sealed class ComtePositivism : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{ComtePositivismFlow.StageKey(stage)}.options.{ComtePositivismFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action is ComtePositivismAction.ConfirmAct2ThreeColumnJournal
+                    or ComtePositivismAction.ConfirmAct3ThreeColumnJournal
+                    ? HoverTipFactory.FromRelic<ComteThreeColumnJournal>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

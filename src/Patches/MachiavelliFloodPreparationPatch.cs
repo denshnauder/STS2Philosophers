@@ -48,7 +48,24 @@ internal static class MachiavelliFloodPreparationPatch
         try { canonical = ModelDb.Event<MachiavelliFloodPreparation>(); }
         catch (Exception e) { Log.Error($"[STS2Philosophers] Machiavelli event unavailable: {e}"); return null; }
         if (run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
         var player = run.Players.Count == 1 ? run.Players[0] : null;
+
+        // ENC-234: Redesigned Rousseau Preparedness line (Act 2 fixed).
+        if (player?.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is RousseauUncarvedStone stone
+            && stone.ResolveVariant() != RousseauStoneVariant.None)
+        {
+            if (stone.ResolveVariant() != RousseauStoneVariant.Preparedness
+                || !FixedEntryScope.Active || run.CurrentActIndex != 1 || journey is null)
+                return null;
+            var act2 = saved is { IsRedesigned: true }
+                ? saved
+                : MachiavelliFloodPreparationState.CreateRedesignedAct2($"MACHIAVELLI_FLOOD_PREPARATION:{run.Rng.Seed}:2");
+            if (!MachiavelliFloodPreparationFlow.IsRouteConsistent(act2, journey)) return null;
+            shared.MachiavelliFloodPreparation = act2;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Machiavelli.");
+            return canonical;
+        }
         var context = new MachiavelliFloodPreparationTriggerContext(
             manager.IsInProgress, NativeQuestionNodeEvents.IsEntry(run), run.Players.Count == 1, run.CurrentActIndex,
             NativeQuestionNodeEvents.HasCompletedCombat(run),

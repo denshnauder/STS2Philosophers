@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -60,12 +62,18 @@ public sealed class MachiavelliFortuneAfter : EventModel
                 return;
             }
             if (state.PendingAction != MachiavelliFortuneAfterAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved MachiavelliFortuneAfter choice remains blocked for recovery.");
                 return;
             }
+            if (state.GrantsSluiceModel && !await EnsureSluiceModelGrantedAsync())
+            {
+                Block("MachiavelliFortuneAfter could not verify Sluice Model replacement on resume.");
+                return;
+            }
+            if (state.GrantsDeckTransform && !await EnsureDeckTransformAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -104,7 +112,7 @@ public sealed class MachiavelliFortuneAfter : EventModel
                 Block($"MachiavelliFortuneAfter prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"MachiavelliFortuneAfter choice could not commit: {action}.");
                 return;
@@ -114,6 +122,7 @@ public sealed class MachiavelliFortuneAfter : EventModel
                 Block($"MachiavelliFortuneAfter committed choice persistence is unknown: {action}.");
                 return;
             }
+            if (state.GrantsDeckTransform && !await EnsureDeckTransformAppliedAsync(run, shared, state)) return;
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -124,6 +133,38 @@ public sealed class MachiavelliFortuneAfter : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, MachiavelliFortuneAfterState state)
+    {
+        bool grantsSluice = state.IsRedesigned && state.PendingAction == MachiavelliFortuneAfterAction.ConfirmSluiceModel;
+        if (!CommitPending(shared, state)) return false;
+        if (grantsSluice && !await EnsureSluiceModelGrantedAsync()) return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureSluiceModelGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<MachiavelliSluiceModel>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        MachiavelliSluiceModel model = (MachiavelliSluiceModel)ModelDb.Relic<MachiavelliSluiceModel>().ToMutable();
+        await RelicCmd.Obtain(model, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<MachiavelliSluiceModel>()) is not null;
+    }
+
+    private async Task<bool> EnsureDeckTransformAppliedAsync(RunState run, PhilosophyRunState shared, MachiavelliFortuneAfterState state)
+    {
+        if (state.TransformApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.TransformSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForTransformation(Owner, prefs);
+        foreach (CardModel card in selected)
+            await CardCmd.TransformToRandom(card, Owner.RunState.Rng.Niche);
+        state.TransformApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private static bool CommitPending(PhilosophyRunState shared, MachiavelliFortuneAfterState state) =>
@@ -151,7 +192,9 @@ public sealed class MachiavelliFortuneAfter : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{MachiavelliFortuneAfterFlow.StageKey(stage)}.options.{MachiavelliFortuneAfterFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == MachiavelliFortuneAfterAction.ConfirmSluiceModel
+                    ? HoverTipFactory.FromRelic<MachiavelliSluiceModel>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
