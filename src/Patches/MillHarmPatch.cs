@@ -34,6 +34,37 @@ internal static class MillHarmPatch
         if (fixedEntry)
         {
             if (journey is null) return null;
+
+            // ENC-236: Redesigned Act 2 fixed Mill after Act 1 ? Bentham, and Act 3 fixed Mill after Act 2 Bentham.
+            if (run.CurrentActIndex == 1
+                && shared.BenthamUtility is { IsRedesigned: true, EarlySwitchToMillAct2: true, Closed: true }
+                && run.Players[0].GetRelicById(ModelDb.GetId<BenthamUtilityBoard>()) is not null)
+            {
+                var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
+                    ? saved
+                    : MillHarmState.CreateRedesignedAt(
+                        $"MILL_HARM:{run.Rng.Seed}:2", 2, MillHarmState.EarlyBenthamSourceEdgeId,
+                        "JOHN_STUART_MILL__FREEDOM_AND_INSTITUTIONS__CORE", MillHarmState.BenthamSourceNodeId);
+                if (!MillHarmFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.MillHarm = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Mill after Act 1 ? Bentham.");
+                return canonical;
+            }
+            if (run.CurrentActIndex == 2
+                && shared.BenthamUtility is { IsRedesigned: true, OpensMillAct3: true, Closed: true }
+                && (run.Players[0].GetRelicById(ModelDb.GetId<BenthamUtilityBoard>()) is not null
+                    || run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not null))
+            {
+                var act3 = saved is { IsRedesigned: true, ActIndex: 3 }
+                    ? saved
+                    : MillHarmState.CreateRedesignedAt(
+                        $"MILL_HARM:{run.Rng.Seed}:3", 3, "WESTERN_EDGE_169",
+                        "JOHN_STUART_MILL__FREEDOM_AND_INSTITUTIONS__CORE", MillHarmState.BenthamSourceNodeId);
+                if (!MillHarmFlow.IsRouteConsistent(act3, journey)) return null;
+                shared.MillHarm = act3;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Mill after Act 2 Bentham.");
+                return canonical;
+            }
             // The early first-act turn already stands on Smith or Bentham. It
             // reaches Mill in act two on 055/066, not through a second Smith or
             // Bentham room; Mill then hands to Rawls/Arendt in act three.

@@ -125,9 +125,9 @@ public sealed class MillHarm : EventModel
     {
         if (Owner is null) return false;
         if (Owner.Relics.OfType<MillFurnaceOrderStub>().Any()) return true;
-        // Remove the current route relic (SmithSpectatorLedger or WesternPracticeRelic such as SocratesBalanceWeight).
+        // Remove the current route relic (SmithSpectatorLedger, BenthamUtilityBoard, or WesternPracticeRelic such as SocratesBalanceWeight).
         RelicModel? routeRelic = Owner.Relics.FirstOrDefault(relic =>
-            relic is SmithSpectatorLedger or WesternPracticeRelic);
+            relic is SmithSpectatorLedger or BenthamUtilityBoard or WesternPracticeRelic);
         if (routeRelic is not null)
             await RelicCmd.Remove(routeRelic);
         await RelicCmd.Obtain<MillFurnaceOrderStub>(Owner);
@@ -212,14 +212,23 @@ public sealed class MillHarm : EventModel
             : MillHarmFlow.ActionKey(action);
 
     private static string RedesignedStageKey(MillHarmState state) => state.ActIndex == 2
-        ? state.Stage switch
-        {
-            MillHarmStage.Invitation => "ACT2_A",
-            MillHarmStage.PublicAction => "ACT2_B",
-            MillHarmStage.OffenseHarmBoundary => "ACT2_C",
-            MillHarmStage.FurnaceBan => "ACT2_D",
-            _ => "ACT2_A",
-        }
+        ? IsBenthamFixed(state)
+            ? state.Stage switch
+            {
+                MillHarmStage.Invitation => "ACT2_BENTHAM_A",
+                MillHarmStage.PublicAction => "ACT2_BENTHAM_B",
+                MillHarmStage.OffenseHarmBoundary => "ACT2_BENTHAM_C",
+                MillHarmStage.FurnaceBan => "ACT2_BENTHAM_D",
+                _ => "ACT2_BENTHAM_A",
+            }
+            : state.Stage switch
+            {
+                MillHarmStage.Invitation => "ACT2_A",
+                MillHarmStage.PublicAction => "ACT2_B",
+                MillHarmStage.OffenseHarmBoundary => "ACT2_C",
+                MillHarmStage.FurnaceBan => "ACT2_D",
+                _ => "ACT2_A",
+            }
         : state.Stage switch
         {
             MillHarmStage.Invitation => "ACT3_A",
@@ -235,6 +244,17 @@ public sealed class MillHarm : EventModel
         {
             if (state.ActIndex == 2)
             {
+                if (IsBenthamFixed(state))
+                {
+                    return state.Stage switch
+                    {
+                        MillHarmStage.Invitation => "ACT2_BENTHAM_A",
+                        MillHarmStage.PublicAction => "ACT2_BENTHAM_B",
+                        MillHarmStage.OffenseHarmBoundary => "ACT2_BENTHAM_C",
+                        MillHarmStage.FurnaceBan => "ACT2_BENTHAM_D",
+                        _ => "ACT2_BENTHAM_A",
+                    };
+                }
                 return state.Stage switch
                 {
                     MillHarmStage.Invitation => "ACT2_A",

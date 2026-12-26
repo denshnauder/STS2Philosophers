@@ -57,15 +57,19 @@ internal static class RawlsPositionPatch
             return canonical;
         }
 
-        // ENC-231 Entry 2: Act 3 fixed handover to redesigned Rawls after Act 2 Mill (from early Bentham, holding SocratesBalanceWeight).
-        // Default Act 3 Mill (WESTERN_EDGE_169) ends in Act 3 and must not open a second Act 3 fixed room.
+        // ENC-231 & ENC-236 Entry 2: Act 3 fixed handover to redesigned Rawls after Act 2 Mill (from early Bentham).
         if (FixedEntryScope.Active
             && run.CurrentActIndex == 2
             && journey is not null
-            && journey.CompletedEdgeIds.Contains(RawlsPositionState.EarlyMillRequiredEdgeId)
-            && !journey.CompletedEdgeIds.Contains(RawlsPositionState.MillRequiredEdgeId)
-            && run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not null
-            && (shared.MillHarm is null || shared.MillHarm is { ActIndex: 2, Closed: true, EdgeCommitted: true }))
+            && ((shared.MillHarm is { IsRedesigned: true, ActIndex: 2, Closed: true, RoomSourceNodeId: MillHarmState.BenthamSourceNodeId }
+                    && (shared.MillHarm.EdgeCommitted || shared.MillHarm.Standard == MillHarmStandard.Offense)
+                    && (run.Players[0].GetRelicById(ModelDb.GetId<MillFurnaceOrderStub>()) is not null
+                        || run.Players[0].GetRelicById(ModelDb.GetId<BenthamUtilityBoard>()) is not null
+                        || run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not null))
+                || (journey.CompletedEdgeIds.Contains(RawlsPositionState.EarlyMillRequiredEdgeId)
+                    && !journey.CompletedEdgeIds.Contains(RawlsPositionState.MillRequiredEdgeId)
+                    && run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not null
+                    && (shared.MillHarm is null || shared.MillHarm is { ActIndex: 2, Closed: true, EdgeCommitted: true }))))
         {
             var millRawls = saved ?? RawlsPositionState.CreateRedesigned(
                 $"RAWLS_POSITION:{run.Rng.Seed}:3",

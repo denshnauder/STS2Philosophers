@@ -148,6 +148,7 @@ public sealed class EpicurusSharedMargin : EventModel
         if (!EpicurusSharedMarginFlow.TryCommitPending(state)) return false;
         if (state.GrantsBreadKnife && !await EnsureBreadKnifeGrantedAsync()) return false;
         if (state.NeedsCardRemoval && !await EnsureCardRemovalAppliedAsync(run, shared, state)) return false;
+        if (state.NeedsHealReward && !await EnsureHealRewardAppliedAsync(run, shared, state)) return false;
         return true;
     }
 
@@ -156,14 +157,22 @@ public sealed class EpicurusSharedMargin : EventModel
         if (Owner is null) return false;
         if (Owner.Relics.OfType<EpicurusBreadKnife>().Any())
         {
-            foreach (RelicModel old in Owner.Relics.Where(r => r is DemocritusVoidBoard or EmpedoclesFourRootsBox).ToArray())
+            foreach (RelicModel old in Owner.Relics.Where(r => r is DemocritusVoidBoard or EmpedoclesFourRootsBox or ProtagorasDualCounter).ToArray())
                 await RelicCmd.Remove(old);
             return true;
         }
-        foreach (RelicModel old in Owner.Relics.Where(r => r is DemocritusVoidBoard or EmpedoclesFourRootsBox).ToArray())
+        foreach (RelicModel old in Owner.Relics.Where(r => r is DemocritusVoidBoard or EmpedoclesFourRootsBox or ProtagorasDualCounter).ToArray())
             await RelicCmd.Remove(old);
         await RelicCmd.Obtain<EpicurusBreadKnife>(Owner);
         return Owner.Relics.OfType<EpicurusBreadKnife>().Any();
+    }
+
+    private async Task<bool> EnsureHealRewardAppliedAsync(RunState run, PhilosophyRunState shared, EpicurusSharedMarginState state)
+    {
+        if (state.HealRewardApplied || Owner is null) return true;
+        await CreatureCmd.Heal(Owner.Creature, EpicurusSharedMarginState.FlexibleMarginHealAmount);
+        state.HealRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private async Task<bool> EnsureCardRemovalAppliedAsync(RunState run, PhilosophyRunState shared, EpicurusSharedMarginState state)
@@ -201,7 +210,7 @@ public sealed class EpicurusSharedMargin : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{EpicurusSharedMarginFlow.StageKey(stage)}.options.{EpicurusSharedMarginFlow.ActionKey(action)}",
-                action == EpicurusMarginAction.RecordDesireBoundary
+                action is EpicurusMarginAction.RecordDesireBoundary or EpicurusMarginAction.AcceptMutualBreadKnife
                     ? HoverTipFactory.FromRelicExcludingItself<EpicurusBreadKnife>().ToArray()
                     : Array.Empty<IHoverTip>()))
             .ToArray();

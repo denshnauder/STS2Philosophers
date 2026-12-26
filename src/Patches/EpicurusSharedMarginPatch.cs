@@ -39,6 +39,25 @@ internal static class EpicurusSharedMarginPatch
             Log.Info("[STS2Philosophers] Presenting redesigned Epicurus (Desire Boundary) Act 3 fixed.");
             return canonical;
         }
+
+        // ENC-236: Redesigned Act 3 fixed Epicurus ("相互保证") after Plato Common Duty chose Shared Margin (and not switched to Zeno).
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && player is not null
+            && philosophy.PlatoWholeArrangement is { IsRedesigned: true, Closed: true, ChoseSharedMargin: true }
+            && philosophy.DiogenesSelfSufficiency is not { Closed: true, SwitchedToZeno: true }
+            && player.GetRelicById(ModelDb.GetId<ProtagorasDualCounter>()) is not null)
+        {
+            if (saved is { Closed: true }) return null;
+            string mutualId = $"EPICURUS_SHARED_MARGIN:{run.Rng.Seed}:3";
+            EpicurusSharedMarginState mutual = saved is { IsRedesignedMutual: true }
+                ? saved
+                : EpicurusSharedMarginState.CreateRedesignedMutual(mutualId);
+            if (!mutual.IsUsable()) return null;
+            philosophy.EpicurusSharedMargin = mutual;
+            Log.Info("[STS2Philosophers] Presenting redesigned Epicurus (Mutual Assurance) Act 3 fixed.");
+            return canonical;
+        }
         EpicurusSharedMarginTriggerContext context = new(
             manager.IsInProgress,
             NativeQuestionNodeEvents.IsEntry(run),

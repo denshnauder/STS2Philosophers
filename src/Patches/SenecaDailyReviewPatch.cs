@@ -19,6 +19,22 @@ internal static class SenecaDailyReviewPatch
         SenecaDailyReviewState? saved = shared.SenecaDailyReview;
         SenecaDailyReview? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-236: Redesigned Act 3 ? Seneca after Zeno Assent Training completed.
+        if (!FixedEntryScope.Active && run.CurrentActIndex == 2 && run.Players.Count == 1
+            && shared.ZenoAssentTraining is { Closed: true, CompletedAssent: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<ZenoBoltSubKey>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<DiogenesEmptyPack>()) is not null))
+        {
+            var redesigned = saved is { IsRedesigned: true }
+                ? saved
+                : SenecaDailyReviewState.CreateRedesigned($"SENECA_DAILY_REVIEW:{run.Rng.Seed}:3");
+            if (!redesigned.IsUsable()) return null;
+            shared.SenecaDailyReview = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 ? Seneca after Zeno Assent Training.");
+            return canonical;
+        }
         SenecaDailyReviewTriggerContext context = new(
             manager.IsInProgress,
             NativeQuestionNodeEvents.IsEntry(run),

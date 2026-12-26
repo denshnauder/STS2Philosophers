@@ -202,6 +202,11 @@ internal static class MillHarmFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == MillHarmAction.None) return false;
         MillHarmAction action = state.PendingAction;
+        if (state.IsRedesigned && state.RoomSourceNodeId == MillHarmState.BenthamSourceNodeId)
+        {
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is MillHarmAction.ProtectConduct or MillHarmAction.CountOffense
             or MillHarmAction.ConfirmPublicAction or MillHarmAction.ConfirmHarmTest;
         bool declines = action is MillHarmAction.KeepWollstonecraft
@@ -220,6 +225,8 @@ internal static class MillHarmFlow
     public static bool IsRouteConsistent(MillHarmState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned && state.RoomSourceNodeId == MillHarmState.BenthamSourceNodeId)
+            return true;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
         if (state.FixedMode)
         {

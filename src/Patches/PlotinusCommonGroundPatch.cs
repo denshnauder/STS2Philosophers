@@ -18,8 +18,26 @@ internal static class PlotinusCommonGroundPatch
         PlotinusCommonGroundState? saved = shared.PlotinusCommonGround;
         PlotinusCommonGround? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         var player = run.Players.Count == 1 ? run.Players[0] : null;
+
+        // ENC-236: Redesigned Act 3 ? Plotinus after Epicurus Mutual Assurance, >= 2 Act 3 combats, non-boss combat after Epicurus.
+        if (!FixedEntryScope.Active && run.CurrentActIndex == 2 && player is not null && journey is not null
+            && shared.EpicurusSharedMargin is { IsRedesignedMutual: true, Closed: true, AcceptedMutualAssurance: true }
+            && player.GetRelicById(ModelDb.GetId<EpicurusBreadKnife>()) is not null
+            && NativeQuestionNodeEvents.CombatCount(behavior) >= 2
+            && NativeQuestionNodeEvents.HasCompletedCombatAfter(run,
+                ModelDb.GetId<EpicurusSharedMargin>(), "EPICURUS_SHARED_MARGIN"))
+        {
+            var redesigned = saved is { IsRedesigned: true }
+                ? saved
+                : PlotinusCommonGroundState.CreateRedesigned($"PLOTINUS_COMMON_GROUND:{run.Rng.Seed}:3");
+            if (!PlotinusCommonGroundFlow.IsRouteConsistent(redesigned, journey)) return null;
+            shared.PlotinusCommonGround = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 ? Plotinus after Epicurus Mutual Assurance.");
+            return canonical;
+        }
         bool edgeEligible = journey is not null && WesternRouteGraph.LoadEmbedded()
             .GetEligibleEdges(journey, "Fixed")
             .Any(edge => edge.EdgeId == PlotinusCommonGroundState.CompletionEdgeId);

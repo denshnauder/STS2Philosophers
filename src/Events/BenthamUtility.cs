@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -62,6 +63,10 @@ public sealed class BenthamUtility : EventModel
             {
                 Block("The saved BenthamUtility choice remains blocked for recovery."); return;
             }
+            if (state.GrantsUtilityBoard && !await EnsureUtilityBoardGrantedAsync())
+            {
+                Block("BenthamUtility could not verify Utility Board grant on resume."); return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"BenthamUtility entry failed: {exception}"); }
@@ -100,6 +105,10 @@ public sealed class BenthamUtility : EventModel
             {
                 Block($"BenthamUtility committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsUtilityBoard && !await EnsureUtilityBoardGrantedAsync())
+            {
+                Block("BenthamUtility could not grant Utility Board."); return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"BenthamUtility choice failed: {exception}"); }
@@ -120,12 +129,14 @@ public sealed class BenthamUtility : EventModel
             // their saved meanings. A route-placed room records its own act, so a
             // new second-act Bentham room must be read from that field rather than
             // from an edge whitelist that only knew 130.
-            actIndex = state.EdgeId switch
-            {
-                "WESTERN_EDGE_065" => 0,
-                "WESTERN_EDGE_130" => 1,
-                _ => Math.Clamp(state.ActIndex - 1, 0, 2),
-            };
+            actIndex = state.IsRedesigned
+                ? Math.Clamp(state.ActIndex - 1, 0, 2)
+                : state.EdgeId switch
+                {
+                    "WESTERN_EDGE_065" => 0,
+                    "WESTERN_EDGE_130" => 1,
+                    _ => Math.Clamp(state.ActIndex - 1, 0, 2),
+                };
         }
         return RouteEventMapBoundary.IsActiveEvent(run, this, actIndex);
     }
@@ -149,8 +160,28 @@ public sealed class BenthamUtility : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{BenthamUtilityFlow.StageKey(stage)}.options.{BenthamUtilityFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(BenthamUtilityAction action)
+    {
+        if (action is BenthamUtilityAction.ConfirmAct1UtilityBoard or BenthamUtilityAction.ConfirmAct2UtilityBoard)
+        {
+            try { return HoverTipFactory.FromRelic<BenthamUtilityBoard>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureUtilityBoardGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<BenthamUtilityBoard>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<BenthamUtilityBoard>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<BenthamUtilityBoard>()) is not null;
     }
 
     private BenthamUtilityState? TryRestoreState()

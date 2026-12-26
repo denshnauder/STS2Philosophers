@@ -162,6 +162,7 @@ internal static class NativeQuestionNodeEvents
         or CopernicusHeliocentricAstrolabe or GalileoInclinedRuler or NewtonTideRuler or PopperFalsificationCard
         or PeirceTestVial or JamesBridgePass or DeweyTrialCharter or SextusSuspendedScale or PyrrhoBridgeStaff or AnselmBlankProofPage
         or SchopenhauerReturnReceipt or CamusDetentionFragment or KierkegaardBridgeVoucher or SartreUnsignedPass
+        or BenthamUtilityBoard or ProtagorasDualCounter or DiogenesEmptyPack or SenecaEveningTablet or PlotinusLayeredPattern
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;
@@ -383,6 +384,7 @@ internal static class NativeQuestionNodeEvents
         Probe((r, _) => SextusOpposedAppearancesPatch.TrySelectNative(r));
         Probe((r, _) => PyrrhoReportedCrossingPatch.TrySelectNative(r));
         Probe((r, _) => AnselmUnfinishedProofPatch.TrySelectNative(r));
+        Probe((r, _) => ProtagorasSharedDeliberationPatch.TrySelectNative(r));
         Probe((r, _) => AugustinePromisePatch.TrySelectNative(r));
         Probe((r, _) => LutherSignedCarePatch.TrySelectNative(r));
         Probe((r, _) => AristotleCivicInquiryPatch.TrySelectNative(r));
@@ -444,6 +446,26 @@ internal static class NativeQuestionNodeEvents
         EventModel? eastern = ActTwoPhilosophersGazePatch.TrySelectFixedNative(run)
             ?? HanFeiPublicStandardPatch.TrySelectFixedNative(run);
         if (eastern is not null) return eastern;
+
+        // ENC-236: Redesigned Act 3 fixed Zeno Assent Training after Diogenes v2 switch.
+        if (run.CurrentActIndex == 2 && run.Players.Count == 1
+            && shared.DiogenesSelfSufficiency is { Closed: true, SwitchedToZeno: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<DiogenesEmptyPack>()) is not null
+            && shared.ZenoAssentTraining is not { Closed: true })
+        {
+            ZenoAssentBoundary? zenoCanonical = null;
+            try { zenoCanonical = ModelDb.Event<ZenoAssentBoundary>(); } catch { }
+            if (zenoCanonical is not null && !run.VisitedEventIds.Contains(zenoCanonical.Id))
+            {
+                var zenoState = shared.ZenoAssentTraining
+                    ?? ZenoAssentTrainingState.Create($"ZENO_ASSENT_BOUNDARY:{run.Rng.Seed}:3");
+                if (zenoState.IsUsable())
+                {
+                    shared.ZenoAssentTraining = zenoState;
+                    return zenoCanonical;
+                }
+            }
+        }
         // Rousseau's act-two slot is shared by two rooms; the seed decides which
         // one opens the slot, so the pair is asked before the plain chain.
         EventModel? sharedSlot = TrySelectRousseauSecondAct(run);
@@ -564,6 +586,7 @@ RouteTurnQuestionPatch.TrySelectExistingNative(run)
         // until the first event is selected, so one node has one business claim.
         return (shared.WesternJourney?.CurrentNodeId == ProtagorasSharedDeliberationState.SourceNodeId
                 ? RouteTurnQuestionPatch.TrySelectNative(run) : null)
+            ?? (fixedOnly ? null : ProtagorasSharedDeliberationPatch.TrySelectNative(run))
             ?? Question(WesternQuestionKind.Protagoras)
             // Plato's line turn is the real entry even though the same node also
             // has a local Zeno question; staying delegates to that question.

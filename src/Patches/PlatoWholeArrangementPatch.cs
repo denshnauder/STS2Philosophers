@@ -20,6 +20,21 @@ internal static class PlatoWholeArrangementPatch
         PlatoWholeArrangement? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         PlatoWholeArrangementState? saved = philosophy.PlatoWholeArrangement;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-236: Redesigned Act 2 fixed Plato Common Duty after Protagoras v2 switch.
+        if (FixedEntryScope.Active && run.CurrentActIndex == 1 && player is not null
+            && philosophy.ProtagorasSharedDeliberation is { IsRedesigned: true, Closed: true, SwitchedToPlato: true }
+            && player.GetRelicById(ModelDb.GetId<ProtagorasDualCounter>()) is not null)
+        {
+            var redesigned = saved is { IsRedesigned: true }
+                ? saved
+                : PlatoWholeArrangementState.CreateRedesigned($"PLATO_WHOLE_ARRANGEMENT:{run.Rng.Seed}:2");
+            if (!redesigned.IsUsable()) return null;
+            philosophy.PlatoWholeArrangement = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Plato Common Duty.");
+            return canonical;
+        }
         ActBehaviorState? behavior = philosophy.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         PlatoWholeArrangementTriggerContext context = new(
             manager.IsInProgress,

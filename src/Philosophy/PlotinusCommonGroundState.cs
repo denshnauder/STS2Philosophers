@@ -25,11 +25,15 @@ internal enum PlotinusGroundAction
     DeliverLocalRevision,
     PreserveVariants,
     Leave,
+    AcceptLayeredPattern,
+    AcceptKeepMaxHp,
 }
 
 internal sealed class PlotinusCommonGroundState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
+    public const decimal KeepMaxHpReward = 6m;
     public const string SourceNodeId = "PLATO__VIRTUE_AND_HAPPINESS__CORE";
     public const string CompletionEdgeId = "WESTERN_EDGE_044";
     public const string RequiredEdgeId = "WESTERN_EDGE_009";
@@ -43,9 +47,21 @@ internal sealed class PlotinusCommonGroundState
     public bool FixedSlotResolved { get; set; }
     public bool EdgeCommitted { get; set; }
     public bool Closed { get; set; }
+    public bool GrantsLayeredPattern { get; set; }
+    public bool NeedsMaxHpReward { get; set; }
+    public bool MaxHpRewardApplied { get; set; }
+
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     public static PlotinusCommonGroundState Create(string instanceId) => new()
     {
+        InstanceId = instanceId,
+        Stage = PlotinusGroundStage.Invitation,
+    };
+
+    public static PlotinusCommonGroundState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
         InstanceId = instanceId,
         Stage = PlotinusGroundStage.Invitation,
     };
@@ -58,6 +74,17 @@ internal sealed class PlotinusCommonGroundState
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || !Enum.IsDefined(Stage)
+                || !Enum.IsDefined(PendingAction) || ConfirmedActions is null
+                || ConfirmedActions.Count > 2 || ConfirmedActions.Any(a => !Enum.IsDefined(a))
+                || Closed && PendingAction != PlotinusGroundAction.None
+                || PendingAction != PlotinusGroundAction.None
+                    && !PlotinusCommonGroundFlow.RedesignedOptions(Stage).Contains(PendingAction))
+                return false;
+            return true;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || !Enum.IsDefined(FirstWork) || ConfirmedActions is null
@@ -98,6 +125,23 @@ internal sealed class PlotinusCommonGroundState
 
 internal static class PlotinusCommonGroundFlow
 {
+    public static IReadOnlyList<PlotinusGroundAction> Options(PlotinusCommonGroundState state) =>
+        state.IsRedesigned ? RedesignedOptions(state.Stage) : Options(state.Stage);
+
+    public static IReadOnlyList<PlotinusGroundAction> RedesignedOptions(PlotinusGroundStage stage) => stage switch
+    {
+        PlotinusGroundStage.Invitation =>
+            [PlotinusGroundAction.AcceptInvitation, PlotinusGroundAction.PreserveVariants,
+                PlotinusGroundAction.DeclineInvitation],
+        PlotinusGroundStage.ResultQualifiedMap =>
+            [PlotinusGroundAction.AcceptLayeredPattern, PlotinusGroundAction.Leave],
+        PlotinusGroundStage.ResultPreservedVariants =>
+            [PlotinusGroundAction.AcceptKeepMaxHp],
+        PlotinusGroundStage.ResultDeclined =>
+            [PlotinusGroundAction.Leave],
+        _ => [],
+    };
+
     public static IReadOnlyList<PlotinusGroundAction> Options(PlotinusGroundStage stage) => stage switch
     {
         PlotinusGroundStage.Invitation => [PlotinusGroundAction.AcceptInvitation, PlotinusGroundAction.DeclineInvitation],
@@ -111,7 +155,9 @@ internal static class PlotinusCommonGroundFlow
 
     public static bool IsRouteConsistent(PlotinusCommonGroundState state, WesternJourneyState journey)
     {
-        if (!state.IsUsable() || !journey.CompletedEdgeIds.Contains(PlotinusCommonGroundState.RequiredEdgeId)) return false;
+        if (!state.IsUsable()) return false;
+        if (state.IsRedesigned) return !journey.RetainedEnding;
+        if (!journey.CompletedEdgeIds.Contains(PlotinusCommonGroundState.RequiredEdgeId)) return false;
         if (!state.FixedSlotResolved)
             return journey.LastFixedAct >= 2 && journey.CurrentNodeId == PlotinusCommonGroundState.SourceNodeId
                 && !journey.RetainedEnding && !journey.DeclinedFixedActs.Contains(3)
@@ -126,7 +172,7 @@ internal static class PlotinusCommonGroundFlow
 
     public static bool TryPrepare(PlotinusCommonGroundState state, PlotinusGroundAction action) =>
         state.IsUsable() && !state.Closed && state.PendingAction == PlotinusGroundAction.None
-        && Options(state.Stage).Contains(action) && Prepare(state, action);
+        && Options(state).Contains(action) && Prepare(state, action);
 
     private static bool Prepare(PlotinusCommonGroundState state, PlotinusGroundAction action)
     {
@@ -138,6 +184,37 @@ internal static class PlotinusCommonGroundFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == PlotinusGroundAction.None) return false;
         PlotinusGroundAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            switch (action)
+            {
+                case PlotinusGroundAction.AcceptInvitation:
+                    state.Stage = PlotinusGroundStage.ResultQualifiedMap;
+                    break;
+                case PlotinusGroundAction.PreserveVariants:
+                    state.Stage = PlotinusGroundStage.ResultPreservedVariants;
+                    break;
+                case PlotinusGroundAction.DeclineInvitation:
+                    state.Stage = PlotinusGroundStage.ResultDeclined;
+                    break;
+                case PlotinusGroundAction.AcceptLayeredPattern:
+                    state.GrantsLayeredPattern = true;
+                    state.Closed = true;
+                    break;
+                case PlotinusGroundAction.AcceptKeepMaxHp:
+                    state.NeedsMaxHpReward = true;
+                    state.Closed = true;
+                    break;
+                case PlotinusGroundAction.Leave:
+                    state.Closed = true;
+                    break;
+                default:
+                    return false;
+            }
+            state.ConfirmedActions.Add(action);
+            state.PendingAction = PlotinusGroundAction.None;
+            return true;
+        }
         bool adopts = action is PlotinusGroundAction.DeliverQualifiedMap or PlotinusGroundAction.PreserveVariants;
         bool declines = action is PlotinusGroundAction.DeclineInvitation or PlotinusGroundAction.HandOffLocalGap
             or PlotinusGroundAction.DeliverLocalRevision;

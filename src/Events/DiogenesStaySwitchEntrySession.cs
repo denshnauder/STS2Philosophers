@@ -42,14 +42,30 @@ internal sealed class DiogenesStaySwitchEntrySession
 
     internal static EventModel? TrySelectNative(RunState run)
     {
-        if (!NativeQuestionNodeEvents.IsEntry(run) || run.CurrentActIndex != 2
-            || run.CurrentMapCoord is not { } coord
-            || run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not SocratesBalanceWeight
+        if (!NativeQuestionNodeEvents.IsEntry(run) || run.Players.Count != 1
             || !PhilosophyRunStateService.TryGet(run, out var shared) || shared is null) return null;
         EventModel canonical;
         try { canonical = ModelDb.Event<DiogenesStaySwitch>(); }
         catch { return null; }
         if (run.VisitedEventIds.Contains(canonical.Id)) return null;
+
+        // ENC-236: Redesigned Act 2 ? Diogenes after Plato Common Duty chose Shared Margin.
+        if (!FixedEntryScope.Active && run.CurrentActIndex == 1
+            && shared.PlatoWholeArrangement is { IsRedesigned: true, Closed: true, ChoseSharedMargin: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<ProtagorasDualCounter>()) is not null)
+        {
+            DiogenesSelfSufficiencyState? savedV2 = shared.DiogenesSelfSufficiency;
+            if (savedV2 is { Closed: true }) return null;
+            var candidate = savedV2 ?? DiogenesSelfSufficiencyState.Create($"DIOGENES_STAY_SWITCH:{run.Rng.Seed}:2");
+            if (!candidate.IsUsable()) return null;
+            shared.DiogenesSelfSufficiency = candidate;
+            return canonical;
+        }
+
+        if (run.CurrentActIndex != 2
+            || run.CurrentMapCoord is not { } coord
+            || run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not SocratesBalanceWeight)
+            return null;
         if (shared.DiogenesStaySwitchEntry is { } saved)
             return !saved.Closed && saved.Version == 1 && DiogenesStaySwitchEntryPolicy.IsValid(saved)
                 && shared.ZenoRoutePayload.State is { Route: { } route } feature && route.RunId == saved.RunId
@@ -66,6 +82,8 @@ internal sealed class DiogenesStaySwitchEntrySession
 
     internal async Task<bool> PrepareEventRoomAsync(EventRoom room)
     {
+        if (IsCurrent() && _shared.DiogenesSelfSufficiency is { Closed: false } && _shared.DiogenesStaySwitchEntry is null)
+            return false;
         if (!IsCurrent() || _shared.DiogenesStaySwitchEntry is not { } entry ||
             !DiogenesStaySwitchEntryPolicy.IsValid(entry) ||
             !MatchesRoom(entry, room) || room.IsPreFinished && !entry.Closed ||

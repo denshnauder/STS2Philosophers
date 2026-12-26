@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -69,6 +70,12 @@ public sealed class PlatoWholeArrangement : EventModel
                 Block("The saved PlatoWholeArrangement choice remains blocked for recovery.");
                 return;
             }
+            if (state.NeedsMaxHpReward && !state.MaxHpRewardApplied
+                && !await ApplyMaxHpRewardAsync(run, shared, state))
+            {
+                Block("PlatoWholeArrangement could not apply Max HP reward on resume.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -118,6 +125,12 @@ public sealed class PlatoWholeArrangement : EventModel
                 Block($"PlatoWholeArrangement committed choice persistence is unknown: {action}.");
                 return;
             }
+            if (state.NeedsMaxHpReward && !state.MaxHpRewardApplied
+                && !await ApplyMaxHpRewardAsync(run, shared, state))
+            {
+                Block("PlatoWholeArrangement could not apply Max HP reward.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -151,12 +164,21 @@ public sealed class PlatoWholeArrangement : EventModel
         string instanceId = state.InstanceId;
         PlatoArrangementStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return PlatoWholeArrangementFlow.Options(stage)
+        return PlatoWholeArrangementFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{PlatoWholeArrangementFlow.StageKey(stage)}.options.{PlatoWholeArrangementFlow.ActionKey(action)}",
                 Array.Empty<IHoverTip>()))
             .ToArray();
+    }
+
+    private async Task<bool> ApplyMaxHpRewardAsync(RunState run, PhilosophyRunState shared,
+        PlatoWholeArrangementState state)
+    {
+        if (state.MaxHpRewardApplied || Owner is null) return true;
+        await CreatureCmd.GainMaxHp(Owner.Creature, PlatoWholeArrangementState.IndependentMaxHpReward);
+        state.MaxHpRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private PlatoWholeArrangementState? TryRestoreState()

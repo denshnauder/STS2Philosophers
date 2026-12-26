@@ -25,6 +25,7 @@ internal static class ProtagorasSharedDeliberationPatch
         ActBehaviorState? behavior = philosophy.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         ProtagorasSharedDeliberationState? saved = philosophy.ProtagorasSharedDeliberation;
         if (saved is null || saved.Closed || !saved.IsUsable()) return null;
+        if (saved.IsRedesigned) return canonical;
         if (journey is null || journey.RetainedEnding || journey.LastFixedAct != 1
             || journey.CurrentNodeId != ProtagorasSharedDeliberationState.SourceNodeId
             || journey.ResolvedQuestionActs.Contains(1) != saved.QuestionReserved
@@ -50,6 +51,31 @@ internal static class ProtagorasSharedDeliberationPatch
         }
 
 
+        return canonical;
+    }
+
+    internal static EventModel? TrySelectNative(RunState run)
+    {
+        if (FixedEntryScope.Active || !NativeQuestionNodeEvents.IsEntry(run)
+            || run.Players.Count != 1 || run.CurrentActIndex != 0)
+            return null;
+        if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null)
+            return null;
+        if (run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not SocratesBalanceWeight weight
+            || weight.ResolveVariant() != SocratesWeightVariant.Weigh)
+            return null;
+        if (shared.BenthamUtility is { IsRedesigned: true, ActIndex: 1, Closed: true })
+            return null;
+        ProtagorasSharedDeliberation? canonical = TryGetCanonicalEvent();
+        if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        ProtagorasSharedDeliberationState? saved = shared.ProtagorasSharedDeliberation;
+        if (saved is { Closed: true }) return null;
+        var candidate = saved is { IsRedesigned: true }
+            ? saved
+            : ProtagorasSharedDeliberationState.CreateRedesigned($"PROTAGORAS_SHARED_DELIBERATION:{run.Rng.Seed}:1");
+        if (!candidate.IsUsable()) return null;
+        shared.ProtagorasSharedDeliberation = candidate;
+        Log.Info("[STS2Philosophers] Presenting redesigned Act 1 ? Protagoras.");
         return canonical;
     }
 

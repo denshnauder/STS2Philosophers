@@ -140,10 +140,14 @@ public sealed class RawlsPosition : EventModel
         RelicModel? toRemove = state.OpeningSource switch
         {
             RawlsOpeningSource.KantInstitutions => Owner.GetRelicById(ModelDb.GetId<KantCityGateRule>()),
-            RawlsOpeningSource.MillBentham => Owner.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()),
+            RawlsOpeningSource.MillBentham => Owner.GetRelicById(ModelDb.GetId<MillFurnaceOrderStub>())
+                ?? Owner.GetRelicById(ModelDb.GetId<BenthamUtilityBoard>())
+                ?? Owner.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()),
             _ => null,
         };
         toRemove ??= Owner.GetRelicById(ModelDb.GetId<KantCityGateRule>())
+            ?? Owner.GetRelicById(ModelDb.GetId<MillFurnaceOrderStub>())
+            ?? Owner.GetRelicById(ModelDb.GetId<BenthamUtilityBoard>())
             ?? Owner.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);

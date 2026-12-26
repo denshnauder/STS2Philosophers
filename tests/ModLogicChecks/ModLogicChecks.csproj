@@ -34,6 +34,8 @@
     <Compile Include="..\..\src\Philosophy\GorgiasSpeechInquiryState.cs" Link="GorgiasSpeechInquiryState.cs" />
     <Compile Include="..\..\src\Philosophy\GorgiasSpeechInquiryTriggerPolicy.cs" Link="GorgiasSpeechInquiryTriggerPolicy.cs" />
     <Compile Include="..\..\src\Philosophy\SenecaDailyReviewState.cs" Link="SenecaDailyReviewState.cs" />
+    <Compile Include="..\..\src\Philosophy\DiogenesSelfSufficiencyState.cs" Link="DiogenesSelfSufficiencyState.cs" />
+    <Compile Include="..\..\src\Philosophy\ZenoAssentTrainingState.cs" Link="ZenoAssentTrainingState.cs" />
     <Compile Include="..\..\src\Philosophy\SenecaDailyReviewTriggerPolicy.cs" Link="SenecaDailyReviewTriggerPolicy.cs" />
     <Compile Include="..\..\src\Philosophy\EpictetusGuidePracticeState.cs" Link="EpictetusGuidePracticeState.cs" />
     <Compile Include="..\..\src\Philosophy\EpictetusGuidePracticeTriggerPolicy.cs" Link="EpictetusGuidePracticeTriggerPolicy.cs" />

@@ -30,6 +30,40 @@ internal static class BenthamUtilityPatch
         BenthamUtilityState? saved = shared.BenthamUtility;
         BenthamUtility? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-236: Redesigned Bentham Act 1 ? (early) and Act 2 fixed after Socrates Weigh weight.
+        if (journey is not null
+            && run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is SocratesBalanceWeight weight
+            && weight.ResolveVariant() == SocratesWeightVariant.Weigh)
+        {
+            if (!fixedEntry && run.CurrentActIndex == 0
+                && shared.ProtagorasSharedDeliberation is not { IsRedesigned: true, Closed: true })
+            {
+                var act1 = saved is { IsRedesigned: true, ActIndex: 1 }
+                    ? saved
+                    : BenthamUtilityState.CreateRedesignedAct1($"BENTHAM_UTILITY:{run.Rng.Seed}:1");
+                if (!BenthamUtilityFlow.IsRouteConsistent(act1, journey)) return null;
+                shared.BenthamUtility = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 ? Bentham.");
+                return canonical;
+            }
+            if (fixedEntry && run.CurrentActIndex == 1
+                && saved is not { IsRedesigned: true, ActIndex: 1 }
+                && shared.ProtagorasSharedDeliberation is not { IsRedesigned: true, SwitchedToPlato: true }
+                && shared.ProtagorasSharedDeliberation is not { IsRedesigned: true, DeclinedLine: true }
+                && run.Players[0].GetRelicById(ModelDb.GetId<ProtagorasDualCounter>()) is null)
+            {
+                var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
+                    ? saved
+                    : BenthamUtilityState.CreateRedesignedAct2($"BENTHAM_UTILITY:{run.Rng.Seed}:2");
+                if (!BenthamUtilityFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.BenthamUtility = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Bentham.");
+                return canonical;
+            }
+            return null;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

@@ -17,6 +17,11 @@ internal enum EpicurusMarginStage
     DesireBoundary,
     KeepAtomism,
     LeaveGarden,
+    // ENC-236 redesigned Act 3 fixed "相互保证" pages (Version == 3).
+    MutualGarden,
+    MutualPact,
+    FlexibleMargins,
+    LeaveMutualGarden,
 }
 
 internal enum EpicurusMarginAction
@@ -40,12 +45,22 @@ internal enum EpicurusMarginAction
     BidFarewellFromDesireB,
     KeepAtomismRemoveCard,
     BidFarewellFromDesireD,
+    // ENC-236 redesigned Act 3 fixed "相互保证" actions (Version == 3).
+    SignMutualPact,
+    AllowFlexibleMargins,
+    DeclineMutualIntervention,
+    AcceptMutualBreadKnife,
+    BidFarewellFromMutualB,
+    KeepFlexibleHeal,
+    BidFarewellFromMutualD,
 }
 
 internal sealed class EpicurusSharedMarginState
 {
     public const int CurrentVersion = 1;
     public const int RedesignedDesireVersion = 2;
+    public const int RedesignedMutualVersion = 3;
+    public const decimal FlexibleMarginHealAmount = 18m;
     public const string RequiredNodeId = "PLATO__VIRTUE_AND_HAPPINESS__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_009";
 
@@ -65,18 +80,32 @@ internal sealed class EpicurusSharedMarginState
     public bool PlansKeptSeparate { get; set; }
     public bool PracticeCompleted { get; set; }
     public bool CardRemovalApplied { get; set; }
+    public bool HealRewardApplied { get; set; }
     public bool Closed { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsRedesignedDesire => Version == RedesignedDesireVersion;
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool GrantsBreadKnife => IsRedesignedDesire && Closed
-        && ConfirmedActions.Contains(EpicurusMarginAction.RecordDesireBoundary);
+    public bool IsRedesignedMutual => Version == RedesignedMutualVersion;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool GrantsBreadKnife => (IsRedesignedDesire && Closed
+            && ConfirmedActions.Contains(EpicurusMarginAction.RecordDesireBoundary))
+        || (IsRedesignedMutual && Closed
+            && ConfirmedActions.Contains(EpicurusMarginAction.AcceptMutualBreadKnife));
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AcceptedMutualAssurance => IsRedesignedMutual && Closed
+        && ConfirmedActions.Contains(EpicurusMarginAction.AcceptMutualBreadKnife);
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool NeedsCardRemoval => IsRedesignedDesire && Closed && !CardRemovalApplied
         && ConfirmedActions.Contains(EpicurusMarginAction.KeepAtomismRemoveCard);
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool NeedsHealReward => IsRedesignedMutual && Closed && !HealRewardApplied
+        && ConfirmedActions.Contains(EpicurusMarginAction.KeepFlexibleHeal);
 
     public static EpicurusSharedMarginState Create(string instanceId) => new()
     {
@@ -91,6 +120,13 @@ internal sealed class EpicurusSharedMarginState
         Stage = EpicurusMarginStage.GardenDesires,
     };
 
+    public static EpicurusSharedMarginState CreateRedesignedMutual(string instanceId) => new()
+    {
+        Version = RedesignedMutualVersion,
+        InstanceId = instanceId,
+        Stage = EpicurusMarginStage.MutualGarden,
+    };
+
     public void NormalizeAfterLoad()
     {
         InstanceId ??= string.Empty;
@@ -99,7 +135,7 @@ internal sealed class EpicurusSharedMarginState
 
     public bool IsUsable()
     {
-        if (Version == RedesignedDesireVersion)
+        if (Version is RedesignedDesireVersion or RedesignedMutualVersion)
         {
             return !string.IsNullOrWhiteSpace(InstanceId)
                 && Enum.IsDefined(Stage)
@@ -177,6 +213,14 @@ internal static class EpicurusSharedMarginFlow
             [EpicurusMarginAction.KeepAtomismRemoveCard],
         EpicurusMarginStage.LeaveGarden =>
             [EpicurusMarginAction.BidFarewellFromDesireD],
+        EpicurusMarginStage.MutualGarden =>
+            [EpicurusMarginAction.SignMutualPact, EpicurusMarginAction.AllowFlexibleMargins, EpicurusMarginAction.DeclineMutualIntervention],
+        EpicurusMarginStage.MutualPact =>
+            [EpicurusMarginAction.AcceptMutualBreadKnife, EpicurusMarginAction.BidFarewellFromMutualB],
+        EpicurusMarginStage.FlexibleMargins =>
+            [EpicurusMarginAction.KeepFlexibleHeal],
+        EpicurusMarginStage.LeaveMutualGarden =>
+            [EpicurusMarginAction.BidFarewellFromMutualD],
         _ => [],
     };
 
@@ -239,7 +283,20 @@ internal static class EpicurusSharedMarginFlow
             case EpicurusMarginAction.BidFarewellFromDesireB:
             case EpicurusMarginAction.KeepAtomismRemoveCard:
             case EpicurusMarginAction.BidFarewellFromDesireD:
+            case EpicurusMarginAction.AcceptMutualBreadKnife:
+            case EpicurusMarginAction.BidFarewellFromMutualB:
+            case EpicurusMarginAction.KeepFlexibleHeal:
+            case EpicurusMarginAction.BidFarewellFromMutualD:
                 state.Closed = true;
+                break;
+            case EpicurusMarginAction.SignMutualPact:
+                state.Stage = EpicurusMarginStage.MutualPact;
+                break;
+            case EpicurusMarginAction.AllowFlexibleMargins:
+                state.Stage = EpicurusMarginStage.FlexibleMargins;
+                break;
+            case EpicurusMarginAction.DeclineMutualIntervention:
+                state.Stage = EpicurusMarginStage.LeaveMutualGarden;
                 break;
         }
     }

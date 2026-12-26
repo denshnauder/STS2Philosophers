@@ -1,6 +1,9 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Runs;
 
 namespace STS2Philosophers;
 
@@ -12,6 +15,9 @@ public sealed class ZenoAssentBoundary : EventModel, IZenoRouteEventSceneIdentit
     private IZenoAssentBoundaryStateHost? _stateHost;
     private ZenoRouteValidationCatalog? _catalog;
     private ZenoAssentPageView? _currentView;
+    private int _redesignedResolving;
+    private bool _redesignedReady;
+    private bool _redesignedBlocked;
 
     ZenoRouteObservedEventKind IZenoRouteEventSceneIdentity.RouteEventKind =>
         ZenoRouteObservedEventKind.Zeno;
@@ -66,6 +72,8 @@ public sealed class ZenoAssentBoundary : EventModel, IZenoRouteEventSceneIdentit
 
     protected override IReadOnlyList<EventOption> GenerateInitialOptions()
     {
+        if (_stateHost is null && TryRestoreRedesigned() is not null)
+            return LockedOptions();
         if (_stateHost?.CurrentState.Route?.Stage == ZenoRouteStage.ZenoClosed) return [];
         if (_stateHost?.CurrentState.PendingOperation?.Kind == ZenoRouteOperationKind.EventClosed) return LockedOptions();
         ZenoAssentPageView view = RestoreViewOrFallback();
@@ -75,6 +83,17 @@ public sealed class ZenoAssentBoundary : EventModel, IZenoRouteEventSceneIdentit
 
     protected override void SetInitialEventState(bool isPreFinished)
     {
+        if (_stateHost is null && TryRestoreRedesigned() is { } redesigned)
+        {
+            if (isPreFinished && !redesigned.Closed)
+            {
+                SetEventState(RedesignedDescription(redesigned), LockedOptions());
+                BlockRedesigned("ZenoAssentBoundary cannot restore redesigned state.");
+                return;
+            }
+            SetEventState(RedesignedDescription(redesigned), LockedOptions());
+            return;
+        }
         if (_stateHost?.CurrentState.Route?.Stage == ZenoRouteStage.ZenoClosed)
         {
             FinishResolvedRoute();
@@ -93,8 +112,149 @@ public sealed class ZenoAssentBoundary : EventModel, IZenoRouteEventSceneIdentit
 
     public override async Task AfterEventStarted()
     {
+        if (_stateHost is null && TryRestoreRedesigned() is not null)
+        {
+            await ResumeRedesignedAsync();
+            return;
+        }
         if (_stateHost?.CurrentState.PendingOperation?.Kind == ZenoRouteOperationKind.EventClosed)
             await _stateHost.CloseAndResumeAsync();
+    }
+
+    private async Task ResumeRedesignedAsync()
+    {
+        if (_redesignedReady || _redesignedBlocked || Interlocked.Exchange(ref _redesignedResolving, 1) != 0) return;
+        try
+        {
+            if (Owner?.RunState is not RunState run || !IsRedesignedActiveRoom(run)) return;
+            if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null)
+            {
+                BlockRedesigned("ZenoAssentTraining run state is unavailable."); return;
+            }
+            if (TryRestoreRedesigned() is not { } state)
+            {
+                BlockRedesigned("ZenoAssentTraining saved state is unavailable."); return;
+            }
+            if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
+            {
+                BlockRedesigned("ZenoAssentTraining entry persistence is unknown."); return;
+            }
+            if (state.PendingAction != ZenoAssentTrainingAction.None
+                && (!ZenoAssentTrainingFlow.TryCommitPending(state)
+                    || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+            {
+                BlockRedesigned("The saved ZenoAssentTraining choice remains blocked."); return;
+            }
+            if (state.GrantsBoltSubKey && !await EnsureBoltSubKeyGrantedAsync())
+            {
+                BlockRedesigned("ZenoAssentTraining could not verify Bolt Sub-Key grant."); return;
+            }
+            if (IsRedesignedActiveRoom(run)) ShowRedesignedState(state);
+        }
+        catch (Exception exception) { BlockRedesigned($"ZenoAssentTraining entry failed: {exception}"); }
+        finally { Volatile.Write(ref _redesignedResolving, 0); }
+    }
+
+    private async Task ChooseRedesigned(ZenoAssentTrainingState expectedState, string expectedInstanceId,
+        ZenoAssentTrainingStage expectedStage, int expectedActionCount, ZenoAssentTrainingAction action)
+    {
+        if (expectedState.InstanceId != expectedInstanceId || expectedState.Stage != expectedStage
+            || expectedState.ConfirmedActions.Count != expectedActionCount) return;
+        if (!_redesignedReady || _redesignedBlocked || Interlocked.Exchange(ref _redesignedResolving, 1) != 0) return;
+        try
+        {
+            if (Owner?.RunState is not RunState run || !IsRedesignedActiveRoom(run)) return;
+            if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null)
+            {
+                BlockRedesigned("ZenoAssentTraining run state is unavailable."); return;
+            }
+            if (shared.ZenoAssentTraining is not { } state || !ReferenceEquals(state, expectedState)
+                || state.InstanceId != expectedInstanceId || state.Stage != expectedStage
+                || state.ConfirmedActions.Count != expectedActionCount
+                || state.PendingAction != ZenoAssentTrainingAction.None || state.Closed
+                || !ZenoAssentTrainingFlow.TryPrepare(state, action)) return;
+            _redesignedReady = false;
+            SetEventState(RedesignedDescription(state), LockedOptions());
+            if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
+            {
+                BlockRedesigned($"ZenoAssentTraining prepared choice persistence is unknown: {action}."); return;
+            }
+            if (!IsRedesignedActiveRoom(run) || !ZenoAssentTrainingFlow.TryCommitPending(state))
+            {
+                BlockRedesigned($"ZenoAssentTraining choice could not commit: {action}."); return;
+            }
+            if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
+            {
+                BlockRedesigned($"ZenoAssentTraining committed choice persistence is unknown: {action}."); return;
+            }
+            if (state.GrantsBoltSubKey && !await EnsureBoltSubKeyGrantedAsync())
+            {
+                BlockRedesigned("ZenoAssentTraining could not grant Bolt Sub-Key."); return;
+            }
+            if (IsRedesignedActiveRoom(run)) ShowRedesignedState(state);
+        }
+        catch (Exception exception) { BlockRedesigned($"ZenoAssentTraining choice failed: {exception}"); }
+        finally { Volatile.Write(ref _redesignedResolving, 0); }
+    }
+
+    private ZenoAssentTrainingState? TryRestoreRedesigned()
+    {
+        if (Owner?.RunState is RunState run
+            && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
+            && shared?.ZenoAssentTraining is { } state
+            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3"
+            && state.IsUsable())
+            return state;
+        return null;
+    }
+
+    private bool IsRedesignedActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 2);
+
+    private void ShowRedesignedState(ZenoAssentTrainingState state)
+    {
+        _redesignedReady = !state.Closed;
+        if (state.Closed) SetEventFinished(RedesignedDescription(state));
+        else SetEventState(RedesignedDescription(state), GenerateRedesignedOptions(state));
+    }
+
+    private IReadOnlyList<EventOption> GenerateRedesignedOptions(ZenoAssentTrainingState state)
+    {
+        string instanceId = state.InstanceId;
+        ZenoAssentTrainingStage stage = state.Stage;
+        int actionCount = state.ConfirmedActions.Count;
+        return ZenoAssentTrainingFlow.Options(stage)
+            .Select(action => new EventOption(this,
+                () => ChooseRedesigned(state, instanceId, stage, actionCount, action),
+                $"{LocalizationRoot}.pages.REDESIGNED_{ZenoAssentTrainingFlow.StageKey(stage)}.options.{ZenoAssentTrainingFlow.ActionKey(action)}",
+                action == ZenoAssentTrainingAction.AcceptBoltSubKey
+                    ? HoverTipFactory.FromRelic<ZenoBoltSubKey>()
+                    : Array.Empty<IHoverTip>()))
+            .ToArray();
+    }
+
+    private MegaCrit.Sts2.Core.Localization.LocString RedesignedDescription(ZenoAssentTrainingState state) =>
+        L10NLookup($"{LocalizationRoot}.pages.REDESIGNED_{ZenoAssentTrainingFlow.StageKey(state.Stage)}.description");
+
+    private async Task<bool> EnsureBoltSubKeyGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<ZenoBoltSubKey>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<DiogenesEmptyPack>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<ZenoBoltSubKey>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<ZenoBoltSubKey>()) is not null;
+    }
+
+    private void BlockRedesigned(string reason)
+    {
+        _redesignedReady = false;
+        _redesignedBlocked = true;
+        if (Owner?.RunState is RunState run && IsRedesignedActiveRoom(run))
+        {
+            if (!IsFinished) SetEventState(Description ?? InitialDescription, LockedOptions());
+            RouteEventMapBoundary.Freeze(run, reason);
+        }
+        else Log.Error($"[STS2Philosophers] {reason}");
     }
 
     private IReadOnlyList<EventOption> LockedOptions() =>

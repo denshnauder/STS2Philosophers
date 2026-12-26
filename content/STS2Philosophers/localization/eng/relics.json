@@ -468,5 +468,21 @@
   "SARTRE_UNSIGNED_PASS.description": "At the start of each turn, you may declare Attacks or Skills banned this turn. If you keep your vow, at end of turn return 2 cards from your discard pile to your hand with Retain and gain 1 Buffer (up to 3 times per combat).",
   "SARTRE_UNSIGNED_PASS.flavor": "Existence precedes essence; only your act signs the pass.",
   "SARTRE_UNSIGNED_PASS.banPrompt": "Optional: Ban Attacks or Skills this turn",
-  "SARTRE_UNSIGNED_PASS.returnPrompt": "Choose 2 cards from your discard pile to return and Retain"
+  "SARTRE_UNSIGNED_PASS.returnPrompt": "Choose 2 cards from your discard pile to return and Retain",
+  "BENTHAM_UTILITY_BOARD.title": "Aggregate Tally Board",
+  "BENTHAM_UTILITY_BOARD.description": "At the start of each turn, for each living character (you and all enemies), gain 2 Vigor and 2 Stretch. At the end of each turn, if your HP is higher than any enemy's current HP, gain 5 Plating.",
+  "BENTHAM_UTILITY_BOARD.flavor": "Weigh pleasure and pain on the board for the greatest number.",
+  "PROTAGORAS_DUAL_COUNTER.title": "Dual Debate Counter",
+  "PROTAGORAS_DUAL_COUNTER.description": "At the start of each turn, look at the top and bottom cards of your draw pile; put 1 into your hand (costing 1 less this turn), discard the other and gain 5 Stretch.",
+  "PROTAGORAS_DUAL_COUNTER.flavor": "In matters of the whole city, every citizen shares a voice.",
+  "PROTAGORAS_DUAL_COUNTER.choosePrompt": "Choose 1 card to add to hand (-1 cost this turn); discard the other",
+  "DIOGENES_EMPTY_PACK.title": "Empty Satchel",
+  "DIOGENES_EMPTY_PACK.description": "For each empty potion slot, gain 3 Plating and 3 Vigor at the start of each turn. If all potion slots are empty, draw 1 extra card at the start of each turn.",
+  "DIOGENES_EMPTY_PACK.flavor": "One fewer burden, one more measure of freedom.",
+  "SENECA_EVENING_TABLET.title": "Evening Wax Tablet",
+  "SENECA_EVENING_TABLET.description": "At the end of each turn, if you have exactly 1 card left in hand, Upgrade it for this combat, Retain it until next turn, and gain 2 Regen and 6 Plating.",
+  "SENECA_EVENING_TABLET.flavor": "Submit your daytime self to the quiet court of night.",
+  "PLOTINUS_LAYERED_PATTERN.title": "Layered Pattern",
+  "PLOTINUS_LAYERED_PATTERN.description": "The first time each turn you play a Skill, an Attack, and a Skill in sequence, add a 0-cost Upgraded Exhaust copy of the highest-cost card among them to your hand, and gain 6 Block.",
+  "PLOTINUS_LAYERED_PATTERN.flavor": "Carve away what is excess until the inner light shines clear."
 }

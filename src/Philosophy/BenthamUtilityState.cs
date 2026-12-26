@@ -2,8 +2,22 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum BenthamUtilityStage { Invitation, ResultUtility, ResultBoundary, ResultKept }
-internal enum BenthamUtilityAction { None, AggregateUtility, KeepIndividualBoundary, KeepSocrates, Leave }
+internal enum BenthamUtilityStage
+{
+    Invitation, ResultUtility, ResultBoundary, ResultKept,
+    RedesignedAct1A, RedesignedAct1B, RedesignedAct1C,
+    RedesignedAct2A, RedesignedAct2B, RedesignedAct2C, RedesignedAct2D,
+}
+internal enum BenthamUtilityAction
+{
+    None, AggregateUtility, KeepIndividualBoundary, KeepSocrates, Leave,
+    ChooseAct1Calculate, ChooseAct1Defer,
+    ConfirmAct1UtilityBoard, ConfirmAct1DeclineFromB, ConfirmAct1DeclineFromC,
+    ChooseAct2Aggregate, ChooseAct2Boundary, ChooseAct2DrawLots,
+    ConfirmAct2UtilityBoard, ConfirmAct2DeclineFromB,
+    ConfirmAct2Boundary, ConfirmAct2DeclineFromC,
+    ConfirmAct2DeclineFromD,
+}
 internal enum BenthamUtilityStandard { None, Utility, Boundary, Socratic }
 
 /// <summary>
@@ -14,6 +28,7 @@ internal enum BenthamUtilityStandard { None, Utility, Boundary, Socratic }
 internal sealed class BenthamUtilityState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "SOCRATES__VIRTUE_AND_HAPPINESS__CORE";
     public const string AdoptedNodeId = "BENTHAM__FREEDOM_AND_INSTITUTIONS__CORE";
     public const string CompletionEdgeId = "WESTERN_EDGE_065";
@@ -27,11 +42,17 @@ internal sealed class BenthamUtilityState : IJsonOnDeserialized
     public bool EdgeCommitted { get; set; }
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
+    public bool EarlySwitchToMillAct2 { get; set; }
+    public bool OpensMillAct3 { get; set; }
+    public bool GrantsUtilityBoard { get; set; }
 
     public int ActIndex { get; set; } = 1;
     public string EdgeId { get; set; } = CompletionEdgeId;
     public string TargetNodeId { get; set; } = AdoptedNodeId;
     public string RoomSourceNodeId { get; set; } = SourceNodeId;
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     public static BenthamUtilityState Create(string instanceId) => CreateAt(instanceId, 2, CompletionEdgeId);
 
@@ -43,6 +64,24 @@ internal sealed class BenthamUtilityState : IJsonOnDeserialized
         EdgeId = edgeId,
         TargetNodeId = targetNodeId ?? AdoptedNodeId,
         RoomSourceNodeId = roomSourceNodeId ?? SourceNodeId,
+    };
+
+    public static BenthamUtilityState CreateRedesignedAct1(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 1,
+        EdgeId = "WESTERN_EDGE_168",
+        Stage = BenthamUtilityStage.RedesignedAct1A,
+    };
+
+    public static BenthamUtilityState CreateRedesignedAct2(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 2,
+        EdgeId = CompletionEdgeId,
+        Stage = BenthamUtilityStage.RedesignedAct2A,
     };
 
     public void NormalizeAfterLoad()
@@ -59,6 +98,27 @@ internal sealed class BenthamUtilityState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is not (1 or 2)
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(a => !Enum.IsDefined(a))
+                || Closed && PendingAction != BenthamUtilityAction.None
+                || PendingAction != BenthamUtilityAction.None
+                    && !BenthamUtilityFlow.Options(Stage).Contains(PendingAction))
+                return false;
+            var r = ActIndex == 1 ? CreateRedesignedAct1(InstanceId) : CreateRedesignedAct2(InstanceId);
+            foreach (BenthamUtilityAction action in ConfirmedActions)
+            {
+                if (r.Closed || !BenthamUtilityFlow.Options(r.Stage).Contains(action)) return false;
+                BenthamUtilityFlow.Apply(r, action);
+            }
+            return Stage == r.Stage && Closed == r.Closed
+                && EarlySwitchToMillAct2 == r.EarlySwitchToMillAct2
+                && OpensMillAct3 == r.OpensMillAct3
+                && GrantsUtilityBoard == r.GrantsUtilityBoard;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
             || ConfirmedActions is null || ConfirmedActions.Count > 4
@@ -86,6 +146,21 @@ internal static class BenthamUtilityFlow
                 BenthamUtilityAction.KeepSocrates],
         BenthamUtilityStage.ResultUtility or BenthamUtilityStage.ResultBoundary
             or BenthamUtilityStage.ResultKept => [BenthamUtilityAction.Leave],
+        BenthamUtilityStage.RedesignedAct1A =>
+            [BenthamUtilityAction.ChooseAct1Calculate, BenthamUtilityAction.ChooseAct1Defer],
+        BenthamUtilityStage.RedesignedAct1B =>
+            [BenthamUtilityAction.ConfirmAct1UtilityBoard, BenthamUtilityAction.ConfirmAct1DeclineFromB],
+        BenthamUtilityStage.RedesignedAct1C =>
+            [BenthamUtilityAction.ConfirmAct1DeclineFromC],
+        BenthamUtilityStage.RedesignedAct2A =>
+            [BenthamUtilityAction.ChooseAct2Aggregate, BenthamUtilityAction.ChooseAct2Boundary,
+                BenthamUtilityAction.ChooseAct2DrawLots],
+        BenthamUtilityStage.RedesignedAct2B =>
+            [BenthamUtilityAction.ConfirmAct2UtilityBoard, BenthamUtilityAction.ConfirmAct2DeclineFromB],
+        BenthamUtilityStage.RedesignedAct2C =>
+            [BenthamUtilityAction.ConfirmAct2Boundary, BenthamUtilityAction.ConfirmAct2DeclineFromC],
+        BenthamUtilityStage.RedesignedAct2D =>
+            [BenthamUtilityAction.ConfirmAct2DeclineFromD],
         _ => [],
     };
 
@@ -119,6 +194,49 @@ internal static class BenthamUtilityFlow
             case BenthamUtilityAction.Leave:
                 state.Closed = true;
                 break;
+            case BenthamUtilityAction.ChooseAct1Calculate:
+                state.Stage = BenthamUtilityStage.RedesignedAct1B;
+                break;
+            case BenthamUtilityAction.ChooseAct1Defer:
+                state.Stage = BenthamUtilityStage.RedesignedAct1C;
+                break;
+            case BenthamUtilityAction.ConfirmAct1UtilityBoard:
+                state.EarlySwitchToMillAct2 = true;
+                state.GrantsUtilityBoard = true;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case BenthamUtilityAction.ConfirmAct1DeclineFromB:
+            case BenthamUtilityAction.ConfirmAct1DeclineFromC:
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
+            case BenthamUtilityAction.ChooseAct2Aggregate:
+                state.Stage = BenthamUtilityStage.RedesignedAct2B;
+                break;
+            case BenthamUtilityAction.ChooseAct2Boundary:
+                state.Stage = BenthamUtilityStage.RedesignedAct2C;
+                break;
+            case BenthamUtilityAction.ChooseAct2DrawLots:
+                state.Stage = BenthamUtilityStage.RedesignedAct2D;
+                break;
+            case BenthamUtilityAction.ConfirmAct2UtilityBoard:
+                state.OpensMillAct3 = true;
+                state.GrantsUtilityBoard = true;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case BenthamUtilityAction.ConfirmAct2Boundary:
+                state.OpensMillAct3 = true;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case BenthamUtilityAction.ConfirmAct2DeclineFromB:
+            case BenthamUtilityAction.ConfirmAct2DeclineFromC:
+            case BenthamUtilityAction.ConfirmAct2DeclineFromD:
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = BenthamUtilityAction.None;
@@ -129,6 +247,11 @@ internal static class BenthamUtilityFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == BenthamUtilityAction.None) return false;
         BenthamUtilityAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is BenthamUtilityAction.AggregateUtility or BenthamUtilityAction.KeepIndividualBoundary;
         bool declines = action == BenthamUtilityAction.KeepSocrates;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
@@ -142,6 +265,7 @@ internal static class BenthamUtilityFlow
     public static bool IsRouteConsistent(BenthamUtilityState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
         int declined = state.ActIndex;
         if (!state.EdgeCommitted && !state.FixedDeclined)
@@ -160,7 +284,7 @@ internal static class BenthamUtilityFlow
         BenthamUtilityStage.ResultUtility => "RESULT_UTILITY",
         BenthamUtilityStage.ResultBoundary => "RESULT_BOUNDARY",
         BenthamUtilityStage.ResultKept => "RESULT_KEPT",
-        _ => "INVITATION",
+        _ => UpperSnake(state.Stage.ToString()),
     };
 
     public static string StageKey(BenthamUtilityStage stage) => UpperSnake(stage.ToString());

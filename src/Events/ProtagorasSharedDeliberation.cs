@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -69,6 +70,11 @@ public sealed class ProtagorasSharedDeliberation : EventModel
                 Block("The saved ProtagorasSharedDeliberation choice remains blocked for recovery.");
                 return;
             }
+            if (state.GrantsDualCounter && !await EnsureDualCounterGrantedAsync())
+            {
+                Block("ProtagorasSharedDeliberation could not verify Dual Counter grant on resume.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -118,6 +124,11 @@ public sealed class ProtagorasSharedDeliberation : EventModel
                 Block($"ProtagorasSharedDeliberation committed choice persistence is unknown: {action}.");
                 return;
             }
+            if (state.GrantsDualCounter && !await EnsureDualCounterGrantedAsync())
+            {
+                Block("ProtagorasSharedDeliberation could not grant Dual Counter.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -151,12 +162,32 @@ public sealed class ProtagorasSharedDeliberation : EventModel
         string instanceId = state.InstanceId;
         ProtagorasDeliberationStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return ProtagorasSharedDeliberationFlow.Options(stage)
+        return ProtagorasSharedDeliberationFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{ProtagorasSharedDeliberationFlow.StageKey(stage)}.options.{ProtagorasSharedDeliberationFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(ProtagorasDeliberationAction action)
+    {
+        if (action == ProtagorasDeliberationAction.AcceptDualCounter)
+        {
+            try { return HoverTipFactory.FromRelic<ProtagorasDualCounter>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureDualCounterGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<ProtagorasDualCounter>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<ProtagorasDualCounter>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<ProtagorasDualCounter>()) is not null;
     }
 
     private ProtagorasSharedDeliberationState? TryRestoreState()

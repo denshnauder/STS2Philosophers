@@ -33,6 +33,8 @@ internal sealed class PhilosophyRunState
     public DescartesMethodicReconstructionState? DescartesMethodicReconstruction { get; set; }
     public HanFeiPublicStandardState? HanFeiPublicStandard { get; set; }
     public DiogenesStaySwitchEntryRecord? DiogenesStaySwitchEntry { get; set; }
+    public DiogenesSelfSufficiencyState? DiogenesSelfSufficiency { get; set; }
+    public ZenoAssentTrainingState? ZenoAssentTraining { get; set; }
     public SenecaDailyReviewState? SenecaDailyReview { get; set; }
     public EpictetusGuidePracticeState? EpictetusGuidePractice { get; set; }
     public MarcusAureliusCampPracticeState? MarcusAureliusCampPractice { get; set; }
@@ -154,6 +156,8 @@ internal sealed class PhilosophyRunState
         || DescartesMethodicReconstruction is not null
         || HanFeiPublicStandard is not null
         || DiogenesStaySwitchEntry is not null
+        || DiogenesSelfSufficiency is not null
+        || ZenoAssentTraining is not null
         || SenecaDailyReview is not null
         || EpictetusGuidePractice is not null
         || MarcusAureliusCampPractice is not null

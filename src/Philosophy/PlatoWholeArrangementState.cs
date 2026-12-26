@@ -27,11 +27,15 @@ internal enum PlatoArrangementAction
     HonorDependentCommitment,
     WithdrawAfterCompanionChoice,
     Leave,
+    AcceptSharedMargin,
+    AcceptIndependentMaxHp,
 }
 
 internal sealed class PlatoWholeArrangementState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
+    public const decimal IndependentMaxHpReward = 6m;
     public const string SourceNodeId = "SOCRATES__VIRTUE_AND_HAPPINESS__CORE";
     public const string CompletionEdgeId = "WESTERN_EDGE_009";
 
@@ -52,9 +56,21 @@ internal sealed class PlatoWholeArrangementState
     public bool PracticeCompleted { get; set; }
     public bool EdgeCommitted { get; set; }
     public bool Closed { get; set; }
+    public bool ChoseSharedMargin { get; set; }
+    public bool NeedsMaxHpReward { get; set; }
+    public bool MaxHpRewardApplied { get; set; }
+
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     public static PlatoWholeArrangementState Create(string instanceId) => new()
     {
+        InstanceId = instanceId,
+        Stage = PlatoArrangementStage.Invitation,
+    };
+
+    public static PlatoWholeArrangementState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
         InstanceId = instanceId,
         Stage = PlatoArrangementStage.Invitation,
     };
@@ -66,14 +82,15 @@ internal sealed class PlatoWholeArrangementState
     }
 
     public bool IsUsable() =>
-        Version == CurrentVersion
+        Version is (CurrentVersion or RedesignedVersion)
         && !string.IsNullOrWhiteSpace(InstanceId)
         && Enum.IsDefined(Stage)
         && Enum.IsDefined(PendingAction)
         && ConfirmedActions.All(Enum.IsDefined)
-        && (!EdgeCommitted || PracticeCompleted)
-        && (!PracticeCompleted || EdgeCommitted)
-        && (!CompanionSelectedIndependentPart || PlayerCommittedDependentPart);
+        && (Version == RedesignedVersion
+            || (!EdgeCommitted || PracticeCompleted)
+            && (!PracticeCompleted || EdgeCommitted)
+            && (!CompanionSelectedIndependentPart || PlayerCommittedDependentPart));
 }
 
 internal static class PlatoWholeArrangementFlow
@@ -81,7 +98,7 @@ internal static class PlatoWholeArrangementFlow
     public static bool TryPrepare(PlatoWholeArrangementState state, PlatoArrangementAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != PlatoArrangementAction.None
-            || !Options(state.Stage).Contains(action))
+            || !Options(state).Contains(action))
         {
             return false;
         }
@@ -96,12 +113,19 @@ internal static class PlatoWholeArrangementFlow
         WesternRouteGraph graph)
     {
         if (!state.IsUsable() || state.PendingAction == PlatoArrangementAction.None
-            || !Options(state.Stage).Contains(state.PendingAction))
+            || !Options(state).Contains(state.PendingAction))
         {
             return false;
         }
 
         PlatoArrangementAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            ApplyRedesigned(state, action);
+            state.ConfirmedActions.Add(action);
+            state.PendingAction = PlatoArrangementAction.None;
+            return true;
+        }
         bool resolvesWithoutCompletion = action is
             PlatoArrangementAction.DeclineInvitation or
             PlatoArrangementAction.StopArrangement;
@@ -127,6 +151,50 @@ internal static class PlatoWholeArrangementFlow
         state.ConfirmedActions.Add(action);
         state.PendingAction = PlatoArrangementAction.None;
         return true;
+    }
+
+    public static IReadOnlyList<PlatoArrangementAction> Options(PlatoWholeArrangementState state) =>
+        state.IsRedesigned ? RedesignedOptions(state.Stage) : Options(state.Stage);
+
+    public static IReadOnlyList<PlatoArrangementAction> RedesignedOptions(PlatoArrangementStage stage) => stage switch
+    {
+        PlatoArrangementStage.Invitation =>
+            [PlatoArrangementAction.CommitDependentPart, PlatoArrangementAction.ClaimIndependentPart,
+                PlatoArrangementAction.DeclineInvitation],
+        PlatoArrangementStage.ResultJoint =>
+            [PlatoArrangementAction.AcceptSharedMargin, PlatoArrangementAction.Leave],
+        PlatoArrangementStage.ResultIndependent =>
+            [PlatoArrangementAction.AcceptIndependentMaxHp],
+        PlatoArrangementStage.ResultDeclined =>
+            [PlatoArrangementAction.Leave],
+        _ => [],
+    };
+
+    private static void ApplyRedesigned(PlatoWholeArrangementState state, PlatoArrangementAction action)
+    {
+        switch (action)
+        {
+            case PlatoArrangementAction.CommitDependentPart:
+                state.Stage = PlatoArrangementStage.ResultJoint;
+                break;
+            case PlatoArrangementAction.ClaimIndependentPart:
+                state.Stage = PlatoArrangementStage.ResultIndependent;
+                break;
+            case PlatoArrangementAction.DeclineInvitation:
+                state.Stage = PlatoArrangementStage.ResultDeclined;
+                break;
+            case PlatoArrangementAction.AcceptSharedMargin:
+                state.ChoseSharedMargin = true;
+                state.Closed = true;
+                break;
+            case PlatoArrangementAction.AcceptIndependentMaxHp:
+                state.NeedsMaxHpReward = true;
+                state.Closed = true;
+                break;
+            case PlatoArrangementAction.Leave:
+                state.Closed = true;
+                break;
+        }
     }
 
     public static IReadOnlyList<PlatoArrangementAction> Options(PlatoArrangementStage stage) =>

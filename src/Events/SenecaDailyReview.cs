@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -69,6 +71,17 @@ public sealed class SenecaDailyReview : EventModel
                 Block("The saved SenecaDailyReview choice remains blocked for recovery.");
                 return;
             }
+            if (state.GrantsEveningTablet && !await EnsureEveningTabletGrantedAsync())
+            {
+                Block("SenecaDailyReview could not verify Evening Tablet grant on resume.");
+                return;
+            }
+            if (state.NeedsUpgradeReward && !state.UpgradeRewardApplied
+                && !await ApplyUpgradeRewardAsync(run, shared, state))
+            {
+                Block("SenecaDailyReview could not apply upgrade reward on resume.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -118,6 +131,17 @@ public sealed class SenecaDailyReview : EventModel
                 Block($"SenecaDailyReview committed choice persistence is unknown: {action}.");
                 return;
             }
+            if (state.GrantsEveningTablet && !await EnsureEveningTabletGrantedAsync())
+            {
+                Block("SenecaDailyReview could not grant Evening Tablet.");
+                return;
+            }
+            if (state.NeedsUpgradeReward && !state.UpgradeRewardApplied
+                && !await ApplyUpgradeRewardAsync(run, shared, state))
+            {
+                Block("SenecaDailyReview could not apply upgrade reward.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -130,9 +154,13 @@ public sealed class SenecaDailyReview : EventModel
         }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, SenecaDailyReviewState state) =>
-        ReferenceEquals(shared.SenecaDailyReview, state) && shared.ZenoRoutePayload.State?.Route is { } route && shared.DiogenesStaySwitchEntry is { } entry
-        && SenecaDailyReviewFlow.TryCommitPending(state, route, entry);
+    private static bool CommitPending(PhilosophyRunState shared, SenecaDailyReviewState state)
+    {
+        if (!ReferenceEquals(shared.SenecaDailyReview, state)) return false;
+        if (state.IsRedesigned) return SenecaDailyReviewFlow.TryCommitRedesignedPending(state);
+        return shared.ZenoRoutePayload.State?.Route is { } route && shared.DiogenesStaySwitchEntry is { } entry
+            && SenecaDailyReviewFlow.TryCommitPending(state, route, entry);
+    }
 
     private bool IsActiveRoom(RunState run) => RouteEventMapBoundary.IsActiveEvent(run, this, 2);
 
@@ -155,17 +183,60 @@ public sealed class SenecaDailyReview : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{SenecaDailyReviewFlow.StageKey(stage)}.options.{SenecaDailyReviewFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(SenecaDailyReviewAction action)
+    {
+        if (action == SenecaDailyReviewAction.AcceptEveningTablet)
+        {
+            try { return HoverTipFactory.FromRelic<SenecaEveningTablet>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureEveningTabletGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<SenecaEveningTablet>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<ZenoBoltSubKey>())
+            ?? Owner.GetRelicById(ModelDb.GetId<DiogenesEmptyPack>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<SenecaEveningTablet>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<SenecaEveningTablet>()) is not null;
+    }
+
+    private async Task<bool> ApplyUpgradeRewardAsync(RunState run, PhilosophyRunState shared,
+        SenecaDailyReviewState state)
+    {
+        if (Owner is null) return false;
+        if (state.UpgradeRewardApplied) return true;
+        if (Owner.Deck.Cards.Any(c => c.IsUpgradable))
+        {
+            var prefs = new CardSelectorPrefs(CardSelectorPrefs.UpgradeSelectionPrompt, 1);
+            IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForUpgrade(Owner, prefs);
+            foreach (CardModel card in selected) CardCmd.Upgrade(card);
+        }
+        state.UpgradeRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private SenecaDailyReviewState? TryRestoreState()
     {
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
-            && shared?.SenecaDailyReview is { } state && shared.ZenoRoutePayload.State?.Route is { } route && shared.DiogenesStaySwitchEntry is { } entry
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:1"
-            && SenecaDailyReviewFlow.IsRouteConsistent(state, route, entry)) return state;
+            && shared?.SenecaDailyReview is { } state)
+        {
+            if (state.IsRedesigned && state.IsUsable()
+                && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3")
+                return state;
+            if (shared.ZenoRoutePayload.State?.Route is { } route && shared.DiogenesStaySwitchEntry is { } entry
+                && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:1"
+                && SenecaDailyReviewFlow.IsRouteConsistent(state, route, entry))
+                return state;
+        }
         return null;
     }
 

@@ -468,5 +468,21 @@
   "SARTRE_UNSIGNED_PASS.description": "每回合开始时可自行宣告本回合禁用攻击牌或技能牌之一；若守约，回合末从弃牌堆任选2张牌加入手中并保留至下回合，且获得1层缓冲（每场战斗至多3次）。",
   "SARTRE_UNSIGNED_PASS.flavor": "存在先于本质，行动由你亲手署名。",
   "SARTRE_UNSIGNED_PASS.banPrompt": "可选：宣告本回合禁用攻击牌或技能牌",
-  "SARTRE_UNSIGNED_PASS.returnPrompt": "从弃牌堆选择2张牌加入手中并保留至下回合"
+  "SARTRE_UNSIGNED_PASS.returnPrompt": "从弃牌堆选择2张牌加入手中并保留至下回合",
+  "BENTHAM_UTILITY_BOARD.title": "总数筹盘",
+  "BENTHAM_UTILITY_BOARD.description": "每回合开始时，场上每有1名角色（含你与所有敌人），你获得2点活力与2点拉伸；每回合结束时，若你的生命值高于任意敌人的当前生命，获得5层覆甲。",
+  "BENTHAM_UTILITY_BOARD.flavor": "把苦痛与快乐摆上筹盘，替最大多数人算清总账。",
+  "PROTAGORAS_DUAL_COUNTER.title": "双面辩筹",
+  "PROTAGORAS_DUAL_COUNTER.description": "每回合开始时，同时检视抽牌堆顶与堆底各1张牌，选1张加入手中（本回合耗能减1），另一张弃置并使你获得5点拉伸。",
+  "PROTAGORAS_DUAL_COUNTER.flavor": "凡涉全城安危，人人皆有一份发言与授权之权。",
+  "PROTAGORAS_DUAL_COUNTER.choosePrompt": "选择1张加入手中（本回合耗能减1），另一张弃置",
+  "DIOGENES_EMPTY_PACK.title": "空行囊",
+  "DIOGENES_EMPTY_PACK.description": "你每空出1个药水栏位，每回合开始时获得3层覆甲与3点活力；若你的药水栏全空，每回合开始额外抽1张牌。",
+  "DIOGENES_EMPTY_PACK.flavor": "少一件累赘，便多一分自由。",
+  "SENECA_EVENING_TABLET.title": "夜省蜡板",
+  "SENECA_EVENING_TABLET.description": "每回合结束时，若你手牌中恰好剩余1张牌，将其在本场战斗中升级、保留至下回合，并使你获得2层再生与6层覆甲。",
+  "SENECA_EVENING_TABLET.flavor": "把白天的自己交给夜晚的自己审一审，明日便轻快一分。",
+  "PLOTINUS_LAYERED_PATTERN.title": "叠合的图样",
+  "PLOTINUS_LAYERED_PATTERN.description": "每回合你首次依次打出技能牌、攻击牌、技能牌时，将这3张牌中耗能最高的1张复制1张0费临时升级副本加入手中（打出后消耗），并获得6点格挡。",
+  "PLOTINUS_LAYERED_PATTERN.flavor": "不断凿去多余的石屑，直至看见内里澄明的光。"
 }

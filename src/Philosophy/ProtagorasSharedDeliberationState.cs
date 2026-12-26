@@ -39,6 +39,8 @@ internal enum ProtagorasDeliberationAction
     ConfirmLimitedAuthorization,
     StopFutureDelegation,
     Leave,
+    AcceptDualCounter,
+    KeepPersonalHosting,
 }
 
 internal enum ProtagorasAuthorizationScope
@@ -51,6 +53,7 @@ internal enum ProtagorasAuthorizationScope
 internal sealed class ProtagorasSharedDeliberationState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "SOCRATES__VIRTUE_AND_HAPPINESS__CORE";
     public const string CompletionEdgeId = "WESTERN_EDGE_008";
 
@@ -75,9 +78,21 @@ internal sealed class ProtagorasSharedDeliberationState
     public bool PracticeCompleted { get; set; }
     public bool EdgeCommitted { get; set; }
     public bool Closed { get; set; }
+    public bool SwitchedToPlato { get; set; }
+    public bool GrantsDualCounter { get; set; }
+    public bool DeclinedLine { get; set; }
+
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     public static ProtagorasSharedDeliberationState Create(string instanceId) => new()
     {
+        InstanceId = instanceId,
+        Stage = ProtagorasDeliberationStage.Invitation,
+    };
+
+    public static ProtagorasSharedDeliberationState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
         InstanceId = instanceId,
         Stage = ProtagorasDeliberationStage.Invitation,
     };
@@ -90,7 +105,7 @@ internal sealed class ProtagorasSharedDeliberationState
     }
 
     public bool IsUsable() =>
-        Version == CurrentVersion
+        Version is (CurrentVersion or RedesignedVersion)
         && !string.IsNullOrWhiteSpace(InstanceId)
         && SourceAct == 1
         && SourceNode == SourceNodeId
@@ -98,9 +113,10 @@ internal sealed class ProtagorasSharedDeliberationState
         && Enum.IsDefined(PendingAction)
         && Enum.IsDefined(AuthorizationScope)
         && ConfirmedActions.All(Enum.IsDefined)
-        && (!PracticeCompleted || EdgeCommitted)
-        && (!EdgeCommitted || QuestionReserved)
-        && (!ImmediatePausePerformed || AuthorizationScope != ProtagorasAuthorizationScope.None);
+        && (Version == RedesignedVersion
+            || (!PracticeCompleted || EdgeCommitted)
+            && (!EdgeCommitted || QuestionReserved)
+            && (!ImmediatePausePerformed || AuthorizationScope != ProtagorasAuthorizationScope.None));
 }
 
 internal static class ProtagorasSharedDeliberationFlow
@@ -112,7 +128,7 @@ internal static class ProtagorasSharedDeliberationFlow
         if (!state.IsUsable()
             || state.Closed
             || state.PendingAction != ProtagorasDeliberationAction.None
-            || !IsLegal(state.Stage, action))
+            || !Options(state).Contains(action))
         {
             return false;
         }
@@ -132,9 +148,17 @@ internal static class ProtagorasSharedDeliberationFlow
         }
 
         ProtagorasDeliberationAction action = state.PendingAction;
-        if (!IsLegal(state.Stage, action))
+        if (!Options(state).Contains(action))
         {
             return false;
+        }
+
+        if (state.IsRedesigned)
+        {
+            ApplyRedesigned(state, action);
+            state.ConfirmedActions.Add(action);
+            state.PendingAction = ProtagorasDeliberationAction.None;
+            return true;
         }
 
         if (action == ProtagorasDeliberationAction.AcceptInvitation
@@ -162,6 +186,55 @@ internal static class ProtagorasSharedDeliberationFlow
         state.ConfirmedActions.Add(action);
         state.PendingAction = ProtagorasDeliberationAction.None;
         return true;
+    }
+
+    public static IReadOnlyList<ProtagorasDeliberationAction> Options(
+        ProtagorasSharedDeliberationState state) =>
+        state.IsRedesigned ? RedesignedOptions(state.Stage) : Options(state.Stage);
+
+    public static IReadOnlyList<ProtagorasDeliberationAction> RedesignedOptions(
+        ProtagorasDeliberationStage stage) => stage switch
+    {
+        ProtagorasDeliberationStage.Invitation =>
+            [ProtagorasDeliberationAction.AcceptInvitation, ProtagorasDeliberationAction.ChoosePersonalHost,
+                ProtagorasDeliberationAction.DeclineInvitation],
+        ProtagorasDeliberationStage.ResultCompanionHost =>
+            [ProtagorasDeliberationAction.AcceptDualCounter, ProtagorasDeliberationAction.Leave],
+        ProtagorasDeliberationStage.ResultPersonalHost =>
+            [ProtagorasDeliberationAction.KeepPersonalHosting],
+        ProtagorasDeliberationStage.ResultDeclined =>
+            [ProtagorasDeliberationAction.Leave],
+        _ => [],
+    };
+
+    private static void ApplyRedesigned(
+        ProtagorasSharedDeliberationState state,
+        ProtagorasDeliberationAction action)
+    {
+        switch (action)
+        {
+            case ProtagorasDeliberationAction.AcceptInvitation:
+                state.Stage = ProtagorasDeliberationStage.ResultCompanionHost;
+                break;
+            case ProtagorasDeliberationAction.ChoosePersonalHost:
+                state.Stage = ProtagorasDeliberationStage.ResultPersonalHost;
+                break;
+            case ProtagorasDeliberationAction.DeclineInvitation:
+                state.Stage = ProtagorasDeliberationStage.ResultDeclined;
+                break;
+            case ProtagorasDeliberationAction.AcceptDualCounter:
+                state.SwitchedToPlato = true;
+                state.GrantsDualCounter = true;
+                state.Closed = true;
+                break;
+            case ProtagorasDeliberationAction.KeepPersonalHosting:
+                state.Closed = true;
+                break;
+            case ProtagorasDeliberationAction.Leave:
+                state.DeclinedLine = true;
+                state.Closed = true;
+                break;
+        }
     }
 
     public static IReadOnlyList<ProtagorasDeliberationAction> Options(

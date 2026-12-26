@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -69,6 +70,17 @@ public sealed class PlotinusCommonGround : EventModel
                 Block("The saved PlotinusCommonGround choice remains blocked for recovery.");
                 return;
             }
+            if (state.GrantsLayeredPattern && !await EnsureLayeredPatternGrantedAsync())
+            {
+                Block("PlotinusCommonGround could not verify Layered Pattern grant on resume.");
+                return;
+            }
+            if (state.NeedsMaxHpReward && !state.MaxHpRewardApplied
+                && !await ApplyMaxHpRewardAsync(run, shared, state))
+            {
+                Block("PlotinusCommonGround could not apply Max HP reward on resume.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -118,6 +130,17 @@ public sealed class PlotinusCommonGround : EventModel
                 Block($"PlotinusCommonGround committed choice persistence is unknown: {action}.");
                 return;
             }
+            if (state.GrantsLayeredPattern && !await EnsureLayeredPatternGrantedAsync())
+            {
+                Block("PlotinusCommonGround could not grant Layered Pattern.");
+                return;
+            }
+            if (state.NeedsMaxHpReward && !state.MaxHpRewardApplied
+                && !await ApplyMaxHpRewardAsync(run, shared, state))
+            {
+                Block("PlotinusCommonGround could not apply Max HP reward.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -151,12 +174,41 @@ public sealed class PlotinusCommonGround : EventModel
         string instanceId = state.InstanceId;
         PlotinusGroundStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return PlotinusCommonGroundFlow.Options(stage)
+        return PlotinusCommonGroundFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{PlotinusCommonGroundFlow.StageKey(stage)}.options.{PlotinusCommonGroundFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(PlotinusGroundAction action)
+    {
+        if (action == PlotinusGroundAction.AcceptLayeredPattern)
+        {
+            try { return HoverTipFactory.FromRelic<PlotinusLayeredPattern>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureLayeredPatternGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<PlotinusLayeredPattern>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<EpicurusBreadKnife>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<PlotinusLayeredPattern>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<PlotinusLayeredPattern>()) is not null;
+    }
+
+    private async Task<bool> ApplyMaxHpRewardAsync(RunState run, PhilosophyRunState shared,
+        PlotinusCommonGroundState state)
+    {
+        if (state.MaxHpRewardApplied || Owner is null) return true;
+        await CreatureCmd.GainMaxHp(Owner.Creature, PlotinusCommonGroundState.KeepMaxHpReward);
+        state.MaxHpRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private PlotinusCommonGroundState? TryRestoreState()
