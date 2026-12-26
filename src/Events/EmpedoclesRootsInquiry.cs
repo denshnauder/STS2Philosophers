@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -63,10 +65,20 @@ public sealed class EmpedoclesRootsInquiry : EventModel
                 return;
             }
             if (state.PendingAction != EmpedoclesRootsInquiryAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(run, shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved EmpedoclesRootsInquiry choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsFourRootsBox && !await EnsureFourRootsBoxGrantedAsync())
+            {
+                Block("EmpedoclesRootsInquiry could not verify Four Roots Box grant on resume.");
+                return;
+            }
+            if (state.NeedsCardRemoval && !await EnsureCardRemovalAppliedAsync(run, shared, state))
+            {
+                Block("EmpedoclesRootsInquiry could not complete card removal on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -108,7 +120,7 @@ public sealed class EmpedoclesRootsInquiry : EventModel
                 Block($"EmpedoclesRootsInquiry prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(run, shared, state))
             {
                 Block($"EmpedoclesRootsInquiry choice could not commit: {action}.");
                 return;
@@ -128,6 +140,45 @@ public sealed class EmpedoclesRootsInquiry : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(RunState run, PhilosophyRunState shared, EmpedoclesRootsInquiryState state)
+    {
+        if (!ReferenceEquals(shared.EmpedoclesRootsInquiry, state)) return false;
+        if (state.IsRedesigned)
+        {
+            if (!EmpedoclesRootsInquiryFlow.TryCommitPendingRedesigned(state)) return false;
+            if (state.GrantsFourRootsBox && !await EnsureFourRootsBoxGrantedAsync()) return false;
+            if (state.NeedsCardRemoval && !await EnsureCardRemovalAppliedAsync(run, shared, state)) return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureFourRootsBoxGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<EmpedoclesFourRootsBox>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.OfType<DemocritusVoidBoard>().ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.OfType<DemocritusVoidBoard>().ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<EmpedoclesFourRootsBox>(Owner);
+        return Owner.Relics.OfType<EmpedoclesFourRootsBox>().Any();
+    }
+
+    private async Task<bool> EnsureCardRemovalAppliedAsync(RunState run, PhilosophyRunState shared, EmpedoclesRootsInquiryState state)
+    {
+        if (state.CardRemovalApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.RemoveSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForRemoval(Owner, prefs);
+        foreach (CardModel card in selected)
+            await CardPileCmd.RemoveFromDeck(card);
+        state.CardRemovalApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private static bool CommitPending(PhilosophyRunState shared, EmpedoclesRootsInquiryState state) =>
@@ -155,7 +206,9 @@ public sealed class EmpedoclesRootsInquiry : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{EmpedoclesRootsInquiryFlow.StageKey(stage)}.options.{EmpedoclesRootsInquiryFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == EmpedoclesRootsInquiryAction.TakeFourRootsBox
+                    ? HoverTipFactory.FromRelicExcludingItself<EmpedoclesFourRootsBox>().ToArray()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -163,9 +216,15 @@ public sealed class EmpedoclesRootsInquiry : EventModel
     {
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
-            && shared?.EmpedoclesRootsInquiry is { } state && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2"
-            && EmpedoclesRootsInquiryFlow.IsJourneyConsistent(state, journey, WesternRouteGraph.LoadEmbedded())) return state;
+            && shared?.EmpedoclesRootsInquiry is { } state
+            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2")
+        {
+            if (state.IsRedesigned)
+                return state.IsUsable() ? state : null;
+            if (shared.WesternJourney is { } journey
+                && EmpedoclesRootsInquiryFlow.IsJourneyConsistent(state, journey, WesternRouteGraph.LoadEmbedded()))
+                return state;
+        }
         return null;
     }
 

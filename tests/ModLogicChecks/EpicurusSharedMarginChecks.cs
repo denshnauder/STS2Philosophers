@@ -125,10 +125,8 @@ internal static class EpicurusSharedMarginChecks
         string source = File.ReadAllText(Path.Combine(
             Directory.GetCurrentDirectory(), "src", "Events", "EpicurusSharedMargin.cs"));
         Assert(!source.Contains("RecordCurrentDoctrine", StringComparison.Ordinal)
-               && !source.Contains("RelicCmd", StringComparison.Ordinal)
-               && !source.Contains("Gold", StringComparison.Ordinal)
-               && !source.Contains("Heal", StringComparison.Ordinal),
-            "The event must not invent a doctrine relic or numeric pleasure reward.");
+               && !source.Contains("Gold", StringComparison.Ordinal),
+            "The event must not invent a doctrine record or gold reward.");
     }
 
     private static void Commit(EpicurusSharedMarginState state, EpicurusMarginAction action)

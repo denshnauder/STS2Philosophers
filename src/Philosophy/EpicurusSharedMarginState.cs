@@ -12,6 +12,11 @@ internal enum EpicurusMarginStage
     ResultRefused,
     ResultAdjusted,
     ResultSeparate,
+    // ENC-235 redesigned Act 3 fixed "欲望的边界" pages (Version == 2).
+    GardenDesires,
+    DesireBoundary,
+    KeepAtomism,
+    LeaveGarden,
 }
 
 internal enum EpicurusMarginAction
@@ -27,11 +32,20 @@ internal enum EpicurusMarginAction
     AdjustVoluntarily,
     KeepPlansSeparate,
     Leave,
+    // ENC-235 redesigned Act 3 fixed "欲望的边界" actions (Version == 2).
+    AcceptBarleyCake,
+    KeepDemocritusAtomism,
+    DeclineBarleyCake,
+    RecordDesireBoundary,
+    BidFarewellFromDesireB,
+    KeepAtomismRemoveCard,
+    BidFarewellFromDesireD,
 }
 
 internal sealed class EpicurusSharedMarginState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedDesireVersion = 2;
     public const string RequiredNodeId = "PLATO__VIRTUE_AND_HAPPINESS__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_009";
 
@@ -50,12 +64,31 @@ internal sealed class EpicurusSharedMarginState
     public bool VoluntaryAdjustmentMade { get; set; }
     public bool PlansKeptSeparate { get; set; }
     public bool PracticeCompleted { get; set; }
+    public bool CardRemovalApplied { get; set; }
     public bool Closed { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsRedesignedDesire => Version == RedesignedDesireVersion;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool GrantsBreadKnife => IsRedesignedDesire && Closed
+        && ConfirmedActions.Contains(EpicurusMarginAction.RecordDesireBoundary);
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool NeedsCardRemoval => IsRedesignedDesire && Closed && !CardRemovalApplied
+        && ConfirmedActions.Contains(EpicurusMarginAction.KeepAtomismRemoveCard);
 
     public static EpicurusSharedMarginState Create(string instanceId) => new()
     {
         InstanceId = instanceId,
         Stage = EpicurusMarginStage.Invitation,
+    };
+
+    public static EpicurusSharedMarginState CreateRedesignedDesire(string instanceId) => new()
+    {
+        Version = RedesignedDesireVersion,
+        InstanceId = instanceId,
+        Stage = EpicurusMarginStage.GardenDesires,
     };
 
     public void NormalizeAfterLoad()
@@ -64,18 +97,31 @@ internal sealed class EpicurusSharedMarginState
         ConfirmedActions ??= [];
     }
 
-    public bool IsUsable() =>
-        Version == CurrentVersion
-        && !string.IsNullOrWhiteSpace(InstanceId)
-        && Enum.IsDefined(Stage)
-        && Enum.IsDefined(PendingAction)
-        && ConfirmedActions.All(Enum.IsDefined)
-        && (!CompanionRequestedAdjustment || MutualGuaranteeOffered)
-        && (!CompanionDisclosedAdjustment || SeparateMarginsKept)
-        && (!PracticeCompleted || Stage is EpicurusMarginStage.ResultHonored
-            or EpicurusMarginStage.ResultRefused
-            or EpicurusMarginStage.ResultAdjusted
-            or EpicurusMarginStage.ResultSeparate);
+    public bool IsUsable()
+    {
+        if (Version == RedesignedDesireVersion)
+        {
+            return !string.IsNullOrWhiteSpace(InstanceId)
+                && Enum.IsDefined(Stage)
+                && Enum.IsDefined(PendingAction)
+                && ConfirmedActions.Count <= 2
+                && ConfirmedActions.All(Enum.IsDefined)
+                && (!Closed || PendingAction == EpicurusMarginAction.None)
+                && (PendingAction == EpicurusMarginAction.None
+                    || EpicurusSharedMarginFlow.Options(Stage).Contains(PendingAction));
+        }
+        return Version == CurrentVersion
+            && !string.IsNullOrWhiteSpace(InstanceId)
+            && Enum.IsDefined(Stage)
+            && Enum.IsDefined(PendingAction)
+            && ConfirmedActions.All(Enum.IsDefined)
+            && (!CompanionRequestedAdjustment || MutualGuaranteeOffered)
+            && (!CompanionDisclosedAdjustment || SeparateMarginsKept)
+            && (!PracticeCompleted || Stage is EpicurusMarginStage.ResultHonored
+                or EpicurusMarginStage.ResultRefused
+                or EpicurusMarginStage.ResultAdjusted
+                or EpicurusMarginStage.ResultSeparate);
+    }
 }
 
 internal static class EpicurusSharedMarginFlow
@@ -123,6 +169,14 @@ internal static class EpicurusSharedMarginFlow
         EpicurusMarginStage.ResultRefused or
         EpicurusMarginStage.ResultAdjusted or
         EpicurusMarginStage.ResultSeparate => [EpicurusMarginAction.Leave],
+        EpicurusMarginStage.GardenDesires =>
+            [EpicurusMarginAction.AcceptBarleyCake, EpicurusMarginAction.KeepDemocritusAtomism, EpicurusMarginAction.DeclineBarleyCake],
+        EpicurusMarginStage.DesireBoundary =>
+            [EpicurusMarginAction.RecordDesireBoundary, EpicurusMarginAction.BidFarewellFromDesireB],
+        EpicurusMarginStage.KeepAtomism =>
+            [EpicurusMarginAction.KeepAtomismRemoveCard],
+        EpicurusMarginStage.LeaveGarden =>
+            [EpicurusMarginAction.BidFarewellFromDesireD],
         _ => [],
     };
 
@@ -170,6 +224,21 @@ internal static class EpicurusSharedMarginFlow
                 Complete(state, EpicurusMarginStage.ResultSeparate);
                 break;
             case EpicurusMarginAction.Leave:
+                state.Closed = true;
+                break;
+            case EpicurusMarginAction.AcceptBarleyCake:
+                state.Stage = EpicurusMarginStage.DesireBoundary;
+                break;
+            case EpicurusMarginAction.KeepDemocritusAtomism:
+                state.Stage = EpicurusMarginStage.KeepAtomism;
+                break;
+            case EpicurusMarginAction.DeclineBarleyCake:
+                state.Stage = EpicurusMarginStage.LeaveGarden;
+                break;
+            case EpicurusMarginAction.RecordDesireBoundary:
+            case EpicurusMarginAction.BidFarewellFromDesireB:
+            case EpicurusMarginAction.KeepAtomismRemoveCard:
+            case EpicurusMarginAction.BidFarewellFromDesireD:
                 state.Closed = true;
                 break;
         }

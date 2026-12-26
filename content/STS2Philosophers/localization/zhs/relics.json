@@ -391,5 +391,22 @@
   "SCHELLING_SPROUTING_MOLD.flavor": "自然是可见的精神，精神是不可见的自然。",
   "DELEUZE_RHIZOME_MAP.title": "根茎图",
   "DELEUZE_RHIZOME_MAP.description": "每回合你首次打出一张牌后，将抽牌堆中另1张同费用但不同名的牌复制1张临时升级副本加入手中（本回合耗能变为0，打出后消耗）。",
-  "DELEUZE_RHIZOME_MAP.flavor": "根茎没有起点也没有终点，它永远从中间生长出去。"
+  "DELEUZE_RHIZOME_MAP.flavor": "根茎没有起点也没有终点，它永远从中间生长出去。",
+  "PARMENIDES_FIXED_CUP.title": "定形杯",
+  "PARMENIDES_FIXED_CUP.description": "每场战斗开始时获得2层人工制品与1层缓冲；每回合结束时，保留至多15点格挡至下回合。",
+  "PARMENIDES_FIXED_CUP.flavor": "存在者存在，非存在者不存在。",
+  "DEMOCRITUS_VOID_BOARD.title": "空隙棋盘",
+  "DEMOCRITUS_VOID_BOARD.description": "每回合结束时，你手牌上限每空出2个空位，下回合开始时获得2点活力与2点拉伸；每回合你首次打出牌后，若此时手牌数不超过4张，抽2张牌。",
+  "DEMOCRITUS_VOID_BOARD.flavor": "按约定有甜苦冷热，按实在唯有原子与虚空。",
+  "EMPEDOCLES_FOUR_ROOTS_BOX.title": "四根陶盒",
+  "EMPEDOCLES_FOUR_ROOTS_BOX.description": "每回合开始时，随机获得3点活力、3点拉伸、2层再生、3层覆甲中的2项；若本回合打出至少3张牌，回合末再获其余2项。",
+  "EMPEDOCLES_FOUR_ROOTS_BOX.flavor": "四根无生亦无灭，唯聚散耳。",
+  "EPICURUS_BREAD_KNIFE.title": "分面包的小刀",
+  "EPICURUS_BREAD_KNIFE.description": "每次进入休息处可额外移除牌组中1张普通牌并回复10点生命；战斗中若你某回合打出不超过3张牌，回合末回复3点生命并获得8层覆甲。",
+  "EPICURUS_BREAD_KNIFE.flavor": "谁觉得够用就太少，谁就永远不会觉得够。",
+  "EPICURUS_BREAD_KNIFE.removePrompt": "选择1张普通牌移出牌组（可跳过）",
+  "ANAXAGORAS_MIXTURE_VIAL.title": "混合物样瓶",
+  "ANAXAGORAS_MIXTURE_VIAL.description": "每回合开始抽牌前，检视抽牌堆顶的5张牌，从其中数量最少的牌型里任选1张加入手中（本回合耗能变为0），其余保持原顺序。",
+  "ANAXAGORAS_MIXTURE_VIAL.flavor": "看得见的是看不见的显现。",
+  "ANAXAGORAS_MIXTURE_VIAL.selectPrompt": "选择1张加入手中（本回合耗能变为0）"
 }

@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -60,7 +61,7 @@ public sealed class DemocritusArrangement : EventModel
                 Block("DemocritusArrangement saved event state is unavailable.");
                 return;
             }
-            if (!IsJourneyConsistent(shared))
+            if (!state.IsRedesigned && !IsJourneyConsistent(shared))
             {
                 Block("The saved Democritus arrangement conflicts with its route.");
                 return;
@@ -73,11 +74,16 @@ public sealed class DemocritusArrangement : EventModel
             }
             if (state.PendingAction != DemocritusArrangementAction.None)
             {
-                if (!CommitPending(shared, state) || !await PersistBoundaryAsync(run, shared))
+                if (!await CommitPendingAsync(shared, state) || !await PersistBoundaryAsync(run, shared))
                 {
                     Block("The saved Democritus action remains blocked for recovery.");
                     return;
                 }
+            }
+            if (state.GrantsVoidBoard && !await EnsureVoidBoardGrantedAsync())
+            {
+                Block("DemocritusArrangement could not verify Void Board grant on resume.");
+                return;
             }
             if (!IsActiveRoom(run)) return;
             ShowConfirmedState(state);
@@ -116,7 +122,7 @@ public sealed class DemocritusArrangement : EventModel
                 || state.InstanceId != expectedInstanceId || state.Stage != expectedStage
                 || state.ConfirmedActions.Count != expectedActionCount
                 || state.PendingAction != DemocritusArrangementAction.None || state.Closed) return;
-            if (!IsJourneyConsistent(shared))
+            if (!state.IsRedesigned && !IsJourneyConsistent(shared))
             {
                 Block("The Democritus choice no longer matches its saved route.");
                 return;
@@ -130,7 +136,7 @@ public sealed class DemocritusArrangement : EventModel
                 Block($"Democritus prepared action persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"Democritus action could not commit: {action}.");
                 return;
@@ -150,6 +156,33 @@ public sealed class DemocritusArrangement : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, DemocritusArrangementState state)
+    {
+        if (!ReferenceEquals(shared.DemocritusArrangement, state)) return false;
+        if (state.IsRedesigned)
+        {
+            if (!DemocritusArrangementFlow.TryCommitPendingRedesigned(state)) return false;
+            if (state.GrantsVoidBoard && !await EnsureVoidBoardGrantedAsync()) return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureVoidBoardGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<DemocritusVoidBoard>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.OfType<ParmenidesFixedCup>().ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.OfType<ParmenidesFixedCup>().ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<DemocritusVoidBoard>(Owner);
+        return Owner.Relics.OfType<DemocritusVoidBoard>().Any();
     }
 
     private static bool CommitPending(PhilosophyRunState shared, DemocritusArrangementState state) =>
@@ -201,7 +234,9 @@ public sealed class DemocritusArrangement : EventModel
                 this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{DemocritusArrangementFlow.StageKey(stage)}.options.{DemocritusArrangementFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == DemocritusArrangementAction.TakeVoidBoard
+                    ? HoverTipFactory.FromRelicExcludingItself<DemocritusVoidBoard>().ToArray()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

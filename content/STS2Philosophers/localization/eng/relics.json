@@ -391,5 +391,22 @@
   "SCHELLING_SPROUTING_MOLD.flavor": "Nature is visible spirit; spirit is invisible nature.",
   "DELEUZE_RHIZOME_MAP.title": "Rhizome Map",
   "DELEUZE_RHIZOME_MAP.description": "The first time you play a card each turn, add a temporary upgraded copy of another differently-named card with the same cost from your Draw Pile to your Hand (costs 0 this turn and Exhausts).",
-  "DELEUZE_RHIZOME_MAP.flavor": "A rhizome has no beginning or end; it always grows from the middle."
+  "DELEUZE_RHIZOME_MAP.flavor": "A rhizome has no beginning or end; it always grows from the middle.",
+  "PARMENIDES_FIXED_CUP.title": "Fixed-Form Cup",
+  "PARMENIDES_FIXED_CUP.description": "At the start of each combat, gain 2 Artifact and 1 Buffer. At the end of each turn, retain up to 15 Block for next turn.",
+  "PARMENIDES_FIXED_CUP.flavor": "What is, is; what is not, is not.",
+  "DEMOCRITUS_VOID_BOARD.title": "Void Chessboard",
+  "DEMOCRITUS_VOID_BOARD.description": "At the end of each turn, for every 2 empty slots in your hand limit, gain 2 Vigor and 2 Stretch at the start of next turn. The first time you play a card each turn, if you have 4 or fewer cards in hand, draw 2 cards.",
+  "DEMOCRITUS_VOID_BOARD.flavor": "By convention sweet and bitter, by reality only atoms and void.",
+  "EMPEDOCLES_FOUR_ROOTS_BOX.title": "Four-Roots Clay Box",
+  "EMPEDOCLES_FOUR_ROOTS_BOX.description": "At the start of each turn, randomly gain 2 of: 3 Vigor, 3 Stretch, 2 Regen, 3 Plating. If you play at least 3 cards this turn, gain the remaining 2 at the end of the turn.",
+  "EMPEDOCLES_FOUR_ROOTS_BOX.flavor": "The four roots know neither birth nor perishing, only mingling and parting.",
+  "EPICURUS_BREAD_KNIFE.title": "Bread-Sharing Knife",
+  "EPICURUS_BREAD_KNIFE.description": "Whenever you enter a Rest Site, you may remove 1 Common card from your deck and heal 10 HP. In combat, if you play 3 or fewer cards in a turn, heal 3 HP and gain 8 Plating at turn end.",
+  "EPICURUS_BREAD_KNIFE.flavor": "Nothing is enough for the one to whom enough is too little.",
+  "EPICURUS_BREAD_KNIFE.removePrompt": "Choose 1 Common card to remove (optional)",
+  "ANAXAGORAS_MIXTURE_VIAL.title": "Mixture Vial",
+  "ANAXAGORAS_MIXTURE_VIAL.description": "At the start of each turn before drawing, inspect the top 5 cards of your Draw Pile and choose 1 card of the least frequent card type among them to add to your Hand (costs 0 this turn), leaving the rest in order.",
+  "ANAXAGORAS_MIXTURE_VIAL.flavor": "Appearances are a glimpse of the unseen.",
+  "ANAXAGORAS_MIXTURE_VIAL.selectPrompt": "Choose 1 card to add to your Hand (costs 0 this turn)"
 }

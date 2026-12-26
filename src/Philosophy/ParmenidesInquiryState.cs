@@ -4,16 +4,22 @@ internal enum ParmenidesInquiryStage
 {
     Invitation, Referent, WholeChallenge, CupChallenge, Boundary,
     ResultAdopted, ResultKept, ResultStopped, ResultDeclined,
+    // ENC-235 redesigned Act 1 question pages (Version == 2).
+    ForgeThreshold, BeingBoundary, FluxView, LeaveForge,
 }
 
 internal enum ParmenidesInquiryAction
 {
     None, AcceptInvitation, DeclineInvitation, SpeakOfBeing, SpeakOfCup,
     DistinguishNegation, AdoptBoundary, KeepChange, StopInquiry, Leave,
+    // ENC-235 redesigned Act 1 question actions (Version == 2).
+    AcceptBeingBoundary, KeepFluxView, LeaveForge,
+    TakeFixedCup, BidFarewellFromB, TransformFluxCard, BidFarewellFromD,
 }
 
 internal sealed class ParmenidesInquiryState
 {
+    public const int RedesignedVersion = 2;
     public const string RequiredNodeId = "HERACLITUS__BEING_AND_CHANGE__CORE";
     public const string AdoptedNodeId = "PARMENIDES__BEING_AND_CHANGE__CORE";
     public const string EdgeId = "WESTERN_EDGE_001";
@@ -22,15 +28,34 @@ internal sealed class ParmenidesInquiryState
     public ParmenidesInquiryStage Stage { get; set; }
     public ParmenidesInquiryAction PendingAction { get; set; }
     public List<ParmenidesInquiryAction> ConfirmedActions { get; set; } = [];
+    public bool TransformApplied { get; set; }
     public bool Closed { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool OpensDemocritusAct2 => false;
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public bool VisitedAndKeptOriginalLine => false;
+    public bool GrantsFixedCup => IsRedesigned && Closed
+        && ConfirmedActions.Contains(ParmenidesInquiryAction.TakeFixedCup);
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool NeedsDeckTransform => IsRedesigned && Closed && !TransformApplied
+        && ConfirmedActions.Contains(ParmenidesInquiryAction.TransformFluxCard);
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool OpensDemocritusAct2 => GrantsFixedCup;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool VisitedAndKeptOriginalLine => IsRedesigned && Closed && !GrantsFixedCup;
 
     public static ParmenidesInquiryState Create(string instanceId) => new() { InstanceId = instanceId };
+
+    public static ParmenidesInquiryState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        Stage = ParmenidesInquiryStage.ForgeThreshold,
+    };
     public void NormalizeAfterLoad()
     {
         InstanceId ??= string.Empty;
@@ -38,6 +63,22 @@ internal sealed class ParmenidesInquiryState
     }
     public bool IsUsable()
     {
+        if (Version == RedesignedVersion)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ConfirmedActions is null
+                || ConfirmedActions.Count > 2 || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)) return false;
+            var rStage = ParmenidesInquiryStage.ForgeThreshold;
+            bool rClosed = false;
+            foreach (var action in ConfirmedActions)
+            {
+                if (rClosed || !ParmenidesInquiryFlow.Options(rStage).Contains(action)) return false;
+                rClosed = ParmenidesInquiryFlow.ClosesRedesigned(action);
+                rStage = ParmenidesInquiryFlow.Next(rStage, action);
+            }
+            return rStage == Stage && rClosed == Closed
+                && (PendingAction == ParmenidesInquiryAction.None
+                    || (!Closed && ParmenidesInquiryFlow.Options(Stage).Contains(PendingAction)));
+        }
         if (Version != 1 || string.IsNullOrWhiteSpace(InstanceId) || ConfirmedActions is null
             || ConfirmedActions.Count > 6 || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)) return false;
         var replay = ParmenidesInquiryStage.Invitation;
@@ -66,8 +107,19 @@ internal static class ParmenidesInquiryFlow
             [ParmenidesInquiryAction.DistinguishNegation, ParmenidesInquiryAction.AdoptBoundary, ParmenidesInquiryAction.StopInquiry],
         ParmenidesInquiryStage.ResultAdopted or ParmenidesInquiryStage.ResultKept
             or ParmenidesInquiryStage.ResultStopped or ParmenidesInquiryStage.ResultDeclined => [ParmenidesInquiryAction.Leave],
+        ParmenidesInquiryStage.ForgeThreshold =>
+            [ParmenidesInquiryAction.AcceptBeingBoundary, ParmenidesInquiryAction.KeepFluxView, ParmenidesInquiryAction.LeaveForge],
+        ParmenidesInquiryStage.BeingBoundary =>
+            [ParmenidesInquiryAction.TakeFixedCup, ParmenidesInquiryAction.BidFarewellFromB],
+        ParmenidesInquiryStage.FluxView =>
+            [ParmenidesInquiryAction.TransformFluxCard],
+        ParmenidesInquiryStage.LeaveForge =>
+            [ParmenidesInquiryAction.BidFarewellFromD],
         _ => [],
     };
+    internal static bool ClosesRedesigned(ParmenidesInquiryAction action) => action is
+        ParmenidesInquiryAction.TakeFixedCup or ParmenidesInquiryAction.BidFarewellFromB
+        or ParmenidesInquiryAction.TransformFluxCard or ParmenidesInquiryAction.BidFarewellFromD;
     internal static ParmenidesInquiryStage Next(ParmenidesInquiryStage stage, ParmenidesInquiryAction action) => action switch
     {
         ParmenidesInquiryAction.AcceptInvitation => ParmenidesInquiryStage.Referent,
@@ -78,8 +130,22 @@ internal static class ParmenidesInquiryFlow
         ParmenidesInquiryAction.AdoptBoundary => ParmenidesInquiryStage.ResultAdopted,
         ParmenidesInquiryAction.KeepChange => ParmenidesInquiryStage.ResultKept,
         ParmenidesInquiryAction.StopInquiry => ParmenidesInquiryStage.ResultStopped,
+        ParmenidesInquiryAction.AcceptBeingBoundary => ParmenidesInquiryStage.BeingBoundary,
+        ParmenidesInquiryAction.KeepFluxView => ParmenidesInquiryStage.FluxView,
+        ParmenidesInquiryAction.LeaveForge => ParmenidesInquiryStage.LeaveForge,
         _ => stage,
     };
+    public static bool TryCommitPendingRedesigned(ParmenidesInquiryState state)
+    {
+        if (!state.IsRedesigned || !state.IsUsable() || state.Closed
+            || state.PendingAction == ParmenidesInquiryAction.None) return false;
+        var action = state.PendingAction;
+        state.Stage = Next(state.Stage, action);
+        state.Closed = ClosesRedesigned(action);
+        state.ConfirmedActions.Add(action);
+        state.PendingAction = ParmenidesInquiryAction.None;
+        return state.IsUsable();
+    }
     public static bool TryPrepare(ParmenidesInquiryState state, ParmenidesInquiryAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != ParmenidesInquiryAction.None

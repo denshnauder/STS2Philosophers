@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -63,10 +65,20 @@ public sealed class EpicurusSharedMargin : EventModel
                 return;
             }
             if (state.PendingAction != EpicurusMarginAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(run, shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved EpicurusSharedMargin choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsBreadKnife && !await EnsureBreadKnifeGrantedAsync())
+            {
+                Block("EpicurusSharedMargin could not verify Bread Knife grant on resume.");
+                return;
+            }
+            if (state.NeedsCardRemoval && !await EnsureCardRemovalAppliedAsync(run, shared, state))
+            {
+                Block("EpicurusSharedMargin could not complete card removal on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -108,7 +120,7 @@ public sealed class EpicurusSharedMargin : EventModel
                 Block($"EpicurusSharedMargin prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(run, shared, state))
             {
                 Block($"EpicurusSharedMargin choice could not commit: {action}.");
                 return;
@@ -128,6 +140,41 @@ public sealed class EpicurusSharedMargin : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(RunState run, PhilosophyRunState shared, EpicurusSharedMarginState state)
+    {
+        if (!ReferenceEquals(shared.EpicurusSharedMargin, state)) return false;
+        if (!EpicurusSharedMarginFlow.TryCommitPending(state)) return false;
+        if (state.GrantsBreadKnife && !await EnsureBreadKnifeGrantedAsync()) return false;
+        if (state.NeedsCardRemoval && !await EnsureCardRemovalAppliedAsync(run, shared, state)) return false;
+        return true;
+    }
+
+    private async Task<bool> EnsureBreadKnifeGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<EpicurusBreadKnife>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.Where(r => r is DemocritusVoidBoard or EmpedoclesFourRootsBox).ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.Where(r => r is DemocritusVoidBoard or EmpedoclesFourRootsBox).ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<EpicurusBreadKnife>(Owner);
+        return Owner.Relics.OfType<EpicurusBreadKnife>().Any();
+    }
+
+    private async Task<bool> EnsureCardRemovalAppliedAsync(RunState run, PhilosophyRunState shared, EpicurusSharedMarginState state)
+    {
+        if (state.CardRemovalApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.RemoveSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForRemoval(Owner, prefs);
+        foreach (CardModel card in selected)
+            await CardPileCmd.RemoveFromDeck(card);
+        state.CardRemovalApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private static bool CommitPending(PhilosophyRunState shared, EpicurusSharedMarginState state) =>
@@ -154,7 +201,9 @@ public sealed class EpicurusSharedMargin : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{EpicurusSharedMarginFlow.StageKey(stage)}.options.{EpicurusSharedMarginFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == EpicurusMarginAction.RecordDesireBoundary
+                    ? HoverTipFactory.FromRelicExcludingItself<EpicurusBreadKnife>().ToArray()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

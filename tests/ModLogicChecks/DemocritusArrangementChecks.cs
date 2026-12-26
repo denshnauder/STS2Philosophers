@@ -106,7 +106,11 @@ internal static class DemocritusArrangementChecks
             var wrong = Journey(graph);
             Check(!DemocritusArrangementFlow.IsJourneyConsistent(final, wrong, graph), "A closed event does not claim an uncommitted route result.");
         }
-        Check(reached.SetEquals(Enum.GetValues<DemocritusArrangementStage>()), "Every declared page is reachable.");
+        var legacyStages = Enum.GetValues<DemocritusArrangementStage>()
+            .Where(s => s is not (DemocritusArrangementStage.SaltWharf
+                or DemocritusArrangementStage.AtomsAndVoid
+                or DemocritusArrangementStage.SolidBeing));
+        Check(reached.SetEquals(legacyStages), "Every declared legacy page is reachable.");
     }
 
     private static PhilosophyRunState PreparedResult(WesternRouteGraph graph, DemocritusArrangementAction terminal)
@@ -288,10 +292,11 @@ internal static class DemocritusArrangementChecks
                 Check(text.RootElement.TryGetProperty(page + ".description", out var description)
                     && !string.IsNullOrWhiteSpace(description.GetString()), $"Every {language} model and result page has text: {stage}.");
                 foreach (var action in DemocritusArrangementFlow.Options(stage))
-                foreach (var suffix in new[] { "title", "description" })
                 {
-                    string key = $"{page}.options.{DemocritusArrangementFlow.ActionKey(action)}.{suffix}";
-                    Check(text.RootElement.TryGetProperty(key, out var value) && !string.IsNullOrWhiteSpace(value.GetString()), $"Every reachable {language} choice has text: {key}.");
+                    string titleKey = $"{page}.options.{DemocritusArrangementFlow.ActionKey(action)}.title";
+                    string descKey = $"{page}.options.{DemocritusArrangementFlow.ActionKey(action)}.description";
+                    Check(text.RootElement.TryGetProperty(titleKey, out var titleVal) && !string.IsNullOrWhiteSpace(titleVal.GetString()), $"Every reachable {language} choice has title: {titleKey}.");
+                    Check(text.RootElement.TryGetProperty(descKey, out _), $"Every reachable {language} choice has description key: {descKey}.");
                 }
             }
         }

@@ -21,6 +21,24 @@ internal static class EpicurusSharedMarginPatch
         EpicurusSharedMarginState? saved = philosophy.EpicurusSharedMargin;
         ActBehaviorState? behavior = philosophy.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         var player = run.Players.Count == 1 ? run.Players[0] : null;
+
+        // ENC-235: Redesigned Act 3 fixed Epicurus ("欲望的边界") after Democritus accepted atoms & void.
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && player is not null
+            && philosophy.DemocritusArrangement is { IsRedesigned: true, Closed: true, OpensEmpedoclesAndEpicurus: true }
+            && player.Relics.Any(r => r is DemocritusVoidBoard or EmpedoclesFourRootsBox))
+        {
+            if (saved is { Closed: true }) return null;
+            string redesignedId = $"EPICURUS_SHARED_MARGIN:{run.Rng.Seed}:3";
+            EpicurusSharedMarginState redesigned = saved is { IsRedesignedDesire: true }
+                ? saved
+                : EpicurusSharedMarginState.CreateRedesignedDesire(redesignedId);
+            if (!redesigned.IsUsable()) return null;
+            philosophy.EpicurusSharedMargin = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Epicurus (Desire Boundary) Act 3 fixed.");
+            return canonical;
+        }
         EpicurusSharedMarginTriggerContext context = new(
             manager.IsInProgress,
             NativeQuestionNodeEvents.IsEntry(run),

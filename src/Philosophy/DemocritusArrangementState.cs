@@ -7,6 +7,8 @@ internal enum DemocritusArrangementStage
     Invitation, Inquiry, MotionModel, QualityModel,
     VacantMotion, PackedMotion, RearrangedQuality, ChangedObserver,
     ResultAdopted, ResultKept, ResultStopped, ResultDeclined,
+    // ENC-235 redesigned Act 2 fixed pages (Version == 2).
+    SaltWharf, AtomsAndVoid, SolidBeing,
 }
 
 internal enum DemocritusArrangementAction
@@ -14,10 +16,14 @@ internal enum DemocritusArrangementAction
     None, AcceptInvitation, DeclineInvitation, StudyMotion, StudyQuality,
     LeaveGap, PackFull, RearrangeUnits, ChangeObserver,
     AdoptAtoms, KeepParmenides, StopInquiry, Leave,
+    // ENC-235 redesigned Act 2 fixed actions (Version == 2).
+    AcceptAtomsAndVoid, RejectVoid,
+    TakeVoidBoard, BidFarewellFromB, BidFarewellFromC,
 }
 
 internal sealed class DemocritusArrangementState : IJsonOnDeserialized
 {
+    public const int RedesignedVersion = 2;
     public const string RequiredNodeId = "PARMENIDES__BEING_AND_CHANGE__CORE";
     public const string AdoptedNodeId = "DEMOCRITUS__BEING_AND_CHANGE__CORE";
     public const string EdgeId = "WESTERN_EDGE_005";
@@ -32,11 +38,34 @@ internal sealed class DemocritusArrangementState : IJsonOnDeserialized
     public List<DemocritusArrangementAction> ConfirmedActions { get; set; } = null!;
     public bool Closed { get => _closed ?? false; set => _closed = value; }
 
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsVoidBoard => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(DemocritusArrangementAction.TakeVoidBoard);
+
+    [JsonIgnore]
+    public bool OpensEmpedoclesAndEpicurus => GrantsVoidBoard;
+
+    [JsonIgnore]
+    public bool OpensAnaxagorasAct2Question => IsRedesigned && Closed && !GrantsVoidBoard;
+
     public static DemocritusArrangementState Create(string instanceId) => new()
     {
         Version = 1,
         InstanceId = instanceId,
         Stage = DemocritusArrangementStage.Invitation,
+        PendingAction = DemocritusArrangementAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
+
+    public static DemocritusArrangementState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        Stage = DemocritusArrangementStage.SaltWharf,
         PendingAction = DemocritusArrangementAction.None,
         ConfirmedActions = [],
         Closed = false,
@@ -53,6 +82,23 @@ internal sealed class DemocritusArrangementState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (Version == RedesignedVersion)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || !_closed.HasValue
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)) return false;
+            var rStage = DemocritusArrangementStage.SaltWharf;
+            bool rClosed = false;
+            foreach (var action in ConfirmedActions)
+            {
+                if (rClosed || !DemocritusArrangementFlow.Options(rStage).Contains(action)) return false;
+                rClosed = DemocritusArrangementFlow.ClosesRedesigned(action);
+                rStage = DemocritusArrangementFlow.Next(rStage, action);
+            }
+            return rStage == Stage && rClosed == Closed
+                && (PendingAction == DemocritusArrangementAction.None
+                    || (!Closed && DemocritusArrangementFlow.Options(Stage).Contains(PendingAction)));
+        }
         if (Version != 1 || string.IsNullOrWhiteSpace(InstanceId) || !_closed.HasValue
             || ConfirmedActions is null || ConfirmedActions.Count > 5
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)) return false;
@@ -88,8 +134,18 @@ internal static class DemocritusArrangementFlow
         DemocritusArrangementStage.ResultAdopted or DemocritusArrangementStage.ResultKept
             or DemocritusArrangementStage.ResultStopped or DemocritusArrangementStage.ResultDeclined =>
             [DemocritusArrangementAction.Leave],
+        DemocritusArrangementStage.SaltWharf =>
+            [DemocritusArrangementAction.AcceptAtomsAndVoid, DemocritusArrangementAction.RejectVoid],
+        DemocritusArrangementStage.AtomsAndVoid =>
+            [DemocritusArrangementAction.TakeVoidBoard, DemocritusArrangementAction.BidFarewellFromB],
+        DemocritusArrangementStage.SolidBeing =>
+            [DemocritusArrangementAction.BidFarewellFromC],
         _ => [],
     };
+
+    internal static bool ClosesRedesigned(DemocritusArrangementAction action) => action is
+        DemocritusArrangementAction.TakeVoidBoard or DemocritusArrangementAction.BidFarewellFromB
+        or DemocritusArrangementAction.BidFarewellFromC;
 
     internal static DemocritusArrangementStage Next(DemocritusArrangementStage stage, DemocritusArrangementAction action)
     {
@@ -107,8 +163,22 @@ internal static class DemocritusArrangementFlow
             DemocritusArrangementAction.AdoptAtoms => DemocritusArrangementStage.ResultAdopted,
             DemocritusArrangementAction.KeepParmenides => DemocritusArrangementStage.ResultKept,
             DemocritusArrangementAction.StopInquiry => DemocritusArrangementStage.ResultStopped,
+            DemocritusArrangementAction.AcceptAtomsAndVoid => DemocritusArrangementStage.AtomsAndVoid,
+            DemocritusArrangementAction.RejectVoid => DemocritusArrangementStage.SolidBeing,
             _ => stage,
         };
+    }
+
+    public static bool TryCommitPendingRedesigned(DemocritusArrangementState state)
+    {
+        if (!state.IsRedesigned || !state.IsUsable() || state.Closed
+            || state.PendingAction == DemocritusArrangementAction.None) return false;
+        var action = state.PendingAction;
+        state.Stage = Next(state.Stage, action);
+        state.Closed = ClosesRedesigned(action);
+        state.ConfirmedActions.Add(action);
+        state.PendingAction = DemocritusArrangementAction.None;
+        return state.IsUsable();
     }
 
     public static bool TryPrepare(DemocritusArrangementState state, DemocritusArrangementAction action)
@@ -143,6 +213,7 @@ internal static class DemocritusArrangementFlow
 
     public static bool IsJourneyConsistent(DemocritusArrangementState state, WesternJourneyState journey, WesternRouteGraph graph)
     {
+        if (state.IsRedesigned) return state.IsUsable();
         if (!state.IsUsable()) return false;
         if (state.ConfirmedActions.Any(ResolvesFixed))
             return ResolvedMatches(journey, state.ConfirmedActions.Contains(DemocritusArrangementAction.AdoptAtoms));

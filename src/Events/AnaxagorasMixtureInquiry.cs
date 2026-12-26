@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -63,10 +64,20 @@ public sealed class AnaxagorasMixtureInquiry : EventModel
                 return;
             }
             if (state.PendingAction != AnaxagorasMixtureInquiryAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(run, shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved AnaxagorasMixtureInquiry choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsMixtureVial && !await EnsureMixtureVialGrantedAsync())
+            {
+                Block("AnaxagorasMixtureInquiry could not verify Mixture Vial grant on resume.");
+                return;
+            }
+            if (state.NeedsMaxHpReward && !await EnsureMaxHpAppliedAsync(run, shared, state))
+            {
+                Block("AnaxagorasMixtureInquiry could not apply Max HP reward on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -108,7 +119,7 @@ public sealed class AnaxagorasMixtureInquiry : EventModel
                 Block($"AnaxagorasMixtureInquiry prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(run, shared, state))
             {
                 Block($"AnaxagorasMixtureInquiry choice could not commit: {action}.");
                 return;
@@ -128,6 +139,42 @@ public sealed class AnaxagorasMixtureInquiry : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(RunState run, PhilosophyRunState shared, AnaxagorasMixtureInquiryState state)
+    {
+        if (!ReferenceEquals(shared.AnaxagorasMixtureInquiry, state)) return false;
+        if (state.IsRedesigned)
+        {
+            if (!AnaxagorasMixtureInquiryFlow.TryCommitPendingRedesigned(state)) return false;
+            if (state.GrantsMixtureVial && !await EnsureMixtureVialGrantedAsync()) return false;
+            if (state.NeedsMaxHpReward && !await EnsureMaxHpAppliedAsync(run, shared, state)) return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureMixtureVialGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<AnaxagorasMixtureVial>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.OfType<ParmenidesFixedCup>().ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.OfType<ParmenidesFixedCup>().ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<AnaxagorasMixtureVial>(Owner);
+        return Owner.Relics.OfType<AnaxagorasMixtureVial>().Any();
+    }
+
+    private async Task<bool> EnsureMaxHpAppliedAsync(RunState run, PhilosophyRunState shared, AnaxagorasMixtureInquiryState state)
+    {
+        if (state.MaxHpApplied || Owner is null) return true;
+        await CreatureCmd.GainMaxHp(Owner.Creature, 6m);
+        state.MaxHpApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private static bool CommitPending(PhilosophyRunState shared, AnaxagorasMixtureInquiryState state) =>
@@ -155,7 +202,9 @@ public sealed class AnaxagorasMixtureInquiry : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{AnaxagorasMixtureInquiryFlow.StageKey(stage)}.options.{AnaxagorasMixtureInquiryFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == AnaxagorasMixtureInquiryAction.TakeMixtureVial
+                    ? HoverTipFactory.FromRelicExcludingItself<AnaxagorasMixtureVial>().ToArray()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -163,9 +212,15 @@ public sealed class AnaxagorasMixtureInquiry : EventModel
     {
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
-            && shared?.AnaxagorasMixtureInquiry is { } state && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2"
-            && AnaxagorasMixtureInquiryFlow.IsJourneyConsistent(state, journey)) return state;
+            && shared?.AnaxagorasMixtureInquiry is { } state
+            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2")
+        {
+            if (state.IsRedesigned)
+                return state.IsUsable() ? state : null;
+            if (shared.WesternJourney is { } journey
+                && AnaxagorasMixtureInquiryFlow.IsJourneyConsistent(state, journey))
+                return state;
+        }
         return null;
     }
 

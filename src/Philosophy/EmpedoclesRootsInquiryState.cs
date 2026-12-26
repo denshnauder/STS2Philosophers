@@ -7,6 +7,8 @@ internal enum EmpedoclesRootsInquiryStage
     Invitation, Burden, Composition, Separation,
     Mixed, Separate, Sorted, Held,
     ResultRecorded, ResultKept, ResultStopped, ResultDeclined,
+    // ENC-235 redesigned Act 2 question pages (Version == 2).
+    SummitAltar, FourRootsRecorded, KeepAtomsPage, LeaveAltar,
 }
 
 internal enum EmpedoclesRootsInquiryAction
@@ -14,10 +16,14 @@ internal enum EmpedoclesRootsInquiryAction
     None, AcceptInvitation, DeclineInvitation, StudyComposition, StudySeparation,
     CombineDifferent, KeepSeparated, SortLike, KeepCombined,
     RecordComparison, KeepAtoms, StopInquiry, Leave,
+    // ENC-235 redesigned Act 2 question actions (Version == 2).
+    RecordFourRoots, KeepAtomsAndVoid, LeaveSummitAltar,
+    TakeFourRootsBox, BidFarewellFromB, RemoveOneCardKeepAtoms, BidFarewellFromD,
 }
 
 internal sealed class EmpedoclesRootsInquiryState : IJsonOnDeserialized
 {
+    public const int RedesignedVersion = 2;
     public const string RequiredNodeId = "DEMOCRITUS__BEING_AND_CHANGE__CORE";
     public const string EdgeId = "WESTERN_EDGE_006";
     private bool? _closed;
@@ -26,13 +32,35 @@ internal sealed class EmpedoclesRootsInquiryState : IJsonOnDeserialized
     public EmpedoclesRootsInquiryStage Stage { get; set; } = (EmpedoclesRootsInquiryStage)(-1);
     public EmpedoclesRootsInquiryAction PendingAction { get; set; } = (EmpedoclesRootsInquiryAction)(-1);
     public List<EmpedoclesRootsInquiryAction> ConfirmedActions { get; set; } = null!;
+    public bool CardRemovalApplied { get; set; }
     public bool Closed { get => _closed ?? false; set => _closed = value; }
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsFourRootsBox => IsRedesigned && Closed && ConfirmedActions is not null
+        && ConfirmedActions.Contains(EmpedoclesRootsInquiryAction.TakeFourRootsBox);
+
+    [JsonIgnore]
+    public bool NeedsCardRemoval => IsRedesigned && Closed && !CardRemovalApplied && ConfirmedActions is not null
+        && ConfirmedActions.Contains(EmpedoclesRootsInquiryAction.RemoveOneCardKeepAtoms);
 
     public static EmpedoclesRootsInquiryState Create(string instanceId) => new()
     {
         Version = 1,
         InstanceId = instanceId,
         Stage = EmpedoclesRootsInquiryStage.Invitation,
+        PendingAction = EmpedoclesRootsInquiryAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
+
+    public static EmpedoclesRootsInquiryState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        Stage = EmpedoclesRootsInquiryStage.SummitAltar,
         PendingAction = EmpedoclesRootsInquiryAction.None,
         ConfirmedActions = [],
         Closed = false,
@@ -48,6 +76,22 @@ internal sealed class EmpedoclesRootsInquiryState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (Version == RedesignedVersion)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || !_closed.HasValue || ConfirmedActions is null
+                || ConfirmedActions.Count > 2 || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)) return false;
+            var rStage = EmpedoclesRootsInquiryStage.SummitAltar;
+            bool rClosed = false;
+            foreach (var action in ConfirmedActions)
+            {
+                if (rClosed || !EmpedoclesRootsInquiryFlow.Options(rStage).Contains(action)) return false;
+                rClosed = EmpedoclesRootsInquiryFlow.ClosesRedesigned(action);
+                rStage = EmpedoclesRootsInquiryFlow.Next(rStage, action);
+            }
+            return rStage == Stage && rClosed == Closed
+                && (PendingAction == EmpedoclesRootsInquiryAction.None
+                    || !Closed && EmpedoclesRootsInquiryFlow.Options(Stage).Contains(PendingAction));
+        }
         if (Version != 1 || string.IsNullOrWhiteSpace(InstanceId) || !_closed.HasValue || ConfirmedActions is null
             || ConfirmedActions.Count > 6 || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)) return false;
         var replay = EmpedoclesRootsInquiryStage.Invitation;
@@ -83,8 +127,21 @@ internal static class EmpedoclesRootsInquiryFlow
         EmpedoclesRootsInquiryStage.ResultRecorded or EmpedoclesRootsInquiryStage.ResultKept
             or EmpedoclesRootsInquiryStage.ResultStopped or EmpedoclesRootsInquiryStage.ResultDeclined =>
             [EmpedoclesRootsInquiryAction.Leave],
+        EmpedoclesRootsInquiryStage.SummitAltar =>
+            [EmpedoclesRootsInquiryAction.RecordFourRoots, EmpedoclesRootsInquiryAction.KeepAtomsAndVoid,
+                EmpedoclesRootsInquiryAction.LeaveSummitAltar],
+        EmpedoclesRootsInquiryStage.FourRootsRecorded =>
+            [EmpedoclesRootsInquiryAction.TakeFourRootsBox, EmpedoclesRootsInquiryAction.BidFarewellFromB],
+        EmpedoclesRootsInquiryStage.KeepAtomsPage =>
+            [EmpedoclesRootsInquiryAction.RemoveOneCardKeepAtoms],
+        EmpedoclesRootsInquiryStage.LeaveAltar =>
+            [EmpedoclesRootsInquiryAction.BidFarewellFromD],
         _ => [],
     };
+
+    public static bool ClosesRedesigned(EmpedoclesRootsInquiryAction action) => action is
+        EmpedoclesRootsInquiryAction.TakeFourRootsBox or EmpedoclesRootsInquiryAction.BidFarewellFromB
+        or EmpedoclesRootsInquiryAction.RemoveOneCardKeepAtoms or EmpedoclesRootsInquiryAction.BidFarewellFromD;
 
     public static EmpedoclesRootsInquiryStage Next(
         EmpedoclesRootsInquiryStage stage, EmpedoclesRootsInquiryAction action) => action switch
@@ -100,8 +157,23 @@ internal static class EmpedoclesRootsInquiryFlow
         EmpedoclesRootsInquiryAction.RecordComparison => EmpedoclesRootsInquiryStage.ResultRecorded,
         EmpedoclesRootsInquiryAction.KeepAtoms => EmpedoclesRootsInquiryStage.ResultKept,
         EmpedoclesRootsInquiryAction.StopInquiry => EmpedoclesRootsInquiryStage.ResultStopped,
+        EmpedoclesRootsInquiryAction.RecordFourRoots => EmpedoclesRootsInquiryStage.FourRootsRecorded,
+        EmpedoclesRootsInquiryAction.KeepAtomsAndVoid => EmpedoclesRootsInquiryStage.KeepAtomsPage,
+        EmpedoclesRootsInquiryAction.LeaveSummitAltar => EmpedoclesRootsInquiryStage.LeaveAltar,
         _ => stage,
     };
+
+    public static bool TryCommitPendingRedesigned(EmpedoclesRootsInquiryState state)
+    {
+        if (!state.IsRedesigned || !state.IsUsable() || state.Closed
+            || state.PendingAction == EmpedoclesRootsInquiryAction.None) return false;
+        var action = state.PendingAction;
+        state.Stage = Next(state.Stage, action);
+        state.Closed = ClosesRedesigned(action);
+        state.ConfirmedActions.Add(action);
+        state.PendingAction = EmpedoclesRootsInquiryAction.None;
+        return state.IsUsable();
+    }
 
     public static bool TryPrepare(EmpedoclesRootsInquiryState state, EmpedoclesRootsInquiryAction action)
     {

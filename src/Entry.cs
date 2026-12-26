@@ -96,6 +96,11 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, AnaximanderUnmarkedBeaker>();
         ModHelper.AddModelToPool<EventRelicPool, SchellingSproutingMold>();
         ModHelper.AddModelToPool<EventRelicPool, DeleuzeRhizomeMap>();
+        ModHelper.AddModelToPool<EventRelicPool, ParmenidesFixedCup>();
+        ModHelper.AddModelToPool<EventRelicPool, DemocritusVoidBoard>();
+        ModHelper.AddModelToPool<EventRelicPool, EmpedoclesFourRootsBox>();
+        ModHelper.AddModelToPool<EventRelicPool, EpicurusBreadKnife>();
+        ModHelper.AddModelToPool<EventRelicPool, AnaxagorasMixtureVial>();
 
         if (Interlocked.Exchange(ref _harmonyInitialized, 1) == 0)
         {
