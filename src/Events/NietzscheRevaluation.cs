@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -58,9 +59,13 @@ public sealed class NietzscheRevaluation : EventModel
                 Block("NietzscheRevaluation entry persistence is unknown."); return;
             }
             if (state.PendingAction != NietzscheRevaluationAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved NietzscheRevaluation choice remains blocked for recovery."); return;
+            }
+            if (state.GrantsPriceTag && !await EnsurePriceTagGrantedAsync())
+            {
+                Block("NietzscheRevaluation could not verify Recarved Price Tag replacement on resume."); return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -92,7 +97,7 @@ public sealed class NietzscheRevaluation : EventModel
             {
                 Block($"NietzscheRevaluation prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"NietzscheRevaluation choice could not commit: {action}."); return;
             }
@@ -106,21 +111,48 @@ public sealed class NietzscheRevaluation : EventModel
         finally { Volatile.Write(ref _resolving, 0); }
     }
 
-    private static bool CommitPending(PhilosophyRunState shared, NietzscheRevaluationState state) =>
-        ReferenceEquals(shared.NietzscheRevaluation, state) && shared.WesternJourney is { } journey
-        && NietzscheRevaluationFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded());
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, NietzscheRevaluationState state)
+    {
+        if (!ReferenceEquals(shared.NietzscheRevaluation, state) || shared.WesternJourney is not { } journey)
+            return false;
+        bool grantsPriceTag = state.IsRedesigned && state.PendingAction is
+            NietzscheRevaluationAction.ConfirmAct1PriceTag
+            or NietzscheRevaluationAction.ConfirmAct2PriceTag;
+        if (!NietzscheRevaluationFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
+            return false;
+        if (grantsPriceTag && !await EnsurePriceTagGrantedAsync())
+            return false;
+        return true;
+    }
+
+    private async Task<bool> EnsurePriceTagGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<NietzscheRecarvedPriceTag>()) is not null)
+            return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>());
+        if (toRemove is not null)
+            await RelicCmd.Remove(toRemove);
+        NietzscheRecarvedPriceTag tag = (NietzscheRecarvedPriceTag)ModelDb.Relic<NietzscheRecarvedPriceTag>().ToMutable();
+        await RelicCmd.Obtain(tag, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<NietzscheRecarvedPriceTag>()) is not null;
+    }
 
     private bool IsActiveRoom(RunState run)
     {
         int actIndex = 0;
         if (PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.NietzscheRevaluation is { } state)
-            actIndex = state.EdgeId switch
-            {
-                "WESTERN_EDGE_120" => 1,
-                "WESTERN_EDGE_151" => 2,
-                _ => 0,
-            };
+        {
+            actIndex = state.IsRedesigned
+                ? Math.Clamp(state.ActIndex, 1, 3) - 1
+                : state.EdgeId switch
+                {
+                    "WESTERN_EDGE_120" => 1,
+                    "WESTERN_EDGE_151" => 2,
+                    _ => 0,
+                };
+        }
         return RouteEventMapBoundary.IsActiveEvent(run, this, actIndex);
     }
 
@@ -143,7 +175,10 @@ public sealed class NietzscheRevaluation : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{NietzscheRevaluationFlow.StageKey(stage)}.options.{(state.EdgeId == "WESTERN_EDGE_151" && action == NietzscheRevaluationAction.KeepRousseau ? "KEEP_SCHOPENHAUER" : NietzscheRevaluationFlow.ActionKey(action))}",
-                Array.Empty<IHoverTip>()))
+                action is NietzscheRevaluationAction.ConfirmAct1PriceTag
+                    or NietzscheRevaluationAction.ConfirmAct2PriceTag
+                    ? HoverTipFactory.FromRelic<NietzscheRecarvedPriceTag>()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -173,5 +208,4 @@ public sealed class NietzscheRevaluation : EventModel
 
     private MegaCrit.Sts2.Core.Localization.LocString PageDescription(NietzscheRevaluationState state) =>
         L10NLookup($"{LocalizationRoot}.pages.{NietzscheRevaluationFlow.DescriptionKey(state)}.description");
-
 }

@@ -121,7 +121,8 @@ public sealed class ArendtBeginning : EventModel
     private async Task<bool> EnsureBlankSeatGrantedAsync()
     {
         if (Owner is null) return false;
-        RelicModel? routeRelic = Owner.Relics.FirstOrDefault(r => r is MillFurnaceOrderStub or RousseauUncarvedStone);
+        RelicModel? routeRelic = Owner.Relics.FirstOrDefault(r =>
+            r is MillFurnaceOrderStub or RousseauUncarvedStone or FoucaultPeephole or BenjaminSplicedNegative);
         if (Owner.Relics.OfType<ArendtBlankSeat>().Any())
         {
             if (routeRelic is not null)

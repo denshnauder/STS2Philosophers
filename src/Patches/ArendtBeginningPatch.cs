@@ -43,9 +43,12 @@ internal static class ArendtBeginningPatch
                 && mill.ConfirmedActions.Contains(MillHarmAction.ConfirmPublicAction)
                 && player.GetRelicById(ModelDb.GetId<MillFurnaceOrderStub>()) is not null;
             bool fromFoucaultPublicAction = !fromMillPublicAction
-                && (journey.CompletedEdgeIds.Contains(ArendtBeginningState.FoucaultRequiredEdgeId)
-                    || journey.CompletedEdgeIds.Contains(ArendtBeginningState.FoucaultCompletionEdgeId))
-                && player.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null;
+                && ((shared.FoucaultPower is { IsRedesigned: true, OpensArendtAct3: true }
+                        && (player.GetRelicById(ModelDb.GetId<FoucaultPeephole>()) is not null
+                            || player.GetRelicById(ModelDb.GetId<BenjaminSplicedNegative>()) is not null))
+                    || ((journey.CompletedEdgeIds.Contains(ArendtBeginningState.FoucaultRequiredEdgeId)
+                            || journey.CompletedEdgeIds.Contains(ArendtBeginningState.FoucaultCompletionEdgeId))
+                        && player.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null));
             if (fromMillPublicAction || fromFoucaultPublicAction)
             {
                 if (saved is { Closed: true }) return null;

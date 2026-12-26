@@ -40,16 +40,20 @@ internal static class ButlerAddressPatch
             return canonical;
         }
 
-        // ENC-234: Redesigned Act 3 fixed Butler after Act 2 Beauvoir Page B (holding BeauvoirTwoSignatures).
+        // ENC-234: Redesigned Act 3 fixed Butler after Act 2 Beauvoir Page B (holding BeauvoirTwoSignatures)
+        // or after Act 2 Foucault Page C (holding NietzscheRecarvedPriceTag or BenjaminSplicedNegative).
         if (FixedEntryScope.Active && run.CurrentActIndex == 2 && journey is not null
-            && shared.BeauvoirOther is { IsRedesigned: true, OpensButlerAct3: true }
-            && run.Players[0].GetRelicById(ModelDb.GetId<BeauvoirTwoSignatures>()) is not null)
+            && ((shared.BeauvoirOther is { IsRedesigned: true, OpensButlerAct3: true }
+                    && run.Players[0].GetRelicById(ModelDb.GetId<BeauvoirTwoSignatures>()) is not null)
+                || (shared.FoucaultPower is { IsRedesigned: true, OpensButlerAct3: true }
+                    && (run.Players[0].GetRelicById(ModelDb.GetId<NietzscheRecarvedPriceTag>()) is not null
+                        || run.Players[0].GetRelicById(ModelDb.GetId<BenjaminSplicedNegative>()) is not null))))
         {
             var redesigned = saved ?? ButlerAddressState.CreateRedesignedAct3(
                 $"BUTLER_ADDRESS:{run.Rng.Seed}:3", fromBeauvoirOrFoucault: true);
             if (!ButlerAddressFlow.IsRouteConsistent(redesigned, journey)) return null;
             shared.ButlerAddress = redesigned;
-            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Butler after Act 2 Beauvoir.");
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Butler after Act 2 Beauvoir/Foucault.");
             return canonical;
         }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);

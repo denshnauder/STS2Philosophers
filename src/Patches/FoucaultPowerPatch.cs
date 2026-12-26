@@ -28,6 +28,36 @@ internal static class FoucaultPowerPatch
         FoucaultPowerState? saved = shared.FoucaultPower;
         FoucaultPower? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-234: Redesigned Act 2 fixed Foucault after Act 1 ? Nietzsche (holding NietzscheRecarvedPriceTag).
+        if (FixedEntryScope.Active && run.CurrentActIndex == 1 && journey is not null
+            && shared.NietzscheRevaluation is { IsRedesigned: true, OpensFoucaultAct2: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<NietzscheRecarvedPriceTag>()) is not null)
+        {
+            var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
+                ? saved
+                : FoucaultPowerState.CreateRedesignedAct2($"FOUCAULT_POWER:{run.Rng.Seed}:2");
+            if (!FoucaultPowerFlow.IsRouteConsistent(act2, journey)) return null;
+            shared.FoucaultPower = act2;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Foucault after Act 1 ? Nietzsche.");
+            return canonical;
+        }
+
+        // ENC-234: Redesigned Act 3 fixed Foucault after Act 2 Nietzsche (holding NietzscheRecarvedPriceTag or RousseauUncarvedStone).
+        if (FixedEntryScope.Active && run.CurrentActIndex == 2 && journey is not null
+            && shared.NietzscheRevaluation is { IsRedesigned: true, OpensFoucaultAct3: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<NietzscheRecarvedPriceTag>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null))
+        {
+            var act3 = saved is { IsRedesigned: true, ActIndex: 3 }
+                ? saved
+                : FoucaultPowerState.CreateRedesignedAct3($"FOUCAULT_POWER:{run.Rng.Seed}:3");
+            if (!FoucaultPowerFlow.IsRouteConsistent(act3, journey)) return null;
+            shared.FoucaultPower = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Foucault after Act 2 Nietzsche.");
+            return canonical;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

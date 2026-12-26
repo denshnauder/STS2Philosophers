@@ -153,6 +153,7 @@ internal static class NativeQuestionNodeEvents
         or WittgensteinGameRuleCard or CarnapTranslationTable or AustinWitnessSeal
         or SaussureContrastType or LeviStraussWovenSpline or DerridaMarginPencil
         or WollstonecraftCoSeatPass or HorkheimerPunchCard or AdornoNotchedRecord or HabermasCouncilPlacard
+        or NietzscheRecarvedPriceTag or FoucaultPeephole or BenjaminSplicedNegative
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;

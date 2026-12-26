@@ -346,5 +346,15 @@
   "HABERMAS_COUNCIL_PLACARD.title": "议事席签",
   "HABERMAS_COUNCIL_PLACARD.description": "每场战斗开始时，从3张随机稀有牌中选择1张加入手中（本回合耗能变为0）；每回合每当你打出本回合尚未打出过的牌型（攻击、技能或能力）时，回复2点生命并获得6点格挡。",
   "HABERMAS_COUNCIL_PLACARD.flavor": "在没有威逼与暗箱的长桌前，更好的论据才拥有约束力。",
-  "HABERMAS_COUNCIL_PLACARD.selectionPrompt": "从3张随机稀有牌中选择1张加入手中（本回合耗能变为0）"
+  "HABERMAS_COUNCIL_PLACARD.selectionPrompt": "从3张随机稀有牌中选择1张加入手中（本回合耗能变为0）",
+  "NIETZSCHE_RECARVED_PRICE_TAG.title": "改刻的价签",
+  "NIETZSCHE_RECARVED_PRICE_TAG.description": "商店中所有卡牌与遗物的价格降低25%；战斗中每回合你首次打出一张原耗能为0或1的攻击牌时，对目标施加1层易伤并使你获得6点活力。",
+  "NIETZSCHE_RECARVED_PRICE_TAG.flavor": "把贴在旧榜上的金箔掀开，每一件东西才重新报出自己的真价。",
+  "FOUCAULT_PEEPHOLE.title": "瞭望孔",
+  "FOUCAULT_PEEPHOLE.description": "每回合开始时，每有1名意图攻击的敌人，你获得4层覆甲；每有1名非攻击意图的敌人，你获得4点活力并抽1张牌（每回合至多因此抽2张）。",
+  "FOUCAULT_PEEPHOLE.flavor": "把那排看不见里头人的窄缝摆到阳光底下，视线便不再只是单向的规训。",
+  "BENJAMIN_SPLICED_NEGATIVE.title": "剪接底片",
+  "BENJAMIN_SPLICED_NEGATIVE.description": "每回合结束时，可从弃牌堆中最后进入的3张牌里选1张置于抽牌堆顶并使其在本场战斗中升级，下回合开始时获得5点拉伸。",
+  "BENJAMIN_SPLICED_NEGATIVE.flavor": "把被踩在尘土里的残页重新剪接回此刻的视线，被埋没的呼声便会闪出火光。",
+  "BENJAMIN_SPLICED_NEGATIVE.selectionPrompt": "可从弃牌堆最后进入的3张牌中选1张置于抽牌堆顶并升级"
 }

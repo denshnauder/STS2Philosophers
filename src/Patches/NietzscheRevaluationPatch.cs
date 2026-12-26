@@ -30,6 +30,39 @@ internal static class NietzscheRevaluationPatch
         NietzscheRevaluationState? saved = shared.NietzscheRevaluation;
         NietzscheRevaluation? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-234: Redesigned Rousseau Iconoclast line (Act 1 ? and Act 2 fixed).
+        RousseauUncarvedStone? stone = run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) as RousseauUncarvedStone;
+        if (stone is not null && stone.ResolveVariant() != RousseauStoneVariant.None)
+        {
+            if (stone.ResolveVariant() != RousseauStoneVariant.Iconoclast || journey is null)
+                return null;
+
+            if (!fixedEntry && run.CurrentActIndex == 0)
+            {
+                var act1 = saved is { IsRedesigned: true, ActIndex: 1 }
+                    ? saved
+                    : NietzscheRevaluationState.CreateRedesignedAct1($"NIETZSCHE_REVALUATION:{run.Rng.Seed}:1");
+                if (!NietzscheRevaluationFlow.IsRouteConsistent(act1, journey)) return null;
+                shared.NietzscheRevaluation = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 ? Nietzsche.");
+                return canonical;
+            }
+
+            if (fixedEntry && run.CurrentActIndex == 1)
+            {
+                var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
+                    ? saved
+                    : NietzscheRevaluationState.CreateRedesignedAct2($"NIETZSCHE_REVALUATION:{run.Rng.Seed}:2");
+                if (!NietzscheRevaluationFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.NietzscheRevaluation = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Nietzsche.");
+                return canonical;
+            }
+
+            return null;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

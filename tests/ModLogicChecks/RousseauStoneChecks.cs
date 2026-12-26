@@ -13,6 +13,7 @@ internal static class RousseauStoneChecks
         CheckActOneFlow();
         CheckEqualityBranch();
         CheckLaborBranch();
+        CheckIconoclastBranch();
     }
 
     private static void CheckVariantsParse()
@@ -187,6 +188,56 @@ internal static class RousseauStoneChecks
         Assert(HabermasCommunicationFlow.TryPrepare(hb, HabermasCommunicationAction.ConfirmDiscourseNorms), "Habermas C -> confirm.");
         HabermasCommunicationFlow.Apply(hb, hb.PendingAction);
         Assert(hb.Closed && hb.GrantsColorlessCard && hb.IsUsable(), "Habermas C grants colorless card.");
+    }
+
+    private static void CheckIconoclastBranch()
+    {
+        Assert(NietzscheRecarvedPriceTagState.DiscountPrice(100m) == 75m, "25% discount on 100.");
+        var tag = new NietzscheRecarvedPriceTagState();
+        tag.BeginCombat();
+        tag.BeginTurn();
+        Assert(!tag.TryClaimLowCostAttack(isAttack: false, costsX: false, canonicalCost: 1), "Skill must not trigger.");
+        Assert(!tag.TryClaimLowCostAttack(isAttack: true, costsX: false, canonicalCost: 2), "Cost 2 attack must not trigger.");
+        Assert(tag.TryClaimLowCostAttack(isAttack: true, costsX: false, canonicalCost: 1), "Cost 1 attack triggers.");
+        Assert(!tag.TryClaimLowCostAttack(isAttack: true, costsX: false, canonicalCost: 0), "Once per turn.");
+
+        var peep = new FoucaultPeepholeState();
+        peep.BeginCombat();
+        peep.BeginTurn();
+        Assert(peep.EvaluateTurnStart(2, 3) == (8m, 12m, 2), "2 attacking + 3 non-attacking -> 8 plating, 12 vigor, draw capped at 2.");
+        Assert(peep.EvaluateTurnStart(1, 1) == (0m, 0m, 0), "Once per turn.");
+
+        var neg = new BenjaminSplicedNegativeState();
+        neg.BeginCombat();
+        neg.BeginTurn();
+        Assert(neg.TryClaimTurnEnd(), "Turn end once.");
+        neg.ArmNextTurnStretch();
+        neg.BeginTurn();
+        Assert(neg.TryConsumeNextTurnStretch(), "Consumes next turn stretch.");
+        Assert(!neg.TryConsumeNextTurnStretch(), "Consumes once.");
+
+        // Nietzsche Act 1 ? -> Foucault Act 2 -> Benjamin preserves Foucault's Act 3 target
+        var n1 = NietzscheRevaluationState.CreateRedesignedAct1("NIETZSCHE_REVALUATION:1:1");
+        Assert(NietzscheRevaluationFlow.TryPrepare(n1, NietzscheRevaluationAction.ChooseAct1QuestionVirtue), "N1 A -> B.");
+        NietzscheRevaluationFlow.Apply(n1, n1.PendingAction);
+        Assert(NietzscheRevaluationFlow.TryPrepare(n1, NietzscheRevaluationAction.ConfirmAct1PriceTag), "N1 B -> confirm.");
+        NietzscheRevaluationFlow.Apply(n1, n1.PendingAction);
+        Assert(n1.Closed && n1.GrantsPriceTag && n1.OpensFoucaultAct2 && n1.IsUsable(), "N1 opens Foucault Act 2.");
+
+        var f2 = FoucaultPowerState.CreateRedesignedAct2("FOUCAULT_POWER:1:2");
+        Assert(FoucaultPowerFlow.TryPrepare(f2, FoucaultPowerAction.ChooseAct2RemovePeephole), "F2 A -> B.");
+        FoucaultPowerFlow.Apply(f2, f2.PendingAction);
+        Assert(FoucaultPowerFlow.TryPrepare(f2, FoucaultPowerAction.ConfirmAct2Peephole), "F2 B -> confirm.");
+        FoucaultPowerFlow.Apply(f2, f2.PendingAction);
+        Assert(f2.Closed && f2.GrantsPeephole && f2.OpensArendtAct3 && !f2.OpensButlerAct3 && f2.OpensBenjaminPool && f2.IsUsable(), "F2 B opens Arendt + Benjamin pool.");
+
+        var bj = BenjaminHistoryState.CreateRedesignedAct2("BENJAMIN_HISTORY:1:2");
+        Assert(BenjaminHistoryFlow.TryPrepare(bj, BenjaminHistoryAction.ChooseSpliceFragments), "BJ A -> B.");
+        BenjaminHistoryFlow.Apply(bj, bj.PendingAction);
+        Assert(BenjaminHistoryFlow.TryPrepare(bj, BenjaminHistoryAction.ConfirmSplicedNegative), "BJ B -> confirm.");
+        BenjaminHistoryFlow.Apply(bj, bj.PendingAction);
+        Assert(bj.Closed && bj.GrantsSplicedNegative && bj.IsUsable(), "BJ B grants Spliced Negative.");
+        Assert(f2.OpensArendtAct3 && !f2.OpensButlerAct3, "Benjamin does not alter Foucault's Act 3 target.");
     }
 
     private static void Assert(bool condition, string message)

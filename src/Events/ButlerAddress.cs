@@ -139,7 +139,9 @@ public sealed class ButlerAddress : EventModel
         if (Owner.GetRelicById(ModelDb.GetId<ButlerReprintedRegistry>()) is not null)
             return true;
         RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<LacanRevisedSlip>())
-            ?? Owner.GetRelicById(ModelDb.GetId<BeauvoirTwoSignatures>());
+            ?? Owner.GetRelicById(ModelDb.GetId<BeauvoirTwoSignatures>())
+            ?? Owner.GetRelicById(ModelDb.GetId<NietzscheRecarvedPriceTag>())
+            ?? Owner.GetRelicById(ModelDb.GetId<BenjaminSplicedNegative>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);
         ButlerReprintedRegistry registry = (ButlerReprintedRegistry)ModelDb.Relic<ButlerReprintedRegistry>().ToMutable();
