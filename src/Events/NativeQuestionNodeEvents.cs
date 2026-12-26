@@ -157,6 +157,7 @@ internal static class NativeQuestionNodeEvents
         or BaconCounterexampleBox or DiderotWorkshopLooseleaf or ComteThreeColumnJournal
         or KuhnNewScale or MachiavelliSluiceModel
         or SpinozaGrindingFrame or LeibnizTwinPocketWatch
+        or AnaximanderUnmarkedBeaker or SchellingSproutingMold or DeleuzeRhizomeMap or AnaximenesBreath
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;
@@ -371,6 +372,7 @@ internal static class NativeQuestionNodeEvents
         Probe((r, _) => RawlsPositionPatch.TrySelectNative(r));
         Probe((r, _) => ArendtBeginningPatch.TrySelectNative(r));
         Probe((r, _) => AnaximenesBreathInvitationPatch.TrySelectNative(r));
+        Probe((r, _) => AnaximanderOriginInquiryPatch.TrySelectNative(r));
         Probe((r, _) => AugustinePromisePatch.TrySelectNative(r));
         Probe((r, _) => LutherSignedCarePatch.TrySelectNative(r));
         Probe((r, _) => AristotleCivicInquiryPatch.TrySelectNative(r));

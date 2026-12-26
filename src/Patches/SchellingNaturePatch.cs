@@ -14,8 +14,14 @@ internal static class SchellingNaturePatch
             || !PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null) return null;
         SchellingNatureState? saved = shared.SchellingNature;
         if (saved is null || saved.Closed || !saved.IsUsable()
-            || saved.ActIndex - 1 != run.CurrentActIndex
-            || saved.RoutePlaced && !FixedEntryScope.Active) return null;
+            || saved.ActIndex - 1 != run.CurrentActIndex) return null;
+        if (saved.IsRedesigned)
+        {
+            if (!FixedEntryScope.Active) return null;
+            SchellingNature? rCanonical = TryGetCanonicalEvent();
+            return rCanonical is null || run.VisitedEventIds.Contains(rCanonical.Id) ? null : rCanonical;
+        }
+        if (saved.RoutePlaced && !FixedEntryScope.Active) return null;
         WesternJourneyState? journey = shared.WesternJourney;
         if (journey is null || !SchellingNatureFlow.IsRouteConsistent(saved, journey)) return null;
         SchellingNature? canonical = TryGetCanonicalEvent();
@@ -30,6 +36,42 @@ internal static class SchellingNaturePatch
         SchellingNatureState? saved = shared.SchellingNature;
         SchellingNature? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+
+        // ENC-235: Redesigned Act 2 fixed Schelling after Spinoza Act 1 question turn (holding SpinozaGrindingFrame).
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 1
+            && shared.SpinozaCauseNetwork is { IsRedesignedHeraclitusAct1: true, Closed: true, OpensSchellingAct2: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<SpinozaGrindingFrame>()) is not null)
+        {
+            if (saved is { Closed: true }) return null;
+            string act2Id = $"SCHELLING_NATURE:{run.Rng.Seed}:2";
+            SchellingNatureState act2 = saved is { IsRedesignedAct2: true }
+                ? saved
+                : SchellingNatureState.CreateRedesignedAct2(act2Id);
+            if (!act2.IsUsable()) return null;
+            shared.SchellingNature = act2;
+            Log.Info("[STS2Philosophers] Presenting redesigned Schelling Act 2 fixed.");
+            return canonical;
+        }
+
+        // ENC-235: Redesigned Act 3 fixed Schelling after Spinoza Act 2 fixed (unless Leibniz turned to Hegel).
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && shared.SpinozaCauseNetwork is { IsRedesignedHeraclitusAct2: true, Closed: true, OpensSchellingAct3: true }
+            && shared.LeibnizMonadComparison is not { IsRedesigned: true, Closed: true, OpensHegelAct3: true }
+            && run.Players[0].Relics.Any(r => r is LeibnizTwinPocketWatch or AnaximanderUnmarkedBeaker
+                or HeraclitusLyre or SpinozaGrindingFrame))
+        {
+            if (saved is { Closed: true }) return null;
+            string act3Id = $"SCHELLING_NATURE:{run.Rng.Seed}:3";
+            SchellingNatureState act3 = saved is { IsRedesignedAct3: true }
+                ? saved
+                : SchellingNatureState.CreateRedesignedAct3(act3Id);
+            if (!act3.IsUsable()) return null;
+            shared.SchellingNature = act3;
+            Log.Info("[STS2Philosophers] Presenting redesigned Schelling Act 3 fixed.");
+            return canonical;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         // A first-act Spinoza turn skips his own room: the second act's fixed

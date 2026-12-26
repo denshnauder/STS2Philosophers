@@ -117,7 +117,7 @@
   "HUISHI_LI_WU_CHOU.description": "Lose the Ink Bamboo Slips. At the start of each turn, all characters gain 8 Block. The first time each turn you break an enemy's Block, gain 1 Energy, draw 2 cards, and deal 12 damage to all enemies.",
   "HUISHI_LI_WU_CHOU.flavor": "Extend care to all things; Heaven and Earth are one body.",
   "ANAXIMENES_BREATH.title": "Breath in Motion",
-  "ANAXIMENES_BREATH.description": "At turn end, if you have at least 1 unspent Energy, gain 1 Energy and draw 1 card next turn.",
+  "ANAXIMENES_BREATH.description": "At the end of each turn, if you have unspent Energy, gain that much Energy (up to 2), draw 2 cards, and gain 8 Block at the start of next turn.",
   "ANAXIMENES_BREATH.flavor": "One breath, different forms.",
   "SOCRATES_QUESTION_CUP.anselm.published.title": "Public Reply",
   "SOCRATES_QUESTION_CUP.anselm.published.description": "Your recorded reply grants 1 Energy on the first turn of each later combat.",
@@ -382,5 +382,14 @@
   "SPINOZA_GRINDING_FRAME.flavor": "Freedom is never a fantasy of escaping necessity, but becoming a lucid link within it.",
   "LEIBNIZ_TWIN_POCKET_WATCH.title": "Twin Pocket Watch",
   "LEIBNIZ_TWIN_POCKET_WATCH.description": "Whenever you play a cumulative 3 Attacks and 3 Skills in combat (resets when both dials fill), return 1 Attack and 1 Skill from your Discard Pile to your Hand, reduce their cost by 1 this turn, and gain 4 Plating.",
-  "LEIBNIZ_TWIN_POCKET_WATCH.flavor": "Neither has windows, yet each mirrors the other in its inner cadence."
+  "LEIBNIZ_TWIN_POCKET_WATCH.flavor": "Neither has windows, yet each mirrors the other in its inner cadence.",
+  "ANAXIMANDER_UNMARKED_BEAKER.title": "Unmarked Beaker",
+  "ANAXIMANDER_UNMARKED_BEAKER.description": "At the start of each turn, if you have an equal number of Attacks and Skills in hand (at least 1 of each), upgrade all cards in your hand for this combat and gain 6 Plating.",
+  "ANAXIMANDER_UNMARKED_BEAKER.flavor": "Only by leaving room for the Boundless does one extreme not swallow the whole.",
+  "SCHELLING_SPROUTING_MOLD.title": "Sprouting Stone Mold",
+  "SCHELLING_SPROUTING_MOLD.description": "At the end of each turn, if you have an unplayed upgradable card in hand, randomly upgrade 1 of them for this combat, Retain it for next turn, and gain 2 Regen.",
+  "SCHELLING_SPROUTING_MOLD.flavor": "Nature is visible spirit; spirit is invisible nature.",
+  "DELEUZE_RHIZOME_MAP.title": "Rhizome Map",
+  "DELEUZE_RHIZOME_MAP.description": "The first time you play a card each turn, add a temporary upgraded copy of another differently-named card with the same cost from your Draw Pile to your Hand (costs 0 this turn and Exhausts).",
+  "DELEUZE_RHIZOME_MAP.flavor": "A rhizome has no beginning or end; it always grows from the middle."
 }

@@ -117,7 +117,7 @@
   "HUISHI_LI_WU_CHOU.description": "失去【墨色简】。每回合开始时，所有角色获得8点格挡；每回合首次击破敌方格挡时，获得1点能量、抽2张牌，并对所有敌人造成12点伤害。",
   "HUISHI_LI_WU_CHOU.flavor": "泛爱万物，天地一体也。",
   "ANAXIMENES_BREATH.title": "凝散之息",
-  "ANAXIMENES_BREATH.description": "回合结束时，若有至少1点未用能量，下回合获得1点能量并抽1张牌。",
+  "ANAXIMENES_BREATH.description": "每回合结束时，若有未消耗的能量，下回合开始时获得等量能量（至多2点）、抽2张牌并获得8点格挡。",
   "ANAXIMENES_BREATH.flavor": "同一气息，形态有别。",
   "SOCRATES_QUESTION_CUP.anselm.published.title": "公开答辩",
   "SOCRATES_QUESTION_CUP.anselm.published.description": "已记录的公开答辩使以后每场战斗首回合额外获得 1 能量。",
@@ -382,5 +382,14 @@
   "SPINOZA_GRINDING_FRAME.flavor": "自由从来不是幻想跳出必然，而是认清必然之后，让自己成为其中清醒的一环。",
   "LEIBNIZ_TWIN_POCKET_WATCH.title": "双盘怀表",
   "LEIBNIZ_TWIN_POCKET_WATCH.description": "战斗中每当你累计打出3张攻击牌与3张技能牌（两盘均满后重置）时，从弃牌堆各取回1张攻击牌与1张技能牌加入手中，且它们本回合耗能减1并使你获得4层覆甲。",
-  "LEIBNIZ_TWIN_POCKET_WATCH.flavor": "各自没有窗户，却在内在节律里彼此映照。"
+  "LEIBNIZ_TWIN_POCKET_WATCH.flavor": "各自没有窗户，却在内在节律里彼此映照。",
+  "ANAXIMANDER_UNMARKED_BEAKER.title": "无刻度量杯",
+  "ANAXIMANDER_UNMARKED_BEAKER.description": "每回合开始时，若你手中的攻击牌与技能牌数量相等且各至少1张，将你手牌中的所有牌在本场战斗中升级并获得6层覆甲。",
+  "ANAXIMANDER_UNMARKED_BEAKER.flavor": "肯留出“无定”的余地，才不会拿一偏去吞并全体。",
+  "SCHELLING_SPROUTING_MOLD.title": "发芽的石模",
+  "SCHELLING_SPROUTING_MOLD.description": "每回合结束时，若你手牌中有未打出的可升级牌，随机将其中的1张在本场战斗中升级并保留至下回合，且你获得2层再生。",
+  "SCHELLING_SPROUTING_MOLD.flavor": "自然是可见的精神，精神是不可见的自然。",
+  "DELEUZE_RHIZOME_MAP.title": "根茎图",
+  "DELEUZE_RHIZOME_MAP.description": "每回合你首次打出一张牌后，将抽牌堆中另1张同费用但不同名的牌复制1张临时升级副本加入手中（本回合耗能变为0，打出后消耗）。",
+  "DELEUZE_RHIZOME_MAP.flavor": "根茎没有起点也没有终点，它永远从中间生长出去。"
 }

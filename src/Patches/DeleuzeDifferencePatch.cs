@@ -15,6 +15,12 @@ internal static class DeleuzeDifferencePatch
             || !PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null) return null;
         DeleuzeDifferenceState? saved = shared.DeleuzeDifference;
         if (saved is null || saved.Closed || !saved.IsUsable()) return null;
+        if (saved.IsRedesigned)
+        {
+            if (!fixedEntry || run.CurrentActIndex != 2) return null;
+            DeleuzeDifference? rCanonical = TryGetCanonicalEvent();
+            return rCanonical is null || run.VisitedEventIds.Contains(rCanonical.Id) ? null : rCanonical;
+        }
         WesternJourneyState? journey = shared.WesternJourney;
         if (journey is null || !DeleuzeDifferenceFlow.IsRouteConsistent(saved, journey)) return null;
         DeleuzeDifference? canonical = TryGetCanonicalEvent();
@@ -30,6 +36,23 @@ internal static class DeleuzeDifferencePatch
         DeleuzeDifferenceState? saved = shared.DeleuzeDifference;
         DeleuzeDifference? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+
+        // ENC-235: Redesigned Act 3 fixed Deleuze after Act 2 Schelling (holding SchellingSproutingMold or SpinozaGrindingFrame).
+        if (fixedEntry
+            && run.CurrentActIndex == 2
+            && shared.SchellingNature is { IsRedesignedAct2: true, Closed: true, OpensDeleuzeAct3: true }
+            && run.Players[0].Relics.Any(r => r is SchellingSproutingMold or SpinozaGrindingFrame))
+        {
+            if (saved is { Closed: true }) return null;
+            string redesignedId = $"DELEUZE_DIFFERENCE:{run.Rng.Seed}:3";
+            DeleuzeDifferenceState redesigned = saved is { IsRedesigned: true }
+                ? saved
+                : DeleuzeDifferenceState.CreateRedesigned(redesignedId);
+            if (!redesigned.IsUsable()) return null;
+            shared.DeleuzeDifference = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Deleuze Act 3 fixed.");
+            return canonical;
+        }
         if (fixedEntry)
         {
             if (journey is null || run.CurrentActIndex != 2

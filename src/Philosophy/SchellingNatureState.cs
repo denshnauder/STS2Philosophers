@@ -2,8 +2,24 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum SchellingNatureStage { Invitation, ResultSpirit, ResultMechanism, ResultKept }
-internal enum SchellingNatureAction { None, NatureAsSpirit, NatureAsMechanism, KeepSpinoza, Leave }
+internal enum SchellingNatureStage
+{
+    Invitation, ResultSpirit, ResultMechanism, ResultKept,
+    // ENC-235 redesigned Act 2 fixed pages (Version == 2).
+    Act2ForestryWorkshop, Act2SelfOrganize, Act2Mechanical, Act2Decline,
+    // ENC-235 redesigned Act 3 fixed pages (Version == 3).
+    Act3HerbGarden, Act3SelfOrganize, Act3Mechanical, Act3Decline,
+}
+internal enum SchellingNatureAction
+{
+    None, NatureAsSpirit, NatureAsMechanism, KeepSpinoza, Leave,
+    // ENC-235 redesigned Act 2 fixed actions (Version == 2).
+    MixForestry, MechanicalGrid, AbandonForest,
+    AdoptSelfOrganizeAct2, BidFarewellAct2B, KeepMechanismAct2, BidFarewellAct2C, BidFarewellAct2D,
+    // ENC-235 redesigned Act 3 fixed actions (Version == 3).
+    FosterHabitat, CopperGreenhouse, LeaveGarden,
+    AdoptSelfOrganizeAct3, BidFarewellAct3B, KeepMechanismAct3, BidFarewellAct3D,
+}
 internal enum SchellingNatureStandard { None, Spirit, Mechanism, Spinoza }
 
 /// <summary>
@@ -14,6 +30,8 @@ internal enum SchellingNatureStandard { None, Spirit, Mechanism, Spinoza }
 internal sealed class SchellingNatureState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedAct2Version = 2;
+    public const int RedesignedAct3Version = 3;
     public const string SourceNodeId = "BARUCH_SPINOZA__BEING_AND_CHANGE__CORE";
     public const string AdoptedNodeId = "FRIEDRICH_WILHELM_JOSEPH_SCHELLING__BEING_AND_CHANGE__CORE";
     public const string CompletionEdgeId = "WESTERN_EDGE_057";
@@ -40,7 +58,47 @@ internal sealed class SchellingNatureState : IJsonOnDeserialized
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
 
+    [JsonIgnore]
+    public bool IsRedesignedAct2 => Version == RedesignedAct2Version;
+
+    [JsonIgnore]
+    public bool IsRedesignedAct3 => Version == RedesignedAct3Version;
+
+    [JsonIgnore]
+    public bool IsRedesigned => IsRedesignedAct2 || IsRedesignedAct3;
+
+    [JsonIgnore]
+    public bool GrantsSproutingMold => Closed && ConfirmedActions is not null
+        && ((IsRedesignedAct2 && ConfirmedActions.Contains(SchellingNatureAction.AdoptSelfOrganizeAct2))
+            || (IsRedesignedAct3 && ConfirmedActions.Contains(SchellingNatureAction.AdoptSelfOrganizeAct3)));
+
+    [JsonIgnore]
+    public bool OpensDeleuzeAct3 => IsRedesignedAct2 && Closed && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(SchellingNatureAction.AdoptSelfOrganizeAct2)
+            || ConfirmedActions.Contains(SchellingNatureAction.KeepMechanismAct2));
+
+    [JsonIgnore]
+    public bool OpensAnaximenesAct3Question => IsRedesignedAct3 && Closed && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(SchellingNatureAction.AdoptSelfOrganizeAct3)
+            || ConfirmedActions.Contains(SchellingNatureAction.KeepMechanismAct3));
+
     public static SchellingNatureState Create(string instanceId) => new() { InstanceId = instanceId };
+
+    public static SchellingNatureState CreateRedesignedAct2(string instanceId) => new()
+    {
+        Version = RedesignedAct2Version,
+        InstanceId = instanceId,
+        ActIndex = 2,
+        Stage = SchellingNatureStage.Act2ForestryWorkshop,
+    };
+
+    public static SchellingNatureState CreateRedesignedAct3(string instanceId) => new()
+    {
+        Version = RedesignedAct3Version,
+        InstanceId = instanceId,
+        ActIndex = 3,
+        Stage = SchellingNatureStage.Act3HerbGarden,
+    };
 
     public static SchellingNatureState CreateAt(string instanceId, int actIndex, string edgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId };
@@ -56,6 +114,26 @@ internal sealed class SchellingNatureState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (Version is RedesignedAct2Version or RedesignedAct3Version)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId)
+                || ActIndex is < 2 or > 3
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != SchellingNatureAction.None
+                || PendingAction != SchellingNatureAction.None
+                    && !SchellingNatureFlow.Options(Stage).Contains(PendingAction)) return false;
+            var r = Version == RedesignedAct2Version
+                ? CreateRedesignedAct2(InstanceId)
+                : CreateRedesignedAct3(InstanceId);
+            foreach (SchellingNatureAction action in ConfirmedActions)
+            {
+                if (r.Closed || !SchellingNatureFlow.Options(r.Stage).Contains(action)) return false;
+                SchellingNatureFlow.Apply(r, action);
+            }
+            return Stage == r.Stage && Closed == r.Closed;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || ActIndex is < 2 or > 3
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
@@ -84,6 +162,22 @@ internal static class SchellingNatureFlow
                 SchellingNatureAction.KeepSpinoza],
         SchellingNatureStage.ResultSpirit or SchellingNatureStage.ResultMechanism
             or SchellingNatureStage.ResultKept => [SchellingNatureAction.Leave],
+        SchellingNatureStage.Act2ForestryWorkshop =>
+            [SchellingNatureAction.MixForestry, SchellingNatureAction.MechanicalGrid, SchellingNatureAction.AbandonForest],
+        SchellingNatureStage.Act2SelfOrganize =>
+            [SchellingNatureAction.AdoptSelfOrganizeAct2, SchellingNatureAction.BidFarewellAct2B],
+        SchellingNatureStage.Act2Mechanical =>
+            [SchellingNatureAction.KeepMechanismAct2, SchellingNatureAction.BidFarewellAct2C],
+        SchellingNatureStage.Act2Decline =>
+            [SchellingNatureAction.BidFarewellAct2D],
+        SchellingNatureStage.Act3HerbGarden =>
+            [SchellingNatureAction.FosterHabitat, SchellingNatureAction.CopperGreenhouse, SchellingNatureAction.LeaveGarden],
+        SchellingNatureStage.Act3SelfOrganize =>
+            [SchellingNatureAction.AdoptSelfOrganizeAct3, SchellingNatureAction.BidFarewellAct3B],
+        SchellingNatureStage.Act3Mechanical =>
+            [SchellingNatureAction.KeepMechanismAct3],
+        SchellingNatureStage.Act3Decline =>
+            [SchellingNatureAction.BidFarewellAct3D],
         _ => [],
     };
 
@@ -117,14 +211,52 @@ internal static class SchellingNatureFlow
             case SchellingNatureAction.Leave:
                 state.Closed = true;
                 break;
+            case SchellingNatureAction.MixForestry:
+                state.Stage = SchellingNatureStage.Act2SelfOrganize;
+                break;
+            case SchellingNatureAction.MechanicalGrid:
+                state.Stage = SchellingNatureStage.Act2Mechanical;
+                break;
+            case SchellingNatureAction.AbandonForest:
+                state.Stage = SchellingNatureStage.Act2Decline;
+                break;
+            case SchellingNatureAction.FosterHabitat:
+                state.Stage = SchellingNatureStage.Act3SelfOrganize;
+                break;
+            case SchellingNatureAction.CopperGreenhouse:
+                state.Stage = SchellingNatureStage.Act3Mechanical;
+                break;
+            case SchellingNatureAction.LeaveGarden:
+                state.Stage = SchellingNatureStage.Act3Decline;
+                break;
+            case SchellingNatureAction.AdoptSelfOrganizeAct2:
+            case SchellingNatureAction.BidFarewellAct2B:
+            case SchellingNatureAction.KeepMechanismAct2:
+            case SchellingNatureAction.BidFarewellAct2C:
+            case SchellingNatureAction.BidFarewellAct2D:
+            case SchellingNatureAction.AdoptSelfOrganizeAct3:
+            case SchellingNatureAction.BidFarewellAct3B:
+            case SchellingNatureAction.KeepMechanismAct3:
+            case SchellingNatureAction.BidFarewellAct3D:
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = SchellingNatureAction.None;
     }
 
+    public static bool TryCommitPendingRedesigned(SchellingNatureState state)
+    {
+        if (!state.IsRedesigned || !state.IsUsable() || state.Closed
+            || state.PendingAction == SchellingNatureAction.None) return false;
+        Apply(state, state.PendingAction);
+        return state.IsUsable();
+    }
+
     public static bool TryCommitPending(SchellingNatureState state, WesternJourneyState journey,
         WesternRouteGraph graph)
     {
+        if (state.IsRedesigned) return TryCommitPendingRedesigned(state);
         if (!IsRouteConsistent(state, journey) || state.PendingAction == SchellingNatureAction.None) return false;
         SchellingNatureAction action = state.PendingAction;
         bool adopts = action is SchellingNatureAction.NatureAsSpirit or SchellingNatureAction.NatureAsMechanism;
@@ -139,6 +271,7 @@ internal static class SchellingNatureFlow
 
     public static bool IsRouteConsistent(SchellingNatureState state, WesternJourneyState journey)
     {
+        if (state.IsRedesigned) return state.IsUsable();
         if (!state.IsUsable() || journey.RetainedEnding) return false;
         int act = state.RoutePlaced ? state.ActIndex : 2;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
@@ -163,6 +296,14 @@ internal static class SchellingNatureFlow
         SchellingNatureStage.ResultSpirit => "RESULT_SPIRIT",
         SchellingNatureStage.ResultMechanism => "RESULT_MECHANISM",
         SchellingNatureStage.ResultKept => "RESULT_KEPT",
+        SchellingNatureStage.Act2ForestryWorkshop => "ACT2_FORESTRY_WORKSHOP",
+        SchellingNatureStage.Act2SelfOrganize => "ACT2_SELF_ORGANIZE",
+        SchellingNatureStage.Act2Mechanical => "ACT2_MECHANICAL",
+        SchellingNatureStage.Act2Decline => "ACT2_DECLINE",
+        SchellingNatureStage.Act3HerbGarden => "ACT3_HERB_GARDEN",
+        SchellingNatureStage.Act3SelfOrganize => "ACT3_SELF_ORGANIZE",
+        SchellingNatureStage.Act3Mechanical => "ACT3_MECHANICAL",
+        SchellingNatureStage.Act3Decline => "ACT3_DECLINE",
         _ => "INVITATION",
     };
 

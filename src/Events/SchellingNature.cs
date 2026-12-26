@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -62,9 +63,13 @@ public sealed class SchellingNature : EventModel
                 Block("SchellingNature entry persistence is unknown."); return;
             }
             if (state.PendingAction != SchellingNatureAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved SchellingNature choice remains blocked for recovery."); return;
+            }
+            if (state.GrantsSproutingMold && !await EnsureSproutingMoldGrantedAsync())
+            {
+                Block("SchellingNature could not verify Sprouting Mold grant on resume."); return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -97,7 +102,7 @@ public sealed class SchellingNature : EventModel
             {
                 Block($"SchellingNature prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(shared, state))
             {
                 Block($"SchellingNature choice could not commit: {action}."); return;
             }
@@ -109,6 +114,35 @@ public sealed class SchellingNature : EventModel
         }
         catch (Exception exception) { Block($"SchellingNature choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
+    }
+
+    private async Task<bool> CommitPendingAsync(PhilosophyRunState shared, SchellingNatureState state)
+    {
+        if (!ReferenceEquals(shared.SchellingNature, state)) return false;
+        if (state.IsRedesigned)
+        {
+            if (!SchellingNatureFlow.TryCommitPendingRedesigned(state)) return false;
+            if (state.GrantsSproutingMold && !await EnsureSproutingMoldGrantedAsync()) return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureSproutingMoldGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<SchellingSproutingMold>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.Where(r => r is HeraclitusLyre or SpinozaGrindingFrame
+                or LeibnizTwinPocketWatch or AnaximanderUnmarkedBeaker).ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.Where(r => r is HeraclitusLyre or SpinozaGrindingFrame
+            or LeibnizTwinPocketWatch or AnaximanderUnmarkedBeaker).ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<SchellingSproutingMold>(Owner);
+        return Owner.Relics.OfType<SchellingSproutingMold>().Any();
     }
 
     private static bool CommitPending(PhilosophyRunState shared, SchellingNatureState state) =>
@@ -137,7 +171,9 @@ public sealed class SchellingNature : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{SchellingNatureFlow.StageKey(stage)}.options.{SchellingNatureFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action is SchellingNatureAction.AdoptSelfOrganizeAct2 or SchellingNatureAction.AdoptSelfOrganizeAct3
+                    ? HoverTipFactory.FromRelicExcludingItself<SchellingSproutingMold>().ToArray()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -145,9 +181,15 @@ public sealed class SchellingNature : EventModel
     {
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
-            && shared?.SchellingNature is { } state && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:{state.ActIndex}"
-            && SchellingNatureFlow.IsRouteConsistent(state, journey)) return state;
+            && shared?.SchellingNature is { } state
+            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:{state.ActIndex}")
+        {
+            if (state.IsRedesigned)
+                return state.IsUsable() ? state : null;
+            if (shared.WesternJourney is { } journey
+                && SchellingNatureFlow.IsRouteConsistent(state, journey))
+                return state;
+        }
         return null;
     }
 

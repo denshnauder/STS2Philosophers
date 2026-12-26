@@ -2,8 +2,19 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum DeleuzeDifferenceStage { Invitation, ResultDifference, ResultRhizome, ResultKept }
-internal enum DeleuzeDifferenceAction { None, DifferenceRepetition, Rhizome, KeepSchelling, Leave }
+internal enum DeleuzeDifferenceStage
+{
+    Invitation, ResultDifference, ResultRhizome, ResultKept,
+    // ENC-235 redesigned Act 3 fixed pages (Version == 2).
+    PostRoadBureau, ConcreteDifferences, RhizomeNetwork, SealTrails,
+}
+internal enum DeleuzeDifferenceAction
+{
+    None, DifferenceRepetition, Rhizome, KeepSchelling, Leave,
+    // ENC-235 redesigned Act 3 fixed actions (Version == 2).
+    RecordDifferences, RedrawRhizome, SealTrails,
+    TakeRhizomeMap, BidFarewellFromB, RecordRhizomeReward, BidFarewellFromD,
+}
 internal enum DeleuzeDifferenceStandard { None, Difference, Rhizome, Schellingian }
 
 /// <summary>
@@ -14,6 +25,7 @@ internal enum DeleuzeDifferenceStandard { None, Difference, Rhizome, Schellingia
 internal sealed class DeleuzeDifferenceState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "FRIEDRICH_WILHELM_JOSEPH_SCHELLING__BEING_AND_CHANGE__CORE";
     public const string AdoptedNodeId = "GILLES_DELEUZE__BEING_AND_CHANGE__CORE";
     public const string RequiredEdgeId = "";
@@ -33,9 +45,30 @@ internal sealed class DeleuzeDifferenceState : IJsonOnDeserialized
     public bool EdgeCommitted { get; set; }
     public bool QuestionDeclined { get; set; }
     public bool FixedDeclined { get; set; }
+    public bool ColorlessRewardResolved { get; set; }
     public bool Closed { get; set; }
 
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsRhizomeMap => IsRedesigned && Closed
+        && ConfirmedActions.Contains(DeleuzeDifferenceAction.TakeRhizomeMap);
+
+    [JsonIgnore]
+    public bool NeedsColorlessReward => IsRedesigned && Closed && !ColorlessRewardResolved
+        && ConfirmedActions.Contains(DeleuzeDifferenceAction.RecordRhizomeReward);
+
     public static DeleuzeDifferenceState Create(string instanceId) => new() { InstanceId = instanceId };
+
+    public static DeleuzeDifferenceState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 3,
+        FixedMode = true,
+        Stage = DeleuzeDifferenceStage.PostRoadBureau,
+    };
 
     public static DeleuzeDifferenceState CreateAt(string instanceId, int actIndex, string edgeId, bool fixedMode) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId, FixedMode = fixedMode };
@@ -52,6 +85,23 @@ internal sealed class DeleuzeDifferenceState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (Version == RedesignedVersion)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId)
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != DeleuzeDifferenceAction.None
+                || PendingAction != DeleuzeDifferenceAction.None
+                    && !DeleuzeDifferenceFlow.Options(Stage).Contains(PendingAction)) return false;
+            var r = CreateRedesigned(InstanceId);
+            foreach (DeleuzeDifferenceAction action in ConfirmedActions)
+            {
+                if (r.Closed || !DeleuzeDifferenceFlow.Options(r.Stage).Contains(action)) return false;
+                DeleuzeDifferenceFlow.Apply(r, action);
+            }
+            return Stage == r.Stage && Closed == r.Closed;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
             || ConfirmedActions is null || ConfirmedActions.Count > 3
@@ -80,6 +130,15 @@ internal static class DeleuzeDifferenceFlow
                 DeleuzeDifferenceAction.KeepSchelling],
         DeleuzeDifferenceStage.ResultDifference or DeleuzeDifferenceStage.ResultRhizome
             or DeleuzeDifferenceStage.ResultKept => [DeleuzeDifferenceAction.Leave],
+        DeleuzeDifferenceStage.PostRoadBureau =>
+            [DeleuzeDifferenceAction.RecordDifferences, DeleuzeDifferenceAction.RedrawRhizome,
+                DeleuzeDifferenceAction.SealTrails],
+        DeleuzeDifferenceStage.ConcreteDifferences =>
+            [DeleuzeDifferenceAction.TakeRhizomeMap, DeleuzeDifferenceAction.BidFarewellFromB],
+        DeleuzeDifferenceStage.RhizomeNetwork =>
+            [DeleuzeDifferenceAction.RecordRhizomeReward],
+        DeleuzeDifferenceStage.SealTrails =>
+            [DeleuzeDifferenceAction.BidFarewellFromD],
         _ => [],
     };
 
@@ -114,14 +173,38 @@ internal static class DeleuzeDifferenceFlow
             case DeleuzeDifferenceAction.Leave:
                 state.Closed = true;
                 break;
+            case DeleuzeDifferenceAction.RecordDifferences:
+                state.Stage = DeleuzeDifferenceStage.ConcreteDifferences;
+                break;
+            case DeleuzeDifferenceAction.RedrawRhizome:
+                state.Stage = DeleuzeDifferenceStage.RhizomeNetwork;
+                break;
+            case DeleuzeDifferenceAction.SealTrails:
+                state.Stage = DeleuzeDifferenceStage.SealTrails;
+                break;
+            case DeleuzeDifferenceAction.TakeRhizomeMap:
+            case DeleuzeDifferenceAction.BidFarewellFromB:
+            case DeleuzeDifferenceAction.RecordRhizomeReward:
+            case DeleuzeDifferenceAction.BidFarewellFromD:
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = DeleuzeDifferenceAction.None;
     }
 
+    public static bool TryCommitPendingRedesigned(DeleuzeDifferenceState state)
+    {
+        if (!state.IsRedesigned || !state.IsUsable() || state.Closed
+            || state.PendingAction == DeleuzeDifferenceAction.None) return false;
+        Apply(state, state.PendingAction);
+        return state.IsUsable();
+    }
+
     public static bool TryCommitPending(DeleuzeDifferenceState state, WesternJourneyState journey,
         WesternRouteGraph graph)
     {
+        if (state.IsRedesigned) return TryCommitPendingRedesigned(state);
         if (!IsRouteConsistent(state, journey) || state.PendingAction == DeleuzeDifferenceAction.None) return false;
         DeleuzeDifferenceAction action = state.PendingAction;
         bool adopts = action is DeleuzeDifferenceAction.DifferenceRepetition or DeleuzeDifferenceAction.Rhizome;
@@ -138,6 +221,7 @@ internal static class DeleuzeDifferenceFlow
 
     public static bool IsRouteConsistent(DeleuzeDifferenceState state, WesternJourneyState journey)
     {
+        if (state.IsRedesigned) return state.IsUsable();
         if (!state.IsUsable() || journey.RetainedEnding) return false;
         string required = state.FixedMode ? DeleuzeDifferenceState.FixedRequiredEdgeId : DeleuzeDifferenceState.RequiredEdgeId;
         if (required.Length > 0 && !journey.CompletedEdgeIds.Contains(required)) return false;

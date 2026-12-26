@@ -20,6 +20,26 @@ internal static class AnaximenesBreathInvitationPatch
         AnaximenesBreathInvitationState? saved = philosophy.AnaximenesBreathInvitation;
         ActBehaviorState? behavior = philosophy.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         var player = run.Players.Count == 1 ? run.Players[0] : null;
+
+        // ENC-235: Redesigned Act 3 question after Act 3 Schelling, having completed Act 3 combat, holding one of the 5 relics.
+        if (!FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && player is not null
+            && philosophy.SchellingNature is { IsRedesignedAct3: true, Closed: true, OpensAnaximenesAct3Question: true }
+            && NativeQuestionNodeEvents.HasCompletedCombat(run)
+            && player.Relics.Any(r => r is LeibnizTwinPocketWatch or SchellingSproutingMold
+                or AnaximanderUnmarkedBeaker or HeraclitusLyre or SpinozaGrindingFrame))
+        {
+            if (saved is { Closed: true }) return null;
+            string redesignedId = $"ANAXIMENES_BREATH_INVITATION:{run.Rng.Seed}:3";
+            AnaximenesBreathInvitationState redesigned = saved is { IsRedesigned: true }
+                ? saved
+                : AnaximenesBreathInvitationState.CreateRedesigned(redesignedId);
+            if (!redesigned.IsUsable()) return null;
+            philosophy.AnaximenesBreathInvitation = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Anaximenes Act 3 question.");
+            return canonical;
+        }
         AnaximenesBreathInvitationTriggerContext context = new(
             manager.IsInProgress, NativeQuestionNodeEvents.IsEntry(run), run.Players.Count == 1,
             run.CurrentActIndex, NativeQuestionNodeEvents.CombatCount(behavior), journey?.CurrentNodeId,

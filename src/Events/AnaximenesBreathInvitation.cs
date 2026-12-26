@@ -60,7 +60,20 @@ public sealed class AnaximenesBreathInvitation : EventModel
                 Block("The saved AnaximenesBreathInvitation choice remains blocked for recovery.");
                 return;
             }
-            if (!MatchesGrantedPractice(run, state))
+            if (state.IsRedesigned)
+            {
+                if (state.GrantsRedesignedBreath && !await EnsureRedesignedBreathGrantedAsync(run))
+                {
+                    Block("AnaximenesBreathInvitation could not verify Breath grant on resume.");
+                    return;
+                }
+                if (state.NeedsHealReward && !await EnsureHealAppliedAsync(run, shared, state))
+                {
+                    Block("AnaximenesBreathInvitation could not apply heal reward on resume.");
+                    return;
+                }
+            }
+            else if (!MatchesGrantedPractice(run, state))
             {
                 Block("AnaximenesBreathInvitation result does not match the saved relic.");
                 return;
@@ -117,9 +130,15 @@ public sealed class AnaximenesBreathInvitation : EventModel
     private static async Task<bool> CommitPendingAsync(
         RunState run, PhilosophyRunState shared, AnaximenesBreathInvitationState state)
     {
-        if (!ReferenceEquals(shared.AnaximenesBreathInvitation, state)
-            || shared.WesternJourney?.CurrentNodeId != AnaximenesBreathInvitationState.RequiredNodeId
-            || run.Players.Count != 1) return false;
+        if (!ReferenceEquals(shared.AnaximenesBreathInvitation, state) || run.Players.Count != 1) return false;
+        if (state.IsRedesigned)
+        {
+            if (!AnaximenesBreathInvitationFlow.TryCommitPendingRedesigned(state)) return false;
+            if (state.GrantsRedesignedBreath && !await EnsureRedesignedBreathGrantedAsync(run)) return false;
+            if (state.NeedsHealReward && !await EnsureHealAppliedAsync(run, shared, state)) return false;
+            return true;
+        }
+        if (shared.WesternJourney?.CurrentNodeId != AnaximenesBreathInvitationState.RequiredNodeId) return false;
         var player = run.Players[0];
         if (player.GetRelicById(ModelDb.GetId<HeraclitusLyre>()) is null) return false;
         bool hasPractice = player.GetRelicById(ModelDb.GetId<AnaximenesBreath>()) is not null;
@@ -129,6 +148,32 @@ public sealed class AnaximenesBreathInvitation : EventModel
             hasPractice = player.GetRelicById(ModelDb.GetId<AnaximenesBreath>()) is not null;
         }
         return AnaximenesBreathInvitationFlow.TryCommitPending(state, hasPractice);
+    }
+
+    private static async Task<bool> EnsureRedesignedBreathGrantedAsync(RunState run)
+    {
+        if (run.Players.Count != 1) return false;
+        var player = run.Players[0];
+        foreach (RelicModel old in player.Relics.Where(r => r is LeibnizTwinPocketWatch or SchellingSproutingMold
+            or AnaximanderUnmarkedBeaker or HeraclitusLyre or SpinozaGrindingFrame).ToArray())
+            await RelicCmd.Remove(old);
+        if (player.GetRelicById(ModelDb.GetId<AnaximenesBreath>()) is AnaximenesBreath existing)
+        {
+            if (!existing.IsRedesigned) existing.ConfigureRedesigned();
+            return true;
+        }
+        AnaximenesBreath breath = (AnaximenesBreath)ModelDb.Relic<AnaximenesBreath>().ToMutable();
+        breath.ConfigureRedesigned();
+        await RelicCmd.Obtain(breath, player);
+        return player.GetRelicById(ModelDb.GetId<AnaximenesBreath>()) is not null;
+    }
+
+    private static async Task<bool> EnsureHealAppliedAsync(RunState run, PhilosophyRunState shared, AnaximenesBreathInvitationState state)
+    {
+        if (state.HealApplied || run.Players.Count != 1) return true;
+        await CreatureCmd.Heal(run.Players[0].Creature, 14m);
+        state.HealApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private static bool MatchesGrantedPractice(RunState run, AnaximenesBreathInvitationState state)
@@ -165,7 +210,9 @@ public sealed class AnaximenesBreathInvitation : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{AnaximenesBreathInvitationFlow.StageKey(stage)}.options.{AnaximenesBreathInvitationFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == AnaximenesBreathInvitationAction.LearnBreath
+                    ? HoverTipFactory.FromRelicExcludingItself<AnaximenesBreath>().ToArray()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

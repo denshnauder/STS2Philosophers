@@ -93,6 +93,9 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, MachiavelliSluiceModel>();
         ModHelper.AddModelToPool<EventRelicPool, SpinozaGrindingFrame>();
         ModHelper.AddModelToPool<EventRelicPool, LeibnizTwinPocketWatch>();
+        ModHelper.AddModelToPool<EventRelicPool, AnaximanderUnmarkedBeaker>();
+        ModHelper.AddModelToPool<EventRelicPool, SchellingSproutingMold>();
+        ModHelper.AddModelToPool<EventRelicPool, DeleuzeRhizomeMap>();
 
         if (Interlocked.Exchange(ref _harmonyInitialized, 1) == 0)
         {

@@ -27,6 +27,9 @@ internal sealed class ParmenidesInquiryState
     [System.Text.Json.Serialization.JsonIgnore]
     public bool OpensDemocritusAct2 => false;
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool VisitedAndKeptOriginalLine => false;
+
     public static ParmenidesInquiryState Create(string instanceId) => new() { InstanceId = instanceId };
     public void NormalizeAfterLoad()
     {

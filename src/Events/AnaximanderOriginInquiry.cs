@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -63,10 +64,20 @@ public sealed class AnaximanderOriginInquiry : EventModel
                 return;
             }
             if (state.PendingAction != AnaximanderOriginInquiryAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(run, shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved AnaximanderOriginInquiry choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsUnmarkedBeaker && !await EnsureUnmarkedBeakerGrantedAsync())
+            {
+                Block("AnaximanderOriginInquiry could not verify Unmarked Beaker grant on resume.");
+                return;
+            }
+            if (state.NeedsHealReward && !await EnsureHealAppliedAsync(run, shared, state))
+            {
+                Block("AnaximanderOriginInquiry could not apply heal reward on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -108,7 +119,7 @@ public sealed class AnaximanderOriginInquiry : EventModel
                 Block($"AnaximanderOriginInquiry prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(run, shared, state))
             {
                 Block($"AnaximanderOriginInquiry choice could not commit: {action}.");
                 return;
@@ -128,6 +139,42 @@ public sealed class AnaximanderOriginInquiry : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(RunState run, PhilosophyRunState shared, AnaximanderOriginInquiryState state)
+    {
+        if (!ReferenceEquals(shared.AnaximanderOriginInquiry, state)) return false;
+        if (state.IsRedesigned)
+        {
+            if (!AnaximanderOriginInquiryFlow.TryCommitPendingRedesigned(state)) return false;
+            if (state.GrantsUnmarkedBeaker && !await EnsureUnmarkedBeakerGrantedAsync()) return false;
+            if (state.NeedsHealReward && !await EnsureHealAppliedAsync(run, shared, state)) return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureUnmarkedBeakerGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<AnaximanderUnmarkedBeaker>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.Where(r => r is HeraclitusLyre or SpinozaGrindingFrame).ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.Where(r => r is HeraclitusLyre or SpinozaGrindingFrame).ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<AnaximanderUnmarkedBeaker>(Owner);
+        return Owner.Relics.OfType<AnaximanderUnmarkedBeaker>().Any();
+    }
+
+    private async Task<bool> EnsureHealAppliedAsync(RunState run, PhilosophyRunState shared, AnaximanderOriginInquiryState state)
+    {
+        if (state.HealApplied || Owner is null) return true;
+        await CreatureCmd.Heal(Owner.Creature, 12m);
+        state.HealApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private static bool CommitPending(PhilosophyRunState shared, AnaximanderOriginInquiryState state) =>
@@ -155,7 +202,9 @@ public sealed class AnaximanderOriginInquiry : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{AnaximanderOriginInquiryFlow.StageKey(stage)}.options.{AnaximanderOriginInquiryFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == AnaximanderOriginInquiryAction.TakeUnmarkedBeaker
+                    ? HoverTipFactory.FromRelicExcludingItself<AnaximanderUnmarkedBeaker>().ToArray()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 

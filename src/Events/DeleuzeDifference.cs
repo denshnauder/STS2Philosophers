@@ -1,7 +1,13 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.CardPools;
 using MegaCrit.Sts2.Core.Runs;
 
 namespace STS2Philosophers;
@@ -58,9 +64,17 @@ public sealed class DeleuzeDifference : EventModel
                 Block("DeleuzeDifference entry persistence is unknown."); return;
             }
             if (state.PendingAction != DeleuzeDifferenceAction.None
-                && (!CommitPending(shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
+                && (!await CommitPendingAsync(run, shared, state) || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved DeleuzeDifference choice remains blocked for recovery."); return;
+            }
+            if (state.GrantsRhizomeMap && !await EnsureRhizomeMapGrantedAsync())
+            {
+                Block("DeleuzeDifference could not verify Rhizome Map grant on resume."); return;
+            }
+            if (state.NeedsColorlessReward && !await EnsureColorlessRewardResolvedAsync(run, shared, state))
+            {
+                Block("DeleuzeDifference could not complete colorless card reward on resume."); return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -92,7 +106,7 @@ public sealed class DeleuzeDifference : EventModel
             {
                 Block($"DeleuzeDifference prepared choice persistence is unknown: {action}."); return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(run, shared, state))
             {
                 Block($"DeleuzeDifference choice could not commit: {action}."); return;
             }
@@ -104,6 +118,69 @@ public sealed class DeleuzeDifference : EventModel
         }
         catch (Exception exception) { Block($"DeleuzeDifference choice failed: {exception}"); }
         finally { Volatile.Write(ref _resolving, 0); }
+    }
+
+    private async Task<bool> CommitPendingAsync(RunState run, PhilosophyRunState shared, DeleuzeDifferenceState state)
+    {
+        if (!ReferenceEquals(shared.DeleuzeDifference, state)) return false;
+        if (state.IsRedesigned)
+        {
+            if (!DeleuzeDifferenceFlow.TryCommitPendingRedesigned(state)) return false;
+            if (state.GrantsRhizomeMap && !await EnsureRhizomeMapGrantedAsync()) return false;
+            if (state.NeedsColorlessReward && !await EnsureColorlessRewardResolvedAsync(run, shared, state)) return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureRhizomeMapGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<DeleuzeRhizomeMap>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.Where(r => r is SchellingSproutingMold or SpinozaGrindingFrame).ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.Where(r => r is SchellingSproutingMold or SpinozaGrindingFrame).ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<DeleuzeRhizomeMap>(Owner);
+        return Owner.Relics.OfType<DeleuzeRhizomeMap>().Any();
+    }
+
+    private async Task<bool> EnsureColorlessRewardResolvedAsync(RunState run, PhilosophyRunState shared, DeleuzeDifferenceState state)
+    {
+        if (Owner is null || state.ColorlessRewardResolved) return true;
+        state.ColorlessRewardResolved = true;
+        try
+        {
+            List<CardModel> pool = ModelDb.CardPool<ColorlessCardPool>().AllCards
+                .Where(c => c.Rarity is CardRarity.Common or CardRarity.Uncommon or CardRarity.Rare)
+                .ToList();
+            if (pool.Count > 0)
+            {
+                List<CardModel> choices = [];
+                int count = Math.Min(3, pool.Count);
+                for (int i = 0; i < count; i++)
+                {
+                    int idx = run.Rng.Niche.NextInt(pool.Count);
+                    CardModel canonical = pool[idx];
+                    pool.RemoveAt(idx);
+                    choices.Add(run.CreateCard(canonical, Owner));
+                }
+                var prefs = new CardSelectorPrefs(
+                    new LocString("events", $"{LocalizationRoot}.colorlessSelectionPrompt"), 1);
+                CardModel? picked = (await CardSelectCmd.FromSimpleGrid(
+                    new BlockingPlayerChoiceContext(), choices, Owner, prefs)).FirstOrDefault();
+                if (picked is not null)
+                    await CardPileCmd.Add(picked, PileType.Deck);
+            }
+        }
+        catch (Exception exception)
+        {
+            Log.Error($"[STS2Philosophers] DeleuzeDifference colorless card reward failed: {exception}");
+        }
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private static bool CommitPending(PhilosophyRunState shared, DeleuzeDifferenceState state) =>
@@ -131,7 +208,9 @@ public sealed class DeleuzeDifference : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{DeleuzeDifferenceFlow.StageKey(stage)}.options.{DeleuzeDifferenceFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                action == DeleuzeDifferenceAction.TakeRhizomeMap
+                    ? HoverTipFactory.FromRelicExcludingItself<DeleuzeRhizomeMap>().ToArray()
+                    : Array.Empty<IHoverTip>()))
             .ToArray();
     }
 
@@ -139,9 +218,15 @@ public sealed class DeleuzeDifference : EventModel
     {
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
-            && shared?.DeleuzeDifference is { } state && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3"
-            && DeleuzeDifferenceFlow.IsRouteConsistent(state, journey)) return state;
+            && shared?.DeleuzeDifference is { } state
+            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3")
+        {
+            if (state.IsRedesigned)
+                return state.IsUsable() ? state : null;
+            if (shared.WesternJourney is { } journey
+                && DeleuzeDifferenceFlow.IsRouteConsistent(state, journey))
+                return state;
+        }
         return null;
     }
 
