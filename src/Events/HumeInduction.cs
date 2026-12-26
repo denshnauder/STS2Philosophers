@@ -168,7 +168,8 @@ public sealed class HumeInduction : EventModel
             return true;
         }
         RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<LockeCargoLedger>())
-            ?? Owner.GetRelicById(ModelDb.GetId<BerkeleySecondObserverSeal>());
+            ?? Owner.GetRelicById(ModelDb.GetId<BerkeleySecondObserverSeal>())
+            ?? Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);
         HumeRouteLedger ledger = (HumeRouteLedger)ModelDb.Relic<HumeRouteLedger>().ToMutable();

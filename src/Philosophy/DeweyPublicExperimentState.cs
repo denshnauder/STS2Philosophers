@@ -3,7 +3,16 @@ using System.Text.Json.Serialization;
 namespace STS2Philosophers;
 
 internal enum DeweyPublicExperimentStage { Invitation, ResultExperiment, ResultCommunity, ResultKept }
-internal enum DeweyPublicExperimentAction { None, PublicExperiment, KeepInquiryCommunity, KeepPeirce, Leave }
+internal enum DeweyPublicExperimentAction
+{
+    None,
+    PublicExperiment,
+    KeepInquiryCommunity,
+    KeepPeirce,
+    Leave,
+    AcceptTrialCharter,
+    AcceptUpgrade,
+}
 internal enum DeweyPublicExperimentStandard { None, Experiment, Community, Peircean }
 
 /// <summary>
@@ -14,6 +23,7 @@ internal enum DeweyPublicExperimentStandard { None, Experiment, Community, Peirc
 internal sealed class DeweyPublicExperimentState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "CHARLES_SANDERS_PEIRCE__KNOWLEDGE_AND_DOUBT__CORE";
     public const string AdoptedNodeId = "JOHN_DEWEY__KNOWLEDGE_AND_DOUBT__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_070";
@@ -42,11 +52,26 @@ internal sealed class DeweyPublicExperimentState : IJsonOnDeserialized
     public bool EdgeCommitted { get; set; }
     public bool QuestionDeclined { get; set; }
     public bool Closed { get; set; }
+    public bool GrantsTrialCharter { get; set; }
+    public bool NeedsUpgradeReward { get; set; }
+    public bool UpgradeRewardApplied { get; set; }
+
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     public static DeweyPublicExperimentState Create(string instanceId) => new() { InstanceId = instanceId };
 
     public static DeweyPublicExperimentState CreateAt(string instanceId, int actIndex, string edgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId, FixedMode = true };
+
+    public static DeweyPublicExperimentState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 3,
+        FixedMode = true,
+        EdgeId = CompletionEdgeId,
+        Stage = DeweyPublicExperimentStage.Invitation,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -58,26 +83,45 @@ internal sealed class DeweyPublicExperimentState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
-        if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
+        if (Version is not (CurrentVersion or RedesignedVersion) || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
             || ConfirmedActions is null || ConfirmedActions.Count > 3
             || ConfirmedActions.Any(action => !Enum.IsDefined(action))
             || Closed && PendingAction != DeweyPublicExperimentAction.None
             || PendingAction != DeweyPublicExperimentAction.None
-                && !DeweyPublicExperimentFlow.Options(Stage).Contains(PendingAction)) return false;
-        var replay = Create(InstanceId);
+                && !DeweyPublicExperimentFlow.Options(this).Contains(PendingAction)) return false;
+        var replay = Version == RedesignedVersion ? CreateRedesigned(InstanceId) : Create(InstanceId);
         foreach (DeweyPublicExperimentAction action in ConfirmedActions)
         {
-            if (replay.Closed || !DeweyPublicExperimentFlow.Options(replay.Stage).Contains(action)) return false;
+            if (replay.Closed || !DeweyPublicExperimentFlow.Options(replay).Contains(action)) return false;
             DeweyPublicExperimentFlow.Apply(replay, action);
         }
         return Stage == replay.Stage && Standard == replay.Standard && EdgeCommitted == replay.EdgeCommitted
-            && QuestionDeclined == replay.QuestionDeclined && Closed == replay.Closed;
+            && QuestionDeclined == replay.QuestionDeclined && Closed == replay.Closed
+            && GrantsTrialCharter == replay.GrantsTrialCharter
+            && NeedsUpgradeReward == replay.NeedsUpgradeReward;
     }
 }
 
 internal static class DeweyPublicExperimentFlow
 {
+    public static IReadOnlyList<DeweyPublicExperimentAction> Options(DeweyPublicExperimentState state) =>
+        state.IsRedesigned ? RedesignedOptions(state.Stage) : Options(state.Stage);
+
+    public static IReadOnlyList<DeweyPublicExperimentAction> RedesignedOptions(DeweyPublicExperimentStage stage) => stage switch
+    {
+        DeweyPublicExperimentStage.Invitation =>
+            [DeweyPublicExperimentAction.PublicExperiment, DeweyPublicExperimentAction.KeepInquiryCommunity,
+                DeweyPublicExperimentAction.KeepPeirce],
+        DeweyPublicExperimentStage.ResultExperiment =>
+            [DeweyPublicExperimentAction.AcceptTrialCharter, DeweyPublicExperimentAction.Leave],
+        DeweyPublicExperimentStage.ResultCommunity =>
+            [DeweyPublicExperimentAction.AcceptUpgrade],
+        DeweyPublicExperimentStage.ResultKept =>
+            [DeweyPublicExperimentAction.Leave],
+        _ => [],
+    };
+
     public static IReadOnlyList<DeweyPublicExperimentAction> Options(DeweyPublicExperimentStage stage) => stage switch
     {
         DeweyPublicExperimentStage.Invitation =>
@@ -91,7 +135,7 @@ internal static class DeweyPublicExperimentFlow
     public static bool TryPrepare(DeweyPublicExperimentState state, DeweyPublicExperimentAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != DeweyPublicExperimentAction.None
-            || !Options(state.Stage).Contains(action)) return false;
+            || !Options(state).Contains(action)) return false;
         state.PendingAction = action;
         return true;
     }
@@ -102,18 +146,26 @@ internal static class DeweyPublicExperimentFlow
         {
             case DeweyPublicExperimentAction.PublicExperiment:
                 state.Standard = DeweyPublicExperimentStandard.Experiment;
-                state.EdgeCommitted = true;
+                if (!state.IsRedesigned) state.EdgeCommitted = true;
                 state.Stage = DeweyPublicExperimentStage.ResultExperiment;
                 break;
             case DeweyPublicExperimentAction.KeepInquiryCommunity:
                 state.Standard = DeweyPublicExperimentStandard.Community;
-                state.EdgeCommitted = true;
+                if (!state.IsRedesigned) state.EdgeCommitted = true;
                 state.Stage = DeweyPublicExperimentStage.ResultCommunity;
                 break;
             case DeweyPublicExperimentAction.KeepPeirce:
                 state.Standard = DeweyPublicExperimentStandard.Peircean;
-                state.QuestionDeclined = true;
+                if (!state.IsRedesigned) state.QuestionDeclined = true;
                 state.Stage = DeweyPublicExperimentStage.ResultKept;
+                break;
+            case DeweyPublicExperimentAction.AcceptTrialCharter:
+                state.GrantsTrialCharter = true;
+                state.Closed = true;
+                break;
+            case DeweyPublicExperimentAction.AcceptUpgrade:
+                state.NeedsUpgradeReward = true;
+                state.Closed = true;
                 break;
             case DeweyPublicExperimentAction.Leave:
                 state.Closed = true;
@@ -128,6 +180,11 @@ internal static class DeweyPublicExperimentFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == DeweyPublicExperimentAction.None) return false;
         DeweyPublicExperimentAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is DeweyPublicExperimentAction.PublicExperiment or DeweyPublicExperimentAction.KeepInquiryCommunity;
         bool declines = action == DeweyPublicExperimentAction.KeepPeirce;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
@@ -148,8 +205,9 @@ internal static class DeweyPublicExperimentFlow
 
     public static bool IsRouteConsistent(DeweyPublicExperimentState state, WesternJourneyState journey)
     {
-        if (!state.IsUsable() || journey.RetainedEnding
-            || !state.RoutePlaced && !journey.CompletedEdgeIds.Contains(DeweyPublicExperimentState.RequiredEdgeId)) return false;
+        if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
+        if (!state.RoutePlaced && !journey.CompletedEdgeIds.Contains(DeweyPublicExperimentState.RequiredEdgeId)) return false;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
         bool atSource = journey.CurrentNodeId == DeweyPublicExperimentState.SourceNodeId
             || state.RouteSourceNodeId.Length > 0 && journey.CurrentNodeId == state.RouteSourceNodeId;

@@ -160,6 +160,7 @@ internal static class NativeQuestionNodeEvents
         or AnaximanderUnmarkedBeaker or SchellingSproutingMold or DeleuzeRhizomeMap or AnaximenesBreath
         or ParmenidesFixedCup or DemocritusVoidBoard or EmpedoclesFourRootsBox or EpicurusBreadKnife or AnaxagorasMixtureVial
         or CopernicusHeliocentricAstrolabe or GalileoInclinedRuler or NewtonTideRuler or PopperFalsificationCard
+        or PeirceTestVial or JamesBridgePass or DeweyTrialCharter or SextusSuspendedScale or PyrrhoBridgeStaff or AnselmBlankProofPage
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;
@@ -378,6 +379,9 @@ internal static class NativeQuestionNodeEvents
         Probe((r, _) => ParmenidesInquiryPatch.TrySelectNative(r));
         Probe((r, _) => EmpedoclesRootsInquiryPatch.TrySelectNative(r));
         Probe((r, _) => AnaxagorasMixtureInquiryPatch.TrySelectNative(r));
+        Probe((r, _) => SextusOpposedAppearancesPatch.TrySelectNative(r));
+        Probe((r, _) => PyrrhoReportedCrossingPatch.TrySelectNative(r));
+        Probe((r, _) => AnselmUnfinishedProofPatch.TrySelectNative(r));
         Probe((r, _) => AugustinePromisePatch.TrySelectNative(r));
         Probe((r, _) => LutherSignedCarePatch.TrySelectNative(r));
         Probe((r, _) => AristotleCivicInquiryPatch.TrySelectNative(r));

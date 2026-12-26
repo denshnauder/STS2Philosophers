@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -62,6 +64,15 @@ public sealed class DeweyPublicExperiment : EventModel
             {
                 Block("The saved DeweyPublicExperiment choice remains blocked for recovery."); return;
             }
+            if (state.GrantsTrialCharter && !await EnsureTrialCharterGrantedAsync())
+            {
+                Block("DeweyPublicExperiment could not verify Trial Charter grant on resume."); return;
+            }
+            if (state.NeedsUpgradeReward && !state.UpgradeRewardApplied
+                && !await ApplyUpgradeRewardAsync(run, shared, state))
+            {
+                Block("DeweyPublicExperiment could not apply upgrade reward on resume."); return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"DeweyPublicExperiment entry failed: {exception}"); }
@@ -100,6 +111,15 @@ public sealed class DeweyPublicExperiment : EventModel
             {
                 Block($"DeweyPublicExperiment committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsTrialCharter && !await EnsureTrialCharterGrantedAsync())
+            {
+                Block("DeweyPublicExperiment could not grant Trial Charter."); return;
+            }
+            if (state.NeedsUpgradeReward && !state.UpgradeRewardApplied
+                && !await ApplyUpgradeRewardAsync(run, shared, state))
+            {
+                Block("DeweyPublicExperiment could not apply upgrade reward."); return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"DeweyPublicExperiment choice failed: {exception}"); }
@@ -127,12 +147,49 @@ public sealed class DeweyPublicExperiment : EventModel
         string instanceId = state.InstanceId;
         DeweyPublicExperimentStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return DeweyPublicExperimentFlow.Options(stage)
+        return DeweyPublicExperimentFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{DeweyPublicExperimentFlow.StageKey(stage)}.options.{DeweyPublicExperimentFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(DeweyPublicExperimentAction action)
+    {
+        if (action == DeweyPublicExperimentAction.AcceptTrialCharter)
+        {
+            try { return HoverTipFactory.FromRelic<DeweyTrialCharter>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureTrialCharterGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<DeweyTrialCharter>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<PeirceTestVial>())
+            ?? Owner.GetRelicById(ModelDb.GetId<JamesBridgePass>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SocratesQuestionCup>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<DeweyTrialCharter>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<DeweyTrialCharter>()) is not null;
+    }
+
+    private async Task<bool> ApplyUpgradeRewardAsync(RunState run, PhilosophyRunState shared,
+        DeweyPublicExperimentState state)
+    {
+        if (Owner is null) return false;
+        if (state.UpgradeRewardApplied) return true;
+        if (Owner.Deck.Cards.Any(c => c.IsUpgradable))
+        {
+            var prefs = new CardSelectorPrefs(CardSelectorPrefs.UpgradeSelectionPrompt, 1);
+            IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForUpgrade(Owner, prefs);
+            foreach (CardModel card in selected) CardCmd.Upgrade(card);
+        }
+        state.UpgradeRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private DeweyPublicExperimentState? TryRestoreState()

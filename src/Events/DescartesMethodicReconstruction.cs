@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -69,6 +70,11 @@ public sealed class DescartesMethodicReconstruction : EventModel
                 Block("The saved DescartesMethodicReconstruction choice remains blocked for recovery.");
                 return;
             }
+            if (state.GrantsThinkingLens && !await EnsureThinkingLensGrantedAsync())
+            {
+                Block("DescartesMethodicReconstruction could not verify Thinking Lens grant on resume.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -118,6 +124,11 @@ public sealed class DescartesMethodicReconstruction : EventModel
                 Block($"DescartesMethodicReconstruction committed choice persistence is unknown: {action}.");
                 return;
             }
+            if (state.GrantsThinkingLens && !await EnsureThinkingLensGrantedAsync())
+            {
+                Block("DescartesMethodicReconstruction could not grant Thinking Lens.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -150,12 +161,39 @@ public sealed class DescartesMethodicReconstruction : EventModel
         string instanceId = state.InstanceId;
         DescartesReconstructionStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return DescartesMethodicReconstructionFlow.Options(stage)
+        return DescartesMethodicReconstructionFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{DescartesMethodicReconstructionFlow.StageKey(stage)}.options.{DescartesMethodicReconstructionFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(DescartesReconstructionAction action)
+    {
+        if (action == DescartesReconstructionAction.AcceptThinkingLens)
+        {
+            try { return HoverTipFactory.FromRelic<DescartesThinkingLens>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureThinkingLensGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>()) is DescartesThinkingLens existing)
+        {
+            if (existing.ResolveVariant() != DescartesLensVariant.Empirical)
+                existing.ConfigureVariant(DescartesLensVariant.Empirical);
+            return true;
+        }
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<SextusSuspendedScale>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        DescartesThinkingLens lens = (DescartesThinkingLens)ModelDb.Relic<DescartesThinkingLens>().ToMutable();
+        lens.ConfigureVariant(DescartesLensVariant.Empirical);
+        await RelicCmd.Obtain(lens, Owner);
+        return Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>()) is not null;
     }
 
     private DescartesMethodicReconstructionState? TryRestoreState()

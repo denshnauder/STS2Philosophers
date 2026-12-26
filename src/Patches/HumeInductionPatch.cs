@@ -45,14 +45,17 @@ internal static class HumeInductionPatch
                 return canonical;
             }
             if (run.CurrentActIndex == 2
-                && shared.LockeCargoIdentity is { IsRedesigned: true, ActIndex: 2, Closed: true, EdgeCommitted: true }
-                && (run.Players[0].GetRelicById(ModelDb.GetId<LockeCargoLedger>()) is not null
-                    || run.Players[0].GetRelicById(ModelDb.GetId<BerkeleySecondObserverSeal>()) is not null))
+                && (shared.LockeCargoIdentity is { IsRedesigned: true, ActIndex: 2, Closed: true, EdgeCommitted: true }
+                    && (run.Players[0].GetRelicById(ModelDb.GetId<LockeCargoLedger>()) is not null
+                        || run.Players[0].GetRelicById(ModelDb.GetId<BerkeleySecondObserverSeal>()) is not null)
+                    || shared.DescartesMethodicReconstruction is { IsRedesigned: true, Closed: true, AdoptedReconstruction: true }
+                        && run.Players[0].GetRelicById(ModelDb.GetId<DescartesThinkingLens>()) is DescartesThinkingLens lens
+                        && lens.ResolveVariant() == DescartesLensVariant.Empirical))
             {
                 var act3 = saved ?? HumeInductionState.CreateRedesignedAt($"HUME_INDUCTION:{run.Rng.Seed}:3", 3);
                 if (!HumeInductionFlow.IsRouteConsistent(act3, journey)) return null;
                 shared.HumeInduction = act3;
-                Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Hume after Act 2 Locke/Berkeley.");
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Hume.");
                 return canonical;
             }
         }

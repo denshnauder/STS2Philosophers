@@ -29,11 +29,14 @@ internal enum DescartesReconstructionAction
     RebuildCoveredJudgment,
     KeepUnverifiedClaimsWithheld,
     Leave,
+    AcceptThinkingLens,
+    ConfirmDeclineVerification,
 }
 
 internal sealed class DescartesMethodicReconstructionState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string RequiredNodeId = "SOCRATES__KNOWLEDGE_AND_DOUBT__CORE";
 
     public int Version { get; set; } = CurrentVersion;
@@ -51,9 +54,23 @@ internal sealed class DescartesMethodicReconstructionState
     public bool MethodCompleted { get; set; }
     public bool NativeForkPreserved { get; set; }
     public bool Closed { get; set; }
+    public bool AdoptedReconstruction { get; set; }
+    public bool DeclinedVerification { get; set; }
+    public bool GrantsThinkingLens { get; set; }
+
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     public static DescartesMethodicReconstructionState Create(string instanceId) => new()
     {
+        InstanceId = instanceId,
+        Stage = DescartesReconstructionStage.Invitation,
+        FixedSlotResolved = true,
+        NativeForkPreserved = true,
+    };
+
+    public static DescartesMethodicReconstructionState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
         InstanceId = instanceId,
         Stage = DescartesReconstructionStage.Invitation,
         FixedSlotResolved = true,
@@ -67,7 +84,7 @@ internal sealed class DescartesMethodicReconstructionState
     }
 
     public bool IsUsable() =>
-        Version == CurrentVersion
+        Version is (CurrentVersion or RedesignedVersion)
         && !string.IsNullOrWhiteSpace(InstanceId)
         && Enum.IsDefined(Stage)
         && Enum.IsDefined(PendingAction)
@@ -75,16 +92,17 @@ internal sealed class DescartesMethodicReconstructionState
         && ConfirmedActions.All(Enum.IsDefined)
         && FixedSlotResolved
         && NativeForkPreserved
-        && (!SharedBasisWithdrawn || InvitationAccepted)
-        && (!OldCopyKeptProvisionally || InvitationAccepted)
-        && (VerificationChoice == DescartesReconstructionAction.None || SharedBasisWithdrawn)
-        && (VerificationChoice is DescartesReconstructionAction.None
-            or DescartesReconstructionAction.InspectCurrentLandmark
-            or DescartesReconstructionAction.CompareIndependentTracks)
-        && (!LimitedJudgmentRebuilt || MethodCompleted)
-        && (!UnverifiedClaimsWithheld || MethodCompleted)
-        && (!MethodCompleted || VerificationChoice != DescartesReconstructionAction.None)
-        && !(LimitedJudgmentRebuilt && UnverifiedClaimsWithheld);
+        && (Version == RedesignedVersion
+            || (!SharedBasisWithdrawn || InvitationAccepted)
+            && (!OldCopyKeptProvisionally || InvitationAccepted)
+            && (VerificationChoice == DescartesReconstructionAction.None || SharedBasisWithdrawn)
+            && (VerificationChoice is DescartesReconstructionAction.None
+                or DescartesReconstructionAction.InspectCurrentLandmark
+                or DescartesReconstructionAction.CompareIndependentTracks)
+            && (!LimitedJudgmentRebuilt || MethodCompleted)
+            && (!UnverifiedClaimsWithheld || MethodCompleted)
+            && (!MethodCompleted || VerificationChoice != DescartesReconstructionAction.None)
+            && !(LimitedJudgmentRebuilt && UnverifiedClaimsWithheld));
 }
 
 internal static class DescartesMethodicReconstructionFlow
@@ -94,7 +112,7 @@ internal static class DescartesMethodicReconstructionFlow
         DescartesReconstructionAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != DescartesReconstructionAction.None
-            || !Options(state.Stage).Contains(action))
+            || !Options(state).Contains(action))
         {
             return false;
         }
@@ -106,7 +124,7 @@ internal static class DescartesMethodicReconstructionFlow
     public static bool TryCommitPending(DescartesMethodicReconstructionState state)
     {
         if (!state.IsUsable() || state.PendingAction == DescartesReconstructionAction.None
-            || !Options(state.Stage).Contains(state.PendingAction))
+            || !Options(state).Contains(state.PendingAction))
         {
             return false;
         }
@@ -117,6 +135,20 @@ internal static class DescartesMethodicReconstructionFlow
         state.PendingAction = DescartesReconstructionAction.None;
         return true;
     }
+
+    public static IReadOnlyList<DescartesReconstructionAction> Options(DescartesMethodicReconstructionState state) =>
+        state.IsRedesigned ? RedesignedOptions(state.Stage) : Options(state.Stage);
+
+    public static IReadOnlyList<DescartesReconstructionAction> RedesignedOptions(DescartesReconstructionStage stage) => stage switch
+    {
+        DescartesReconstructionStage.Invitation =>
+            [DescartesReconstructionAction.AcceptInvitation, DescartesReconstructionAction.DeclineInvitation],
+        DescartesReconstructionStage.ResultLandmarkRebuilt =>
+            [DescartesReconstructionAction.AcceptThinkingLens, DescartesReconstructionAction.Leave],
+        DescartesReconstructionStage.ResultDeclined =>
+            [DescartesReconstructionAction.ConfirmDeclineVerification],
+        _ => [],
+    };
 
     public static IReadOnlyList<DescartesReconstructionAction> Options(DescartesReconstructionStage stage) => stage switch
     {
@@ -161,7 +193,9 @@ internal static class DescartesMethodicReconstructionFlow
         {
             case DescartesReconstructionAction.AcceptInvitation:
                 state.InvitationAccepted = true;
-                state.Stage = DescartesReconstructionStage.SharedBasis;
+                state.Stage = state.IsRedesigned
+                    ? DescartesReconstructionStage.ResultLandmarkRebuilt
+                    : DescartesReconstructionStage.SharedBasis;
                 break;
             case DescartesReconstructionAction.DeclineInvitation:
                 state.Stage = DescartesReconstructionStage.ResultDeclined;
@@ -196,6 +230,15 @@ internal static class DescartesMethodicReconstructionFlow
                 Complete(state, state.Stage == DescartesReconstructionStage.LandmarkReconstruction
                     ? DescartesReconstructionStage.ResultLandmarkWithheld
                     : DescartesReconstructionStage.ResultTracksWithheld);
+                break;
+            case DescartesReconstructionAction.AcceptThinkingLens:
+                state.AdoptedReconstruction = true;
+                state.GrantsThinkingLens = true;
+                state.Closed = true;
+                break;
+            case DescartesReconstructionAction.ConfirmDeclineVerification:
+                state.DeclinedVerification = true;
+                state.Closed = true;
                 break;
             case DescartesReconstructionAction.Leave:
                 state.Closed = true;

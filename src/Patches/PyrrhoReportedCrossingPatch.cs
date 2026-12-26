@@ -14,9 +14,6 @@ internal static class PyrrhoReportedCrossingPatch
         RunManager manager = RunManager.Instance;
         if (!NativeQuestionNodeEvents.IsEntry(run)) return null;
         if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null) return null;
-        var player = run.Players[0];
-        if (player.GetRelicById(ModelDb.GetId<SocratesQuestionCup>()) is not SocratesQuestionCup { CanOfferNativeQuestion: true } carrier
-            || shared.CurrentDoctrine?.DoctrineId != carrier.Id.Entry) return null;
         WesternJourneyState? journey = shared.WesternJourney;
         SextusOpposedAppearancesState? sextus = shared.SextusOpposedAppearances;
         DescartesMethodicReconstructionState? descartes = shared.DescartesMethodicReconstruction;
@@ -24,6 +21,13 @@ internal static class PyrrhoReportedCrossingPatch
         if (saved is null || saved.Closed || !saved.IsUsable()) return null;
         PyrrhoReportedCrossing? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved.IsRedesigned
+            && journey is not null && sextus is not null && descartes is not null
+            && PyrrhoReportedCrossingFlow.IsRouteConsistent(saved, journey, sextus, descartes))
+            return canonical;
+        var player = run.Players[0];
+        if (player.GetRelicById(ModelDb.GetId<SocratesQuestionCup>()) is not SocratesQuestionCup { CanOfferNativeQuestion: true } carrier
+            || shared.CurrentDoctrine?.DoctrineId != carrier.Id.Entry) return null;
         PyrrhoReportedCrossingTriggerContext context = new(
             manager.IsInProgress,
             NativeQuestionNodeEvents.IsEntry(run),
@@ -51,6 +55,33 @@ internal static class PyrrhoReportedCrossingPatch
         if (shared.PyrrhoReportedCrossing is not { } active
             || !PyrrhoReportedCrossingFlow.IsRouteConsistent(active, journey, sextus, descartes))
             return null;
+        return canonical;
+    }
+
+    internal static EventModel? TrySelectNative(RunState run)
+    {
+        if (FixedEntryScope.Active || !NativeQuestionNodeEvents.IsEntry(run)
+            || run.Players.Count != 1 || run.CurrentActIndex != 1)
+            return null;
+        if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null)
+            return null;
+        if (shared.WesternJourney is not { } journey
+            || shared.SextusOpposedAppearances is not { IsRedesigned: true, Closed: true } sextus
+            || shared.DescartesMethodicReconstruction is not { IsRedesigned: true, Closed: true, DeclinedVerification: true } descartes
+            || run.Players[0].GetRelicById(ModelDb.GetId<SextusSuspendedScale>()) is null)
+            return null;
+        PyrrhoReportedCrossing? canonical = TryGetCanonicalEvent();
+        if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        PyrrhoReportedCrossingState? saved = shared.PyrrhoReportedCrossing;
+        if (saved is { Closed: true }) return null;
+        var candidate = saved is { IsRedesigned: true }
+            ? saved
+            : PyrrhoReportedCrossingState.CreateRedesigned(
+                $"PYRRHO_REPORTED_CROSSING:{run.Rng.Seed}:{PyrrhoReportedCrossingState.QuestionAct}",
+                sextus, descartes);
+        if (!PyrrhoReportedCrossingFlow.IsRouteConsistent(candidate, journey, sextus, descartes)) return null;
+        shared.PyrrhoReportedCrossing = candidate;
+        Log.Info("[STS2Philosophers] Presenting redesigned Act 2 ? Pyrrho after Descartes declined verification.");
         return canonical;
     }
 

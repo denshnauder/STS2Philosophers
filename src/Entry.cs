@@ -105,6 +105,12 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, GalileoInclinedRuler>();
         ModHelper.AddModelToPool<EventRelicPool, NewtonTideRuler>();
         ModHelper.AddModelToPool<EventRelicPool, PopperFalsificationCard>();
+        ModHelper.AddModelToPool<EventRelicPool, PeirceTestVial>();
+        ModHelper.AddModelToPool<EventRelicPool, JamesBridgePass>();
+        ModHelper.AddModelToPool<EventRelicPool, DeweyTrialCharter>();
+        ModHelper.AddModelToPool<EventRelicPool, SextusSuspendedScale>();
+        ModHelper.AddModelToPool<EventRelicPool, PyrrhoBridgeStaff>();
+        ModHelper.AddModelToPool<EventRelicPool, AnselmBlankProofPage>();
 
         if (Interlocked.Exchange(ref _harmonyInitialized, 1) == 0)
         {

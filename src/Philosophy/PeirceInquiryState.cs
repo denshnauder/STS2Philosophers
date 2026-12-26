@@ -3,7 +3,17 @@ using System.Text.Json.Serialization;
 namespace STS2Philosophers;
 
 internal enum PeirceInquiryStage { Invitation, ResultTest, ResultCommunity, ResultKept }
-internal enum PeirceInquiryAction { None, TestByConsequences, FallibleCommunity, KeepHume, AskJames, Leave }
+internal enum PeirceInquiryAction
+{
+    None,
+    TestByConsequences,
+    FallibleCommunity,
+    KeepHume,
+    AskJames,
+    Leave,
+    AcceptTestVial,
+    AcceptCommunity,
+}
 internal enum PeirceInquiryStandard { None, Consequences, Community, Humean }
 
 /// <summary>
@@ -14,6 +24,7 @@ internal enum PeirceInquiryStandard { None, Consequences, Community, Humean }
 internal sealed class PeirceInquiryState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "DAVID_HUME__KNOWLEDGE_AND_DOUBT__CORE";
     public const string AdoptedNodeId = "CHARLES_SANDERS_PEIRCE__KNOWLEDGE_AND_DOUBT__CORE";
     public const string CompletionEdgeId = "WESTERN_EDGE_070";
@@ -32,13 +43,26 @@ internal sealed class PeirceInquiryState : IJsonOnDeserialized
     public bool EdgeCommitted { get; set; }
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
+    public bool Adopted { get; set; }
+    public bool GrantsTestVial { get; set; }
     public JamesPragmatismState? James { get; set; }
     public bool InspectingJames { get; set; }
+
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     public static PeirceInquiryState Create(string instanceId) => new() { InstanceId = instanceId };
 
     public static PeirceInquiryState CreateAt(string instanceId, int actIndex, string edgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId };
+
+    public static PeirceInquiryState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 2,
+        EdgeId = CompletionEdgeId,
+        Stage = PeirceInquiryStage.Invitation,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -55,7 +79,7 @@ internal sealed class PeirceInquiryState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
-        if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
+        if (Version is not (CurrentVersion or RedesignedVersion) || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
             || ConfirmedActions is null || ConfirmedActions.Count > 4
             || ConfirmedActions.Any(action => !Enum.IsDefined(action))
@@ -63,20 +87,38 @@ internal sealed class PeirceInquiryState : IJsonOnDeserialized
             || James is not null && !James.IsUsable()
             || Closed && PendingAction != PeirceInquiryAction.None
             || PendingAction != PeirceInquiryAction.None
-                && !PeirceInquiryFlow.Options(Stage).Contains(PendingAction)) return false;
-        var replay = Create(InstanceId);
+                && !PeirceInquiryFlow.Options(this).Contains(PendingAction)) return false;
+        var replay = Version == RedesignedVersion ? CreateRedesigned(InstanceId) : Create(InstanceId);
         foreach (PeirceInquiryAction action in ConfirmedActions)
         {
-            if (replay.Closed || !PeirceInquiryFlow.Options(replay.Stage).Contains(action)) return false;
+            if (replay.Closed || !PeirceInquiryFlow.Options(replay).Contains(action)) return false;
             PeirceInquiryFlow.Apply(replay, action);
         }
         return Stage == replay.Stage && Standard == replay.Standard && EdgeCommitted == replay.EdgeCommitted
-            && FixedDeclined == replay.FixedDeclined && Closed == replay.Closed;
+            && FixedDeclined == replay.FixedDeclined && Closed == replay.Closed
+            && Adopted == replay.Adopted && GrantsTestVial == replay.GrantsTestVial;
     }
 }
 
 internal static class PeirceInquiryFlow
 {
+    public static IReadOnlyList<PeirceInquiryAction> Options(PeirceInquiryState state) =>
+        state.IsRedesigned ? RedesignedOptions(state.Stage) : Options(state.Stage);
+
+    public static IReadOnlyList<PeirceInquiryAction> RedesignedOptions(PeirceInquiryStage stage) => stage switch
+    {
+        PeirceInquiryStage.Invitation =>
+            [PeirceInquiryAction.TestByConsequences, PeirceInquiryAction.FallibleCommunity,
+                PeirceInquiryAction.KeepHume],
+        PeirceInquiryStage.ResultTest =>
+            [PeirceInquiryAction.AcceptTestVial, PeirceInquiryAction.Leave],
+        PeirceInquiryStage.ResultCommunity =>
+            [PeirceInquiryAction.AcceptCommunity, PeirceInquiryAction.Leave],
+        PeirceInquiryStage.ResultKept =>
+            [PeirceInquiryAction.Leave],
+        _ => [],
+    };
+
     public static IReadOnlyList<PeirceInquiryAction> Options(PeirceInquiryStage stage) => stage switch
     {
         PeirceInquiryStage.Invitation =>
@@ -91,7 +133,7 @@ internal static class PeirceInquiryFlow
     public static bool TryPrepare(PeirceInquiryState state, PeirceInquiryAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != PeirceInquiryAction.None
-            || !Options(state.Stage).Contains(action)) return false;
+            || !Options(state).Contains(action)) return false;
         // A closed nested segment must never be re-entered.
         if (action == PeirceInquiryAction.AskJames && state.James is { Closed: true }) return false;
         state.PendingAction = action;
@@ -118,18 +160,27 @@ internal static class PeirceInquiryFlow
         {
             case PeirceInquiryAction.TestByConsequences:
                 state.Standard = PeirceInquiryStandard.Consequences;
-                state.EdgeCommitted = true;
+                if (!state.IsRedesigned) state.EdgeCommitted = true;
                 state.Stage = PeirceInquiryStage.ResultTest;
                 break;
             case PeirceInquiryAction.FallibleCommunity:
                 state.Standard = PeirceInquiryStandard.Community;
-                state.EdgeCommitted = true;
+                if (!state.IsRedesigned) state.EdgeCommitted = true;
                 state.Stage = PeirceInquiryStage.ResultCommunity;
                 break;
             case PeirceInquiryAction.KeepHume:
                 state.Standard = PeirceInquiryStandard.Humean;
-                state.FixedDeclined = true;
+                if (!state.IsRedesigned) state.FixedDeclined = true;
                 state.Stage = PeirceInquiryStage.ResultKept;
+                break;
+            case PeirceInquiryAction.AcceptTestVial:
+                state.Adopted = true;
+                state.GrantsTestVial = true;
+                state.Closed = true;
+                break;
+            case PeirceInquiryAction.AcceptCommunity:
+                state.Adopted = true;
+                state.Closed = true;
                 break;
             case PeirceInquiryAction.AskJames:
                 state.James ??= JamesPragmatismState.Create($"{state.InstanceId}:JAMES");
@@ -148,6 +199,11 @@ internal static class PeirceInquiryFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == PeirceInquiryAction.None) return false;
         PeirceInquiryAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is PeirceInquiryAction.TestByConsequences or PeirceInquiryAction.FallibleCommunity;
         bool declines = action == PeirceInquiryAction.KeepHume;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
@@ -161,6 +217,7 @@ internal static class PeirceInquiryFlow
     public static bool IsRouteConsistent(PeirceInquiryState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         // A route may reach the room from a different question node; the edge it
         // uses is recorded when the room is created for that act.
         bool atSource = journey.CurrentNodeId == PeirceInquiryState.SourceNodeId

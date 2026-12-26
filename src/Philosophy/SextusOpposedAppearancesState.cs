@@ -23,11 +23,14 @@ internal enum SextusAppearancesAction
     ContinueInquiry,
     RejectProposal,
     Leave,
+    AcceptSuspendedScale,
+    AcceptOneSidePotion,
 }
 
 internal sealed class SextusOpposedAppearancesState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string RequiredNodeId = "SOCRATES__KNOWLEDGE_AND_DOUBT__CORE";
 
     public int Version { get; set; } = CurrentVersion;
@@ -41,9 +44,24 @@ internal sealed class SextusOpposedAppearancesState
     public SextusAppearancesAction SubmittedJudgment { get; set; }
     public bool NativeForkPreserved { get; set; }
     public bool Closed { get; set; }
+    public bool SwitchedToDescartes { get; set; }
+    public bool GrantsSuspendedScale { get; set; }
+    public bool NeedsPotionReward { get; set; }
+    public bool PotionRewardApplied { get; set; }
+
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     public static SextusOpposedAppearancesState Create(string instanceId) => new()
     {
+        InstanceId = instanceId,
+        Stage = SextusAppearancesStage.Invitation,
+        QuestionSlotReserved = true,
+        NativeForkPreserved = true,
+    };
+
+    public static SextusOpposedAppearancesState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
         InstanceId = instanceId,
         Stage = SextusAppearancesStage.Invitation,
         QuestionSlotReserved = true,
@@ -57,7 +75,7 @@ internal sealed class SextusOpposedAppearancesState
     }
 
     public bool IsUsable() =>
-        Version == CurrentVersion
+        Version is (CurrentVersion or RedesignedVersion)
         && !string.IsNullOrWhiteSpace(InstanceId)
         && Enum.IsDefined(Stage)
         && Enum.IsDefined(PendingAction)
@@ -79,7 +97,7 @@ internal static class SextusOpposedAppearancesFlow
     public static bool TryPrepare(SextusOpposedAppearancesState state, SextusAppearancesAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != SextusAppearancesAction.None
-            || !Options(state.Stage).Contains(action))
+            || !Options(state).Contains(action))
         {
             return false;
         }
@@ -91,7 +109,7 @@ internal static class SextusOpposedAppearancesFlow
     public static bool TryCommitPending(SextusOpposedAppearancesState state)
     {
         if (!state.IsUsable() || state.PendingAction == SextusAppearancesAction.None
-            || !Options(state.Stage).Contains(state.PendingAction))
+            || !Options(state).Contains(state.PendingAction))
         {
             return false;
         }
@@ -102,6 +120,26 @@ internal static class SextusOpposedAppearancesFlow
         state.PendingAction = SextusAppearancesAction.None;
         return true;
     }
+
+    public static IReadOnlyList<SextusAppearancesAction> Options(SextusOpposedAppearancesState state) =>
+        state.IsRedesigned ? RedesignedOptions(state.Stage) : Options(state.Stage);
+
+    public static IReadOnlyList<SextusAppearancesAction> RedesignedOptions(SextusAppearancesStage stage) => stage switch
+    {
+        SextusAppearancesStage.Invitation =>
+            [
+                SextusAppearancesAction.SuspendAssent,
+                SextusAppearancesAction.ContinueInquiry,
+                SextusAppearancesAction.DeclineInvitation,
+            ],
+        SextusAppearancesStage.ResultSuspend =>
+            [SextusAppearancesAction.AcceptSuspendedScale, SextusAppearancesAction.Leave],
+        SextusAppearancesStage.ResultContinueInquiry =>
+            [SextusAppearancesAction.AcceptOneSidePotion],
+        SextusAppearancesStage.ResultDeclined =>
+            [SextusAppearancesAction.Leave],
+        _ => [],
+    };
 
     public static IReadOnlyList<SextusAppearancesAction> Options(SextusAppearancesStage stage) => stage switch
     {
@@ -152,6 +190,15 @@ internal static class SextusOpposedAppearancesFlow
                 break;
             case SextusAppearancesAction.RejectProposal:
                 Submit(state, action, SextusAppearancesStage.ResultRejectProposal);
+                break;
+            case SextusAppearancesAction.AcceptSuspendedScale:
+                state.SwitchedToDescartes = true;
+                state.GrantsSuspendedScale = true;
+                state.Closed = true;
+                break;
+            case SextusAppearancesAction.AcceptOneSidePotion:
+                state.NeedsPotionReward = true;
+                state.Closed = true;
                 break;
             case SextusAppearancesAction.Leave:
                 state.Closed = true;

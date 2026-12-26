@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -66,6 +68,23 @@ public sealed class AnselmUnfinishedProof : EventModel
                 Block("The saved AnselmUnfinishedProof choice remains blocked for recovery.");
                 return;
             }
+            if (state.GrantsBlankProofPage && !await EnsureBlankProofPageGrantedAsync())
+            {
+                Block("AnselmUnfinishedProof could not verify Blank Proof Page grant on resume.");
+                return;
+            }
+            if (state.NeedsUpgradeReward && !state.UpgradeRewardApplied
+                && !await ApplyUpgradeRewardAsync(run, shared, state))
+            {
+                Block("AnselmUnfinishedProof could not apply upgrade reward on resume.");
+                return;
+            }
+            if (state.NeedsRemoveReward && !state.RemoveRewardApplied
+                && !await ApplyRemoveRewardAsync(run, shared, state))
+            {
+                Block("AnselmUnfinishedProof could not apply remove reward on resume.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"AnselmUnfinishedProof entry failed: {exception}"); }
@@ -108,6 +127,23 @@ public sealed class AnselmUnfinishedProof : EventModel
                 Block($"AnselmUnfinishedProof committed choice persistence is unknown: {action}.");
                 return;
             }
+            if (state.GrantsBlankProofPage && !await EnsureBlankProofPageGrantedAsync())
+            {
+                Block("AnselmUnfinishedProof could not grant Blank Proof Page.");
+                return;
+            }
+            if (state.NeedsUpgradeReward && !state.UpgradeRewardApplied
+                && !await ApplyUpgradeRewardAsync(run, shared, state))
+            {
+                Block("AnselmUnfinishedProof could not apply upgrade reward.");
+                return;
+            }
+            if (state.NeedsRemoveReward && !state.RemoveRewardApplied
+                && !await ApplyRemoveRewardAsync(run, shared, state))
+            {
+                Block("AnselmUnfinishedProof could not apply remove reward.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"AnselmUnfinishedProof choice failed: {exception}"); }
@@ -138,12 +174,63 @@ public sealed class AnselmUnfinishedProof : EventModel
         string instanceId = state.InstanceId;
         AnselmProofStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return AnselmUnfinishedProofFlow.Options(stage)
+        return AnselmUnfinishedProofFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{AnselmUnfinishedProofFlow.StageKey(stage)}.options.{AnselmUnfinishedProofFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(AnselmProofAction action)
+    {
+        if (action == AnselmProofAction.AcceptBlankProofPage)
+        {
+            try { return HoverTipFactory.FromRelic<AnselmBlankProofPage>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureBlankProofPageGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<AnselmBlankProofPage>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<PyrrhoBridgeStaff>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SextusSuspendedScale>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<AnselmBlankProofPage>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<AnselmBlankProofPage>()) is not null;
+    }
+
+    private async Task<bool> ApplyUpgradeRewardAsync(RunState run, PhilosophyRunState shared,
+        AnselmUnfinishedProofState state)
+    {
+        if (Owner is null) return false;
+        if (state.UpgradeRewardApplied) return true;
+        if (Owner.Deck.Cards.Any(c => c.IsUpgradable))
+        {
+            var prefs = new CardSelectorPrefs(CardSelectorPrefs.UpgradeSelectionPrompt, 1);
+            IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForUpgrade(Owner, prefs);
+            foreach (CardModel card in selected) CardCmd.Upgrade(card);
+        }
+        state.UpgradeRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
+    }
+
+    private async Task<bool> ApplyRemoveRewardAsync(RunState run, PhilosophyRunState shared,
+        AnselmUnfinishedProofState state)
+    {
+        if (Owner is null) return false;
+        if (state.RemoveRewardApplied) return true;
+        if (Owner.Deck.Cards.Any(c => c.IsRemovable))
+        {
+            var prefs = new CardSelectorPrefs(CardSelectorPrefs.RemoveSelectionPrompt, 1);
+            IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForRemoval(Owner, prefs);
+            foreach (CardModel card in selected) await CardPileCmd.RemoveFromDeck(card);
+        }
+        state.RemoveRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private AnselmUnfinishedProofState? TryRestoreState()

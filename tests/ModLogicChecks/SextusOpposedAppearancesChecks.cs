@@ -152,10 +152,9 @@ internal static class SextusOpposedAppearancesChecks
     {
         string source = File.ReadAllText(Path.Combine(
             Directory.GetCurrentDirectory(), "src", "Events", "SextusOpposedAppearances.cs"));
-        Assert(!source.Contains("Reward", StringComparison.Ordinal)
-               && !source.Contains("RecordCurrentDoctrine", StringComparison.Ordinal)
+        Assert(!source.Contains("RecordCurrentDoctrine", StringComparison.Ordinal)
                && !source.Contains("TryCompleteReservedQuestion", StringComparison.Ordinal),
-            "Sextus must not reward suspension or silently turn the encounter into route adoption.");
+            "Sextus must not silently turn the encounter into legacy route adoption.");
     }
 
     private static void Commit(SextusOpposedAppearancesState state, SextusAppearancesAction action)

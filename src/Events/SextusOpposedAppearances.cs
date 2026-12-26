@@ -1,4 +1,6 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
@@ -69,6 +71,17 @@ public sealed class SextusOpposedAppearances : EventModel
                 Block("The saved SextusOpposedAppearances choice remains blocked for recovery.");
                 return;
             }
+            if (state.GrantsSuspendedScale && !await EnsureSuspendedScaleGrantedAsync())
+            {
+                Block("SextusOpposedAppearances could not verify Suspended Scale grant on resume.");
+                return;
+            }
+            if (state.NeedsPotionReward && !state.PotionRewardApplied
+                && !await ApplyPotionRewardAsync(run, shared, state))
+            {
+                Block("SextusOpposedAppearances could not apply potion reward on resume.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -118,6 +131,17 @@ public sealed class SextusOpposedAppearances : EventModel
                 Block($"SextusOpposedAppearances committed choice persistence is unknown: {action}.");
                 return;
             }
+            if (state.GrantsSuspendedScale && !await EnsureSuspendedScaleGrantedAsync())
+            {
+                Block("SextusOpposedAppearances could not grant Suspended Scale.");
+                return;
+            }
+            if (state.NeedsPotionReward && !state.PotionRewardApplied
+                && !await ApplyPotionRewardAsync(run, shared, state))
+            {
+                Block("SextusOpposedAppearances could not apply potion reward.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -150,12 +174,49 @@ public sealed class SextusOpposedAppearances : EventModel
         string instanceId = state.InstanceId;
         SextusAppearancesStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return SextusOpposedAppearancesFlow.Options(stage)
+        return SextusOpposedAppearancesFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{SextusOpposedAppearancesFlow.StageKey(stage)}.options.{SextusOpposedAppearancesFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(SextusAppearancesAction action)
+    {
+        if (action == SextusAppearancesAction.AcceptSuspendedScale)
+        {
+            try { return HoverTipFactory.FromRelic<SextusSuspendedScale>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureSuspendedScaleGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<SextusSuspendedScale>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<SocratesQuestionCup>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<SextusSuspendedScale>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<SextusSuspendedScale>()) is not null;
+    }
+
+    private async Task<bool> ApplyPotionRewardAsync(RunState run, PhilosophyRunState shared,
+        SextusOpposedAppearancesState state)
+    {
+        if (state.PotionRewardApplied || Owner is null) return true;
+        try
+        {
+            PotionModel potion = PotionFactory.CreateRandomPotionOutOfCombat(Owner, run.Rng.Niche).ToMutable();
+            await PotionCmd.TryToProcure(potion, Owner);
+        }
+        catch (Exception exception)
+        {
+            Log.Error($"[STS2Philosophers] SextusOpposedAppearances potion reward failed: {exception}");
+        }
+        state.PotionRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private SextusOpposedAppearancesState? TryRestoreState()

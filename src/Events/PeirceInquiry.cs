@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -72,6 +73,10 @@ public sealed class PeirceInquiry : EventModel
                     Block("The saved PeirceInquiry choice remains blocked for recovery."); return;
                 }
             }
+            if (state.GrantsTestVial && !await EnsureTestVialGrantedAsync())
+            {
+                Block("PeirceInquiry could not verify Test Vial grant on resume."); return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"PeirceInquiry entry failed: {exception}"); }
@@ -109,6 +114,10 @@ public sealed class PeirceInquiry : EventModel
             if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
             {
                 Block($"PeirceInquiry committed choice persistence is unknown: {action}."); return;
+            }
+            if (state.GrantsTestVial && !await EnsureTestVialGrantedAsync())
+            {
+                Block("PeirceInquiry could not grant Test Vial."); return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -150,13 +159,33 @@ public sealed class PeirceInquiry : EventModel
         // AskJames is only offered when a live (unclosed) nested segment already
         // exists; new runs reach James through his own independent second-act room.
         bool jamesAvailable = state.James is { Closed: false };
-        return PeirceInquiryFlow.Options(stage)
+        return PeirceInquiryFlow.Options(state)
             .Where(action => action != PeirceInquiryAction.AskJames || jamesAvailable && !jamesAlreadyMet)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{PeirceInquiryFlow.StageKey(stage)}.options.{PeirceInquiryFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(PeirceInquiryAction action)
+    {
+        if (action == PeirceInquiryAction.AcceptTestVial)
+        {
+            try { return HoverTipFactory.FromRelic<PeirceTestVial>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureTestVialGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<PeirceTestVial>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<SocratesQuestionCup>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<PeirceTestVial>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<PeirceTestVial>()) is not null;
     }
 
     private async Task ChooseJames(PeirceInquiryState expectedState, string expectedInstanceId,

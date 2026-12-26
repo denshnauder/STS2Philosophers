@@ -1,4 +1,6 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
+using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
 using MegaCrit.Sts2.Core.Models;
@@ -71,6 +73,17 @@ public sealed class JamesPragmatism : EventModel
                 Block("The saved JamesPragmatism choice remains blocked for recovery.");
                 return;
             }
+            if (state.GrantsBridgePass && !await EnsureBridgePassGrantedAsync())
+            {
+                Block("JamesPragmatism could not verify Bridge Pass grant on resume.");
+                return;
+            }
+            if (state.NeedsPotionReward && !state.PotionRewardApplied
+                && !await ApplyPotionRewardAsync(run, shared, state))
+            {
+                Block("JamesPragmatism could not apply potion reward on resume.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -119,6 +132,17 @@ public sealed class JamesPragmatism : EventModel
                 Block($"JamesPragmatism committed choice persistence is unknown: {action}.");
                 return;
             }
+            if (state.GrantsBridgePass && !await EnsureBridgePassGrantedAsync())
+            {
+                Block("JamesPragmatism could not grant Bridge Pass.");
+                return;
+            }
+            if (state.NeedsPotionReward && !state.PotionRewardApplied
+                && !await ApplyPotionRewardAsync(run, shared, state))
+            {
+                Block("JamesPragmatism could not apply potion reward.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -153,12 +177,50 @@ public sealed class JamesPragmatism : EventModel
         string instanceId = state.InstanceId;
         JamesPragmatismStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return JamesPragmatismFlow.Options(stage)
+        return JamesPragmatismFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{JamesPragmatismFlow.StageKey(stage)}.options.{JamesPragmatismFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(JamesPragmatismAction action)
+    {
+        if (action == JamesPragmatismAction.AcceptBridgePass)
+        {
+            try { return HoverTipFactory.FromRelic<JamesBridgePass>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureBridgePassGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<JamesBridgePass>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<PeirceTestVial>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SocratesQuestionCup>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<JamesBridgePass>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<JamesBridgePass>()) is not null;
+    }
+
+    private async Task<bool> ApplyPotionRewardAsync(RunState run, PhilosophyRunState shared,
+        JamesPragmatismState state)
+    {
+        if (state.PotionRewardApplied || Owner is null) return true;
+        try
+        {
+            PotionModel potion = PotionFactory.CreateRandomPotionOutOfCombat(Owner, run.Rng.Niche).ToMutable();
+            await PotionCmd.TryToProcure(potion, Owner);
+        }
+        catch (Exception exception)
+        {
+            Log.Error($"[STS2Philosophers] JamesPragmatism potion reward failed: {exception}");
+        }
+        state.PotionRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private JamesPragmatismState? TryRestoreState()

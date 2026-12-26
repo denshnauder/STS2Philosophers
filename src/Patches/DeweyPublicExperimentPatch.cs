@@ -30,6 +30,23 @@ internal static class DeweyPublicExperimentPatch
         DeweyPublicExperimentState? saved = shared.DeweyPublicExperiment;
         DeweyPublicExperiment? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-236: Redesigned Act 3 fixed Dewey after Peirce v2 adoption.
+        if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
+            && shared.PeirceInquiry is { IsRedesigned: true, Closed: true, Adopted: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<PeirceTestVial>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<JamesBridgePass>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<SocratesQuestionCup>()) is not null))
+        {
+            var redesigned = saved is { IsRedesigned: true }
+                ? saved
+                : DeweyPublicExperimentState.CreateRedesigned($"DEWEY_PUBLIC_EXPERIMENT:{run.Rng.Seed}:3");
+            if (!DeweyPublicExperimentFlow.IsRouteConsistent(redesigned, journey)) return null;
+            shared.DeweyPublicExperiment = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Dewey after Peirce.");
+            return canonical;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

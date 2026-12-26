@@ -19,6 +19,22 @@ internal static class DescartesMethodicReconstructionPatch
         DescartesMethodicReconstruction? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         DescartesMethodicReconstructionState? saved = philosophy.DescartesMethodicReconstruction;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-236: Redesigned Act 2 fixed Descartes Finite Reconstruction after Sextus v2 switch.
+        if (FixedEntryScope.Active && run.CurrentActIndex == 1 && run.Players.Count == 1
+            && philosophy.SextusOpposedAppearances is { IsRedesigned: true, Closed: true, SwitchedToDescartes: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<SextusSuspendedScale>()) is not null)
+        {
+            var redesigned = saved is { IsRedesigned: true }
+                ? saved
+                : DescartesMethodicReconstructionState.CreateRedesigned(
+                    $"DESCARTES_METHODIC_RECONSTRUCTION:{run.Rng.Seed}:2");
+            if (!redesigned.IsUsable()) return null;
+            philosophy.DescartesMethodicReconstruction = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Descartes Finite Reconstruction.");
+            return canonical;
+        }
         ActBehaviorState? behavior = philosophy.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         var player = run.Players.Count == 1 ? run.Players[0] : null;
         var currentMapPoint = run.CurrentMapCoord is not null ? run.CurrentMapPoint : null;

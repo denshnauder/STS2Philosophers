@@ -13,6 +13,7 @@ internal enum AnselmProofAction
     None, Accept, Decline, UniqueBeing, UniversalMaximum, QuestionOnly,
     GenericRuleAttacked, DistinctScope, Undecided,
     Publish, Revise, Withdraw, LeaveUnanswered, Close,
+    AcceptBlankProofPage, AcceptUpgrade, AcceptRemove,
 }
 
 internal enum AnselmProofScope { None, UniqueBeing, UniversalMaximum, QuestionOnly }
@@ -22,6 +23,7 @@ internal enum AnselmProofDisposition { None, Published, Revised, Withdrawn, Unan
 internal sealed class AnselmUnfinishedProofState : IJsonOnDeserialized
 {
     public const int QuestionAct = 3;
+    public const int RedesignedVersion = 2;
     // Current production Sextus reserves Question 1 without committing graph edge 012.
     // The later textual inquiry must follow those saved event facts, not invent 012.
     public const string RequiredNodeId = "SOCRATES__KNOWLEDGE_AND_DOUBT__CORE";
@@ -40,10 +42,28 @@ internal sealed class AnselmUnfinishedProofState : IJsonOnDeserialized
     public bool ThirdFixedDeclined { get; set; }
     public bool QuestionReserved { get; set; }
     public bool Closed { get => _closed ?? false; set => _closed = value; }
+    public bool GrantsBlankProofPage { get; set; }
+    public bool NeedsUpgradeReward { get; set; }
+    public bool UpgradeRewardApplied { get; set; }
+    public bool NeedsRemoveReward { get; set; }
+    public bool RemoveRewardApplied { get; set; }
+
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     public static AnselmUnfinishedProofState Create(string instanceId, string pyrrhoInstanceId) => new()
     {
         Version = 1,
+        InstanceId = instanceId,
+        PyrrhoInstanceId = pyrrhoInstanceId,
+        Stage = AnselmProofStage.Invitation,
+        PendingAction = AnselmProofAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
+
+    public static AnselmUnfinishedProofState CreateRedesigned(string instanceId, string pyrrhoInstanceId) => new()
+    {
+        Version = RedesignedVersion,
         InstanceId = instanceId,
         PyrrhoInstanceId = pyrrhoInstanceId,
         Stage = AnselmProofStage.Invitation,
@@ -63,13 +83,40 @@ internal sealed class AnselmUnfinishedProofState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
-        if (Version != 1 || string.IsNullOrWhiteSpace(InstanceId)
+        if (Version is not (1 or RedesignedVersion) || string.IsNullOrWhiteSpace(InstanceId)
             || string.IsNullOrWhiteSpace(PyrrhoInstanceId) || !_closed.HasValue
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || !Enum.IsDefined(OriginalScope) || !Enum.IsDefined(FinalScope)
             || !Enum.IsDefined(Objection)
             || !Enum.IsDefined(Disposition) || ConfirmedActions is null
             || ConfirmedActions.Count > 5) return false;
+        if (IsRedesigned)
+        {
+            AnselmProofStage rStage = AnselmProofStage.Invitation;
+            bool rClosed = false;
+            bool rGrants = false;
+            bool rUpgrade = false;
+            bool rRemove = false;
+            foreach (AnselmProofAction action in ConfirmedActions)
+            {
+                if (rClosed || !AnselmUnfinishedProofFlow.RedesignedOptions(rStage).Contains(action))
+                    return false;
+                if (action == AnselmProofAction.AcceptBlankProofPage) rGrants = true;
+                if (action == AnselmProofAction.AcceptUpgrade) rUpgrade = true;
+                if (action == AnselmProofAction.AcceptRemove) rRemove = true;
+                rClosed = action is AnselmProofAction.Close
+                    or AnselmProofAction.AcceptBlankProofPage
+                    or AnselmProofAction.AcceptUpgrade
+                    or AnselmProofAction.AcceptRemove;
+                rStage = AnselmUnfinishedProofFlow.NextRedesigned(rStage, action);
+            }
+            return Stage == rStage && Closed == rClosed
+                && GrantsBlankProofPage == rGrants
+                && NeedsUpgradeReward == rUpgrade
+                && NeedsRemoveReward == rRemove
+                && (PendingAction == AnselmProofAction.None
+                    || !Closed && AnselmUnfinishedProofFlow.RedesignedOptions(Stage).Contains(PendingAction));
+        }
         AnselmProofStage replay = AnselmProofStage.Invitation;
         AnselmProofScope scope = AnselmProofScope.None;
         AnselmProofScope finalScope = AnselmProofScope.None;
@@ -131,6 +178,35 @@ internal static class AnselmUnfinishedProofFlow
         _ => AnselmProofScope.None,
     };
 
+    public static IReadOnlyList<AnselmProofAction> Options(AnselmUnfinishedProofState state) =>
+        state.IsRedesigned ? RedesignedOptions(state.Stage) : Options(state.Stage);
+
+    public static IReadOnlyList<AnselmProofAction> RedesignedOptions(AnselmProofStage stage) => stage switch
+    {
+        AnselmProofStage.Invitation =>
+            [AnselmProofAction.Publish, AnselmProofAction.Revise,
+                AnselmProofAction.Withdraw, AnselmProofAction.LeaveUnanswered],
+        AnselmProofStage.ResultPublished =>
+            [AnselmProofAction.AcceptBlankProofPage, AnselmProofAction.Close],
+        AnselmProofStage.ResultRevised =>
+            [AnselmProofAction.AcceptUpgrade],
+        AnselmProofStage.ResultWithdrawn =>
+            [AnselmProofAction.AcceptRemove],
+        AnselmProofStage.ResultUnanswered =>
+            [AnselmProofAction.Close],
+        _ => [],
+    };
+
+    public static AnselmProofStage NextRedesigned(AnselmProofStage stage, AnselmProofAction action) =>
+        (stage, action) switch
+        {
+            (AnselmProofStage.Invitation, AnselmProofAction.Publish) => AnselmProofStage.ResultPublished,
+            (AnselmProofStage.Invitation, AnselmProofAction.Revise) => AnselmProofStage.ResultRevised,
+            (AnselmProofStage.Invitation, AnselmProofAction.Withdraw) => AnselmProofStage.ResultWithdrawn,
+            (AnselmProofStage.Invitation, AnselmProofAction.LeaveUnanswered) => AnselmProofStage.ResultUnanswered,
+            _ => stage,
+        };
+
     public static IReadOnlyList<AnselmProofAction> Options(AnselmProofStage stage) => stage switch
     {
         AnselmProofStage.Invitation => [AnselmProofAction.Accept, AnselmProofAction.Decline],
@@ -161,24 +237,29 @@ internal static class AnselmUnfinishedProofFlow
         };
 
     public static bool IsRouteConsistent(AnselmUnfinishedProofState state,
-        WesternJourneyState journey, PyrrhoReportedCrossingState pyrrho) =>
-        state.IsUsable() && pyrrho.IsUsable() && pyrrho.Closed
-        && state.PyrrhoInstanceId == pyrrho.InstanceId
-        && journey.CurrentNodeId == AnselmUnfinishedProofState.RequiredNodeId
-        && journey.ResolvedQuestionActs.Contains(1)
-        && journey.ResolvedQuestionActs.Contains(2)
-        && journey.DeclinedFixedActs.Contains(2)
-        && (state.ThirdFixedDeclined
-            ? journey.LastFixedAct == 3 && journey.DeclinedFixedActs.Contains(3)
-                && journey.ResolvedQuestionActs.Contains(3)
-                && journey.RetainedEnding == (state.Disposition != AnselmProofDisposition.None)
-            : journey.LastFixedAct >= 2 && !journey.DeclinedFixedActs.Contains(3)
-                && !journey.ResolvedQuestionActs.Contains(3) && !journey.RetainedEnding);
+        WesternJourneyState journey, PyrrhoReportedCrossingState pyrrho)
+    {
+        if (!state.IsUsable() || !pyrrho.IsUsable() || !pyrrho.Closed
+            || state.PyrrhoInstanceId != pyrrho.InstanceId)
+            return false;
+        if (state.IsRedesigned)
+            return pyrrho.CompletedCrossing;
+        return journey.CurrentNodeId == AnselmUnfinishedProofState.RequiredNodeId
+            && journey.ResolvedQuestionActs.Contains(1)
+            && journey.ResolvedQuestionActs.Contains(2)
+            && journey.DeclinedFixedActs.Contains(2)
+            && (state.ThirdFixedDeclined
+                ? journey.LastFixedAct == 3 && journey.DeclinedFixedActs.Contains(3)
+                    && journey.ResolvedQuestionActs.Contains(3)
+                    && journey.RetainedEnding == (state.Disposition != AnselmProofDisposition.None)
+                : journey.LastFixedAct >= 2 && !journey.DeclinedFixedActs.Contains(3)
+                    && !journey.ResolvedQuestionActs.Contains(3) && !journey.RetainedEnding);
+    }
 
     public static bool TryPrepare(AnselmUnfinishedProofState state, AnselmProofAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != AnselmProofAction.None
-            || !Options(state.Stage).Contains(action)) return false;
+            || !Options(state).Contains(action)) return false;
         state.PendingAction = action;
         return true;
     }
@@ -189,6 +270,20 @@ internal static class AnselmUnfinishedProofFlow
         if (!IsRouteConsistent(state, journey, pyrrho) || state.PendingAction == AnselmProofAction.None)
             return false;
         AnselmProofAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            state.Stage = NextRedesigned(state.Stage, action);
+            if (action == AnselmProofAction.AcceptBlankProofPage) state.GrantsBlankProofPage = true;
+            if (action == AnselmProofAction.AcceptUpgrade) state.NeedsUpgradeReward = true;
+            if (action == AnselmProofAction.AcceptRemove) state.NeedsRemoveReward = true;
+            state.Closed = action is AnselmProofAction.Close
+                or AnselmProofAction.AcceptBlankProofPage
+                or AnselmProofAction.AcceptUpgrade
+                or AnselmProofAction.AcceptRemove;
+            state.ConfirmedActions.Add(action);
+            state.PendingAction = AnselmProofAction.None;
+            return IsRouteConsistent(state, journey, pyrrho);
+        }
         if (action == AnselmProofAction.Accept
             && (!graph.TryDecline(journey, "Fixed", 3)
                 || !graph.TryReserveQuestion(journey, 3))) return false;
@@ -233,11 +328,13 @@ internal static class AnselmUnfinishedProofFlow
     public static string StageKey(AnselmProofStage stage) => UpperSnake(stage.ToString());
     public static string ActionKey(AnselmProofAction action) => UpperSnake(action.ToString());
     public static string DescriptionKey(AnselmUnfinishedProofState state) =>
-        state.Stage is AnselmProofStage.Decision or >= AnselmProofStage.ResultPublished
-            ? $"{StageKey(state.Stage)}_{UpperSnake(state.OriginalScope.ToString())}_{UpperSnake(state.Objection.ToString())}"
-            : state.Stage == AnselmProofStage.Objection
-                ? $"OBJECTION_{UpperSnake(state.OriginalScope.ToString())}"
-            : StageKey(state.Stage);
+        state.IsRedesigned
+            ? StageKey(state.Stage)
+            : state.Stage is AnselmProofStage.Decision or >= AnselmProofStage.ResultPublished
+                ? $"{StageKey(state.Stage)}_{UpperSnake(state.OriginalScope.ToString())}_{UpperSnake(state.Objection.ToString())}"
+                : state.Stage == AnselmProofStage.Objection
+                    ? $"OBJECTION_{UpperSnake(state.OriginalScope.ToString())}"
+                : StageKey(state.Stage);
 
     private static string UpperSnake(string value) => string.Concat(value.SelectMany((character, index) =>
         index > 0 && char.IsUpper(character) ? new[] { '_', character } : new[] { char.ToUpperInvariant(character) }));

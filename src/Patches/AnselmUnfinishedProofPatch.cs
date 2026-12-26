@@ -14,15 +14,19 @@ internal static class AnselmUnfinishedProofPatch
         RunManager manager = RunManager.Instance;
         if (!NativeQuestionNodeEvents.IsEntry(run)) return null;
         if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null) return null;
-        var player = run.Players[0];
-        if (player.GetRelicById(ModelDb.GetId<SocratesQuestionCup>()) is not SocratesQuestionCup { CanOfferNativeQuestion: true } carrier
-            || shared.CurrentDoctrine?.DoctrineId != carrier.Id.Entry) return null;
         WesternJourneyState? journey = shared.WesternJourney;
         PyrrhoReportedCrossingState? pyrrho = shared.PyrrhoReportedCrossing;
         AnselmUnfinishedProofState? saved = shared.AnselmUnfinishedProof;
         if (saved is null || saved.Closed || !saved.IsUsable()) return null;
         AnselmUnfinishedProof? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved.IsRedesigned
+            && journey is not null && pyrrho is not null
+            && AnselmUnfinishedProofFlow.IsRouteConsistent(saved, journey, pyrrho))
+            return canonical;
+        var player = run.Players[0];
+        if (player.GetRelicById(ModelDb.GetId<SocratesQuestionCup>()) is not SocratesQuestionCup { CanOfferNativeQuestion: true } carrier
+            || shared.CurrentDoctrine?.DoctrineId != carrier.Id.Entry) return null;
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         bool pyrrhoConsistent = journey is not null && pyrrho is not null
             && shared.SextusOpposedAppearances is { } sextus
@@ -54,6 +58,33 @@ internal static class AnselmUnfinishedProofPatch
         if (!AnselmUnfinishedProofTriggerPolicy.ShouldInsert(context)) return null;
 
 
+        return canonical;
+    }
+
+    internal static EventModel? TrySelectNative(RunState run)
+    {
+        if (FixedEntryScope.Active || !NativeQuestionNodeEvents.IsEntry(run)
+            || run.Players.Count != 1 || run.CurrentActIndex != 2)
+            return null;
+        if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null)
+            return null;
+        if (shared.WesternJourney is not { } journey
+            || shared.PyrrhoReportedCrossing is not { IsRedesigned: true, Closed: true, CompletedCrossing: true } pyrrho
+            || (run.Players[0].GetRelicById(ModelDb.GetId<SextusSuspendedScale>()) is null
+                && run.Players[0].GetRelicById(ModelDb.GetId<PyrrhoBridgeStaff>()) is null))
+            return null;
+        AnselmUnfinishedProof? canonical = TryGetCanonicalEvent();
+        if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        AnselmUnfinishedProofState? saved = shared.AnselmUnfinishedProof;
+        if (saved is { Closed: true }) return null;
+        var candidate = saved is { IsRedesigned: true }
+            ? saved
+            : AnselmUnfinishedProofState.CreateRedesigned(
+                $"ANSELM_UNFINISHED_PROOF:{run.Rng.Seed}:{AnselmUnfinishedProofState.QuestionAct}",
+                pyrrho.InstanceId);
+        if (!AnselmUnfinishedProofFlow.IsRouteConsistent(candidate, journey, pyrrho)) return null;
+        shared.AnselmUnfinishedProof = candidate;
+        Log.Info("[STS2Philosophers] Presenting redesigned Act 3 ? Anselm after Pyrrho crossing.");
         return canonical;
     }
 

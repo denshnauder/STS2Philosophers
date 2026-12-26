@@ -1,4 +1,5 @@
 using MegaCrit.Sts2.Core.Logging;
+using MegaCrit.Sts2.Core.Map;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Runs;
 
@@ -24,6 +25,7 @@ internal static class SextusOpposedAppearancesPatch
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         SextusOpposedAppearancesState? saved = philosophy.SextusOpposedAppearances;
         if (saved is null || saved.Closed || !saved.IsUsable()) return null;
+        if (saved.IsRedesigned) return canonical;
         if (journey is null || journey.RetainedEnding || journey.LastFixedAct != 1
             || journey.CurrentNodeId != SextusOpposedAppearancesState.RequiredNodeId
             || !journey.ResolvedQuestionActs.Contains(1)) return null;
@@ -48,6 +50,32 @@ internal static class SextusOpposedAppearancesPatch
         if (!SextusOpposedAppearancesTriggerPolicy.ShouldInsert(context)) return null;
 
 
+        return canonical;
+    }
+
+    internal static EventModel? TrySelectNative(RunState run)
+    {
+        if (FixedEntryScope.Active || !NativeQuestionNodeEvents.IsEntry(run)
+            || run.Players.Count != 1 || run.CurrentActIndex != 0)
+            return null;
+        if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null)
+            return null;
+        if (run.Players[0].GetRelicById(ModelDb.GetId<SocratesQuestionCup>()) is not SocratesQuestionCup cup
+            || cup.ResolveVariant() != SocratesCupVariant.Revise)
+            return null;
+        bool hasFork = run.CurrentMapPoint is not null
+            && MapTravel.GetTravelablePointsFrom(run, run.CurrentMapPoint).Take(2).Count() == 2;
+        if (!hasFork) return null;
+        SextusOpposedAppearances? canonical = TryGetCanonicalEvent();
+        if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        SextusOpposedAppearancesState? saved = shared.SextusOpposedAppearances;
+        if (saved is { Closed: true }) return null;
+        var candidate = saved is { IsRedesigned: true }
+            ? saved
+            : SextusOpposedAppearancesState.CreateRedesigned($"SEXTUS_OPPOSED_APPEARANCES:{run.Rng.Seed}:1");
+        if (!candidate.IsUsable()) return null;
+        shared.SextusOpposedAppearances = candidate;
+        Log.Info("[STS2Philosophers] Presenting redesigned Act 1 ? Sextus at a map fork.");
         return canonical;
     }
 
