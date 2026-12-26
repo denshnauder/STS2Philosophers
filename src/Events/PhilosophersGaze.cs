@@ -294,6 +294,26 @@ public sealed partial class PhilosophersGaze : EventModel
                 await ObtainWesternEntry("ARISTOTLE", "LANGUAGE_AND_MEANING",
                     "STRUCTURE_AND_EXCLUSION", PhilosophersGazePage.ARISTOTLE_TABLET_D_RESULT);
                 break;
+            case PhilosophersGazeEffect.ObtainRousseauStoneEquality:
+                await ObtainWesternEntry("ROUSSEAU", "HISTORY_AND_POWER",
+                    "EDUCATION_AND_SITUATION", PhilosophersGazePage.ROUSSEAU_STONE_B_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainRousseauStoneLabor:
+                await ObtainWesternEntry("ROUSSEAU", "HISTORY_AND_POWER",
+                    "SOCIAL_CRITIQUE", PhilosophersGazePage.ROUSSEAU_STONE_C_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainRousseauStoneIconoclast:
+                await ObtainWesternEntry("ROUSSEAU", "HISTORY_AND_POWER",
+                    "GENEALOGY_AND_POWER", PhilosophersGazePage.ROUSSEAU_STONE_D_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainRousseauStoneEmpirical:
+                await ObtainWesternEntry("ROUSSEAU", "HISTORY_AND_POWER",
+                    "EMPIRICAL_INDUCTION", PhilosophersGazePage.ROUSSEAU_STONE_E_RESULT);
+                break;
+            case PhilosophersGazeEffect.ObtainRousseauStonePreparedness:
+                await ObtainWesternEntry("ROUSSEAU", "HISTORY_AND_POWER",
+                    "FORTUNE_AND_VIRTUE", PhilosophersGazePage.ROUSSEAU_STONE_F_RESULT);
+                break;
             case PhilosophersGazeEffect.ReplaceWithMengziXiongZhang:
                 await AcceptMengziXiongZhang();
                 break;

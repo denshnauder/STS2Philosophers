@@ -291,5 +291,6 @@
     <Compile Include="..\..\src\Relics\Saussure\SaussureContrastTypeState.cs" Link="SaussureContrastTypeState.cs" />
     <Compile Include="..\..\src\Relics\LeviStrauss\LeviStraussWovenSplineState.cs" Link="LeviStraussWovenSplineState.cs" />
     <Compile Include="..\..\src\Relics\Derrida\DerridaMarginPencilState.cs" Link="DerridaMarginPencilState.cs" />
+    <Compile Include="..\..\src\Relics\Rousseau\RousseauUncarvedStoneState.cs" Link="RousseauUncarvedStoneState.cs" />
   </ItemGroup>
 </Project>

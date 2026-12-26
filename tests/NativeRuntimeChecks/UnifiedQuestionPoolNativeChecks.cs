@@ -190,6 +190,7 @@ internal static class UnifiedQuestionPoolNativeChecks
             await CheckAristotleBLineAsync();
             await CheckAristotleCLineAsync();
             await CheckAristotleDLineAsync();
+            await CheckRousseauStoneVariantsAsync();
 
             Console.WriteLine("Unified question pool native checks passed (ENC-205): 0/1/2 philosophy candidates with V vanilla events, exact 1/(V+P) slot positions, zero side effects when listed or when vanilla wins, Plato Division Montesquieu+Zeno coexistence and post-resolution exclusion, fixed ancient event exclusion (Han Fei / Act 2 fixed), open-event reload without reroll, seed determinism without native RNG mutation, and non-event room preservation.");
         }
@@ -3611,6 +3612,115 @@ internal static class UnifiedQuestionPoolNativeChecks
             Check(f.PlayerState.DrawPile.Cards.Count >= 2 && ReferenceEquals(f.PlayerState.DrawPile.Cards[^1], bottom)
                 && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.ThornsPower>() == 6,
                 "DerridaMarginPencil must move last played card to bottom of draw pile and grant 6 Thorns.");
+        }
+    }
+
+    private static async Task CheckRousseauStoneVariantsAsync()
+    {
+        ModelDb.Inject(typeof(RousseauUncarvedStone));
+        ModelDb.Inject(typeof(MegaCrit.Sts2.Core.Models.Powers.VulnerablePower));
+
+        var ctx = new MegaCrit.Sts2.Core.GameActions.Multiplayer.BlockingPlayerChoiceContext();
+
+        // 1. Equality: |Draw - Discard| <= 3 -> draw 1 + 4 Plating
+        {
+            var f = NewCombatFixture();
+            var stone = (RousseauUncarvedStone)ModelDb.Relic<RousseauUncarvedStone>().ToMutable();
+            Put(stone, "StoneVariantPayload", "equality");
+            Put(stone, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { stone });
+            await stone.BeforeCombatStart();
+            await stone.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+
+            CardModel d1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel d2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(d1, silent: true);
+            f.PlayerState.DrawPile.AddInternal(d2, silent: true);
+            int handBefore = f.PlayerState.Hand.Cards.Count;
+            await stone.AfterPlayerTurnStart(ctx, f.Player);
+            Check(f.PlayerState.Hand.Cards.Count == handBefore + 1
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.PlatingPower>() == 4,
+                "Rousseau Equality must draw 1 and grant 4 Plating when |Draw - Discard| <= 3.");
+        }
+
+        // 2. Labor: 0 energy at turn end -> next turn 5 Vigor + 5 Stretch
+        {
+            var f = NewCombatFixture();
+            var stone = (RousseauUncarvedStone)ModelDb.Relic<RousseauUncarvedStone>().ToMutable();
+            Put(stone, "StoneVariantPayload", "labor");
+            Put(stone, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { stone });
+            await stone.BeforeCombatStart();
+            await stone.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            f.PlayerState.Energy = 0;
+            await stone.AfterSideTurnEnd(ctx, CombatSide.Player, [f.Player.Creature]);
+            await stone.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            await stone.AfterPlayerTurnStart(ctx, f.Player);
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VigorPower>() == 5
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.StretchPower>() == 5,
+                "Rousseau Labor must grant 5 Vigor + 5 Stretch next turn when ending turn with 0 Energy.");
+        }
+
+        // 3. Iconoclast: first 2+ cost card -> 1 Vulnerable to all enemies + 4 Thorns
+        {
+            var f = NewCombatFixture();
+            var stone = (RousseauUncarvedStone)ModelDb.Relic<RousseauUncarvedStone>().ToMutable();
+            Put(stone, "StoneVariantPayload", "iconoclast");
+            Put(stone, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { stone });
+            await stone.BeforeCombatStart();
+            await stone.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            CardModel bash = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.Bash))), f.Player);
+            await stone.AfterCardPlayed(ctx, new CardPlay
+            {
+                Card = bash, Player = f.Player, Target = f.Enemy, ResultPile = PileType.Discard,
+                Resources = new ResourceInfo { EnergySpent = 2, EnergyValue = 2, StarsSpent = 0, StarValue = 0 },
+                IsAutoPlay = false, PlayIndex = 0, PlayCount = 1,
+            });
+            Check(f.Enemy.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.VulnerablePower>() == 1
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.ThornsPower>() == 4,
+                "Rousseau Iconoclast must apply 1 Vulnerable to all enemies and grant 4 Thorns on first 2+ cost card.");
+        }
+
+        // 4. Empirical: before draw inspect top 2, discard 1 -> 1 Regen
+        {
+            var f = NewCombatFixture();
+            var stone = (RousseauUncarvedStone)ModelDb.Relic<RousseauUncarvedStone>().ToMutable();
+            Put(stone, "StoneVariantPayload", "empirical");
+            Put(stone, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { stone });
+            await stone.BeforeCombatStart();
+            await stone.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            CardModel c1 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.StrikeIronclad))), f.Player);
+            CardModel c2 = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.DrawPile.AddInternal(c1, silent: true);
+            f.PlayerState.DrawPile.AddInternal(c2, silent: true);
+            var method = typeof(RousseauUncarvedStone).GetMethod("HandleEmpiricalInspectAsync", Methods)!;
+            CardModel? discarded = await (Task<CardModel?>)method.Invoke(stone, [ctx, f.Player, c1, false])!;
+            Check(ReferenceEquals(discarded, c1) && f.PlayerState.DiscardPile.Cards.Contains(c1)
+                && f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.RegenPower>() == 1,
+                "Rousseau Empirical must discard 1 of top 2 cards and grant 1 Regen.");
+        }
+
+        // 5. Preparedness: combat start 1 Buffer + 6 Block; end turn retain 1 Skill
+        {
+            var f = NewCombatFixture();
+            var stone = (RousseauUncarvedStone)ModelDb.Relic<RousseauUncarvedStone>().ToMutable();
+            Put(stone, "StoneVariantPayload", "preparedness");
+            Put(stone, "Owner", f.Player);
+            Set(f.Player, "_relics", new List<RelicModel> { stone });
+            await stone.BeforeCombatStart();
+            await stone.BeforeSideTurnStart(ctx, CombatSide.Player, [f.Player.Creature], f.Combat);
+            await stone.AfterPlayerTurnStart(ctx, f.Player);
+            Check(f.Player.Creature.GetPowerAmount<MegaCrit.Sts2.Core.Models.Powers.BufferPower>() == 1
+                && f.Player.Creature.Block == 6,
+                "Rousseau Preparedness must grant 1 Buffer and 6 Block at combat start.");
+            CardModel defend = f.Combat.CreateCard(ModelDb.GetById<CardModel>(ModelDb.GetId(typeof(MegaCrit.Sts2.Core.Models.Cards.DefendIronclad))), f.Player);
+            f.PlayerState.Hand.AddInternal(defend, silent: true);
+            var retainMethod = typeof(RousseauUncarvedStone).GetMethod("HandlePreparednessRetainAsync", Methods)!;
+            CardModel? retained = await (Task<CardModel?>)retainMethod.Invoke(stone, [ctx, f.Player, defend, false])!;
+            Check(ReferenceEquals(retained, defend) && defend.ShouldRetainThisTurn,
+                "Rousseau Preparedness must retain chosen Skill until next turn.");
         }
     }
 }

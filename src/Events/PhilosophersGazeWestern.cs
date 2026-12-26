@@ -62,6 +62,11 @@ public sealed partial class PhilosophersGaze
             return ShowEastPage(PhilosophersGazePage.ARISTOTLE_A);
         }
 
+        if (thinkerId == "ROUSSEAU")
+        {
+            return ShowEastPage(PhilosophersGazePage.ROUSSEAU_A);
+        }
+
         List<EventOption> options = [];
         foreach (WesternProblem problem in WesternRouteCatalog.Problems.Where(p => p.EntryThinkerId == thinkerId))
         {
@@ -128,6 +133,16 @@ public sealed partial class PhilosophersGaze
                     "LANGUAGE_DIAGRAM" => AristotleTabletVariant.Diagram,
                     "STRUCTURE_AND_EXCLUSION" => AristotleTabletVariant.Contrast,
                     _ => AristotleTabletVariant.None,
+                });
+            if (owned is RousseauUncarvedStone stone)
+                stone.ConfigureVariant(routeId switch
+                {
+                    "EDUCATION_AND_SITUATION" => RousseauStoneVariant.Equality,
+                    "SOCIAL_CRITIQUE" => RousseauStoneVariant.Labor,
+                    "GENEALOGY_AND_POWER" => RousseauStoneVariant.Iconoclast,
+                    "EMPIRICAL_INDUCTION" => RousseauStoneVariant.Empirical,
+                    "FORTUNE_AND_VIRTUE" => RousseauStoneVariant.Preparedness,
+                    _ => RousseauStoneVariant.None,
                 });
             if (!WesternEntryPolicy.RecordObtained(state, candidates, thinkerId, problemId, relic.Id.Entry, routeId)) return;
             SetEventFinished(resultPage is { } page
