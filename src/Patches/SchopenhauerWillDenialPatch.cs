@@ -33,13 +33,28 @@ internal static class SchopenhauerWillDenialPatch
         {
             SchopenhauerWillDenial? fixedCanonical = TryGetCanonicalEvent();
             if (fixedCanonical is null || run.VisitedEventIds.Contains(fixedCanonical.Id)
-                || journey is null || run.CurrentActIndex != 1
-                || journey.CurrentNodeId != SchopenhauerWillDenialState.FixedSourceNodeId
+                || journey is null || run.CurrentActIndex != 1) return null;
+            SchopenhauerWillDenialState? fixedSaved = shared.SchopenhauerWillDenial;
+            if (fixedSaved is { Closed: true }) return null;
+
+            // ENC-236: Redesigned Act 2 fixed Schopenhauer after Socrates Motive weight.
+            if (run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is SocratesBalanceWeight weight
+                && weight.ResolveVariant() == SocratesWeightVariant.Motive)
+            {
+                var redesigned = fixedSaved is { IsRedesigned: true }
+                    ? fixedSaved
+                    : SchopenhauerWillDenialState.CreateRedesigned($"SCHOPENHAUER_WILL_DENIAL:{run.Rng.Seed}:2");
+                if (!SchopenhauerWillDenialFlow.IsRouteConsistent(redesigned, journey, null)) return null;
+                shared.SchopenhauerWillDenial = redesigned;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Schopenhauer after Socrates Motive weight.");
+                return fixedCanonical;
+            }
+
+            if (journey.CurrentNodeId != SchopenhauerWillDenialState.FixedSourceNodeId
                 || journey.LastFixedAct != 2
                 || !WesternRouteGraph.LoadEmbedded().GetEligibleEdges(journey, "Fixed")
                     .Any(edge => edge.EdgeId == SchopenhauerWillDenialState.FixedCompletionEdgeId)) return null;
-            SchopenhauerWillDenialState? fixedSaved = shared.SchopenhauerWillDenial;
-            if (fixedSaved is { Closed: true } || fixedSaved is not null && !fixedSaved.IsUsable()) return null;
+            if (fixedSaved is not null && !fixedSaved.IsUsable()) return null;
             var fixedCandidate = fixedSaved is { FixedMode: true } ? fixedSaved
                 : SchopenhauerWillDenialState.CreateAt(
                     $"SCHOPENHAUER_WILL_DENIAL:{run.Rng.Seed}:2", string.Empty, 2, fixedMode: true);

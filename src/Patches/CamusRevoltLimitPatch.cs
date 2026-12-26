@@ -31,6 +31,24 @@ internal static class CamusRevoltLimitPatch
         CamusRevoltLimit? canonical = TryGetCanonicalEvent();
         if (journey is null || canonical is null || run.VisitedEventIds.Contains(canonical.Id)
             || journey.RetainedEnding) return null;
+
+        // ENC-236: Redesigned Act 3 ? Camus after Nietzsche Act 3 adoption.
+        if (!FixedEntryScope.Active
+            && shared.NietzscheRevaluation is { OpensCamusAct3: true }
+            && (run.Players[0].GetRelicById(ModelDb.GetId<NietzscheRecarvedPriceTag>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<SchopenhauerReturnReceipt>()) is not null
+                || run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not null))
+        {
+            CamusRevoltLimitState? savedV2 = shared.CamusRevoltLimit;
+            if (savedV2 is { Closed: true }) return null;
+            var redesigned = savedV2 is { IsRedesigned: true }
+                ? savedV2
+                : CamusRevoltLimitState.CreateRedesigned($"CAMUS_REVOLT_LIMIT:{run.Rng.Seed}:3");
+            if (!CamusRevoltLimitFlow.IsRouteConsistent(redesigned, journey)) return null;
+            shared.CamusRevoltLimit = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 ? Camus after Nietzsche.");
+            return canonical;
+        }
         bool afterNietzsche = journey.CurrentNodeId == CamusRevoltLimitState.NietzscheSourceNodeId;
         string hostNode = afterNietzsche
             ? CamusRevoltLimitState.NietzscheSourceNodeId : CamusRevoltLimitState.SourceNodeId;

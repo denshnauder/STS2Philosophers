@@ -30,6 +30,37 @@ internal static class SartreExistencePatch
         SartreExistenceState? saved = shared.SartreExistence;
         SartreExistence? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-236: Redesigned Act 2 fixed Sartre (after Act 1 ? Kierkegaard) and Act 3 fixed Sartre (after Act 2 Kierkegaard).
+        if (fixedEntry && journey is not null)
+        {
+            if (run.CurrentActIndex == 1
+                && shared.KierkegaardFaith is { IsRedesigned: true, EarlySwitchToSartreAct2: true, Closed: true }
+                && run.Players[0].GetRelicById(ModelDb.GetId<KierkegaardBridgeVoucher>()) is not null)
+            {
+                var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
+                    ? saved
+                    : SartreExistenceState.CreateRedesignedAct2($"SARTRE_EXISTENCE:{run.Rng.Seed}:2");
+                if (!SartreExistenceFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.SartreExistence = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Sartre after Act 1 ? Kierkegaard.");
+                return canonical;
+            }
+            if (run.CurrentActIndex == 2
+                && shared.KierkegaardFaith is { IsRedesigned: true, OpensSartreAct3: true, Closed: true }
+                && (run.Players[0].GetRelicById(ModelDb.GetId<KierkegaardBridgeVoucher>()) is not null
+                    || run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not null))
+            {
+                var act3 = saved is { IsRedesigned: true, ActIndex: 3 }
+                    ? saved
+                    : SartreExistenceState.CreateRedesignedAct3($"SARTRE_EXISTENCE:{run.Rng.Seed}:3");
+                if (!SartreExistenceFlow.IsRouteConsistent(act3, journey)) return null;
+                shared.SartreExistence = act3;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Sartre after Act 2 Kierkegaard.");
+                return canonical;
+            }
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

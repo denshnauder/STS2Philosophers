@@ -161,6 +161,7 @@ internal static class NativeQuestionNodeEvents
         or ParmenidesFixedCup or DemocritusVoidBoard or EmpedoclesFourRootsBox or EpicurusBreadKnife or AnaxagorasMixtureVial
         or CopernicusHeliocentricAstrolabe or GalileoInclinedRuler or NewtonTideRuler or PopperFalsificationCard
         or PeirceTestVial or JamesBridgePass or DeweyTrialCharter or SextusSuspendedScale or PyrrhoBridgeStaff or AnselmBlankProofPage
+        or SchopenhauerReturnReceipt or CamusDetentionFragment or KierkegaardBridgeVoucher or SartreUnsignedPass
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;

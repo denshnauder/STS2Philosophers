@@ -13,6 +13,11 @@ internal enum NietzscheRevaluationStage
     RedesignedAct2B,
     RedesignedAct2C,
     RedesignedAct2D,
+    // ENC-236 redesigned Act 3 fixed (4 pages) after Schopenhauer.
+    RedesignedAct3A,
+    RedesignedAct3B,
+    RedesignedAct3C,
+    RedesignedAct3D,
 }
 internal enum NietzscheRevaluationAction
 {
@@ -30,6 +35,13 @@ internal enum NietzscheRevaluationAction
     ConfirmAct2TraceGenealogy,
     ConfirmAct2FarewellFromC,
     ConfirmAct2FarewellFromD,
+    ChooseAct3Revalue,
+    ChooseAct3Genealogy,
+    ChooseAct3KeepLaw,
+    ConfirmAct3PriceTag,
+    ConfirmAct3DeclineFromB,
+    ConfirmAct3Genealogy,
+    ConfirmAct3DeclineFromD,
 }
 internal enum NietzscheRevaluationStandard { None, Revaluation, Genealogy, Rousseauvian }
 
@@ -63,7 +75,14 @@ internal sealed class NietzscheRevaluationState : IJsonOnDeserialized
     [JsonIgnore]
     public bool GrantsPriceTag => IsRedesigned && Closed && EdgeCommitted && ConfirmedActions is not null
         && (ConfirmedActions.Contains(NietzscheRevaluationAction.ConfirmAct1PriceTag)
-            || ConfirmedActions.Contains(NietzscheRevaluationAction.ConfirmAct2PriceTag));
+            || ConfirmedActions.Contains(NietzscheRevaluationAction.ConfirmAct2PriceTag)
+            || ConfirmedActions.Contains(NietzscheRevaluationAction.ConfirmAct3PriceTag));
+
+    [JsonIgnore]
+    public bool OpensCamusAct3 => IsRedesigned && ActIndex == 3 && Closed && EdgeCommitted
+        && ConfirmedActions is not null
+        && (ConfirmedActions.Contains(NietzscheRevaluationAction.ConfirmAct3PriceTag)
+            || ConfirmedActions.Contains(NietzscheRevaluationAction.ConfirmAct3Genealogy));
 
     [JsonIgnore]
     public bool OpensFoucaultAct2 => IsRedesigned && ActIndex == 1 && Closed && EdgeCommitted
@@ -107,6 +126,19 @@ internal sealed class NietzscheRevaluationState : IJsonOnDeserialized
         Closed = false,
     };
 
+    public static NietzscheRevaluationState CreateRedesignedAct3(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 3,
+        EdgeId = "WESTERN_EDGE_151",
+        RoutePlaced = true,
+        Stage = NietzscheRevaluationStage.RedesignedAct3A,
+        PendingAction = NietzscheRevaluationAction.None,
+        ConfirmedActions = [],
+        Closed = false,
+    };
+
     public void NormalizeAfterLoad()
     {
         InstanceId ??= string.Empty;
@@ -121,7 +153,7 @@ internal sealed class NietzscheRevaluationState : IJsonOnDeserialized
     {
         if (IsRedesigned)
         {
-            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is < 1 or > 2
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is < 1 or > 3
                 || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
                 || ConfirmedActions is null || ConfirmedActions.Count > 2
                 || ConfirmedActions.Any(action => !Enum.IsDefined(action))
@@ -129,9 +161,12 @@ internal sealed class NietzscheRevaluationState : IJsonOnDeserialized
                 || PendingAction != NietzscheRevaluationAction.None
                     && !NietzscheRevaluationFlow.Options(Stage).Contains(PendingAction))
                 return false;
-            NietzscheRevaluationState replay = ActIndex == 1
-                ? CreateRedesignedAct1(InstanceId)
-                : CreateRedesignedAct2(InstanceId);
+            NietzscheRevaluationState replay = ActIndex switch
+            {
+                1 => CreateRedesignedAct1(InstanceId),
+                2 => CreateRedesignedAct2(InstanceId),
+                _ => CreateRedesignedAct3(InstanceId),
+            };
             foreach (NietzscheRevaluationAction action in ConfirmedActions)
             {
                 if (replay.Closed || !NietzscheRevaluationFlow.Options(replay.Stage).Contains(action)) return false;
@@ -181,6 +216,14 @@ internal static class NietzscheRevaluationFlow
             [NietzscheRevaluationAction.ConfirmAct2TraceGenealogy, NietzscheRevaluationAction.ConfirmAct2FarewellFromC],
         NietzscheRevaluationStage.RedesignedAct2D =>
             [NietzscheRevaluationAction.ConfirmAct2FarewellFromD],
+        NietzscheRevaluationStage.RedesignedAct3A =>
+            [NietzscheRevaluationAction.ChooseAct3Revalue, NietzscheRevaluationAction.ChooseAct3Genealogy, NietzscheRevaluationAction.ChooseAct3KeepLaw],
+        NietzscheRevaluationStage.RedesignedAct3B =>
+            [NietzscheRevaluationAction.ConfirmAct3PriceTag, NietzscheRevaluationAction.ConfirmAct3DeclineFromB],
+        NietzscheRevaluationStage.RedesignedAct3C =>
+            [NietzscheRevaluationAction.ConfirmAct3Genealogy],
+        NietzscheRevaluationStage.RedesignedAct3D =>
+            [NietzscheRevaluationAction.ConfirmAct3DeclineFromD],
         _ => [],
     };
 
@@ -252,6 +295,30 @@ internal static class NietzscheRevaluationFlow
             case NietzscheRevaluationAction.ConfirmAct2FarewellFromB:
             case NietzscheRevaluationAction.ConfirmAct2FarewellFromC:
             case NietzscheRevaluationAction.ConfirmAct2FarewellFromD:
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
+            case NietzscheRevaluationAction.ChooseAct3Revalue:
+                state.Stage = NietzscheRevaluationStage.RedesignedAct3B;
+                break;
+            case NietzscheRevaluationAction.ChooseAct3Genealogy:
+                state.Stage = NietzscheRevaluationStage.RedesignedAct3C;
+                break;
+            case NietzscheRevaluationAction.ChooseAct3KeepLaw:
+                state.Stage = NietzscheRevaluationStage.RedesignedAct3D;
+                break;
+            case NietzscheRevaluationAction.ConfirmAct3PriceTag:
+                state.Standard = NietzscheRevaluationStandard.Revaluation;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case NietzscheRevaluationAction.ConfirmAct3Genealogy:
+                state.Standard = NietzscheRevaluationStandard.Genealogy;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case NietzscheRevaluationAction.ConfirmAct3DeclineFromB:
+            case NietzscheRevaluationAction.ConfirmAct3DeclineFromD:
                 state.FixedDeclined = true;
                 state.Closed = true;
                 break;

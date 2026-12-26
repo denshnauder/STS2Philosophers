@@ -453,5 +453,20 @@
   "PYRRHO_BRIDGE_STAFF.flavor": "不作独断，只照眼前显现的稳妥迈步。",
   "ANSELM_BLANK_PROOF_PAGE.title": "空白证页",
   "ANSELM_BLANK_PROOF_PAGE.description": "每场战斗开始时获得1点能量、1层缓冲，并从3张随机稀有牌中选择1张以0费加入手中。",
-  "ANSELM_BLANK_PROOF_PAGE.flavor": "信仰寻求理解，理解既明，便当坦然昭告。"
+  "ANSELM_BLANK_PROOF_PAGE.flavor": "信仰寻求理解，理解既明，便当坦然昭告。",
+  "SCHOPENHAUER_RETURN_RECEIPT.title": "退货凭单",
+  "SCHOPENHAUER_RETURN_RECEIPT.description": "每回合结束时，若你本回合未打出攻击牌，获得2层再生与6层覆甲；每当你受到来自敌方的伤害时，对攻击者施加1层虚弱并使其受到6点荆棘反伤。",
+  "SCHOPENHAUER_RETURN_RECEIPT.flavor": "克制永不餍足的贪欲，世上便少一重无谓的苦。",
+  "CAMUS_DETENTION_FRAGMENT.title": "扣押令残页",
+  "CAMUS_DETENTION_FRAGMENT.description": "每回合你首次对生命值最高的敌人打出单体攻击牌时，该牌伤害提高50%并使你获得6点荆棘；当你生命值低于50%时，每回合开始获得1点能量与4层覆甲。",
+  "CAMUS_DETENTION_FRAGMENT.flavor": "我反抗，故我们存在；守住到此为止的限度。",
+  "KIERKEGAARD_BRIDGE_VOUCHER.title": "渡桥押票",
+  "KIERKEGAARD_BRIDGE_VOUCHER.description": "每回合开始抽牌前，可押注抽牌堆顶牌是攻击牌或非攻击牌；猜中则该牌在本场战斗中升级、本回合耗能变为0并使你获得6点活力；猜错则获得6点拉伸。",
+  "KIERKEGAARD_BRIDGE_VOUCHER.flavor": "无人替你担保的悬崖边，个体亲自纵身一跃。",
+  "KIERKEGAARD_BRIDGE_VOUCHER.wagerPrompt": "押注抽牌堆顶牌类型（攻击牌／非攻击牌）",
+  "SARTRE_UNSIGNED_PASS.title": "未署名的通行证",
+  "SARTRE_UNSIGNED_PASS.description": "每回合开始时可自行宣告本回合禁用攻击牌或技能牌之一；若守约，回合末从弃牌堆任选2张牌加入手中并保留至下回合，且获得1层缓冲（每场战斗至多3次）。",
+  "SARTRE_UNSIGNED_PASS.flavor": "存在先于本质，行动由你亲手署名。",
+  "SARTRE_UNSIGNED_PASS.banPrompt": "可选：宣告本回合禁用攻击牌或技能牌",
+  "SARTRE_UNSIGNED_PASS.returnPrompt": "从弃牌堆选择2张牌加入手中并保留至下回合"
 }

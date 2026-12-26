@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -62,6 +63,15 @@ public sealed class SartreExistence : EventModel
             {
                 Block("The saved SartreExistence choice remains blocked for recovery."); return;
             }
+            if (state.GrantsUnsignedPass && !await EnsureUnsignedPassGrantedAsync())
+            {
+                Block("SartreExistence could not verify Unsigned Pass grant on resume."); return;
+            }
+            if (state.NeedsMaxHpReward && !state.MaxHpRewardApplied
+                && !await ApplyMaxHpRewardAsync(run, shared, state))
+            {
+                Block("SartreExistence could not apply Max HP reward on resume."); return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"SartreExistence entry failed: {exception}"); }
@@ -100,6 +110,15 @@ public sealed class SartreExistence : EventModel
             {
                 Block($"SartreExistence committed choice persistence is unknown: {action}."); return;
             }
+            if (state.GrantsUnsignedPass && !await EnsureUnsignedPassGrantedAsync())
+            {
+                Block("SartreExistence could not grant Unsigned Pass."); return;
+            }
+            if (state.NeedsMaxHpReward && !state.MaxHpRewardApplied
+                && !await ApplyMaxHpRewardAsync(run, shared, state))
+            {
+                Block("SartreExistence could not apply Max HP reward."); return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"SartreExistence choice failed: {exception}"); }
@@ -115,7 +134,9 @@ public sealed class SartreExistence : EventModel
         int actIndex = 1;
         if (PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.SartreExistence is { } state)
-            actIndex = state.EdgeId == "WESTERN_EDGE_113" ? 2 : 1;
+            actIndex = state.IsRedesigned
+                ? Math.Clamp(state.ActIndex, 1, 3) - 1
+                : state.EdgeId == "WESTERN_EDGE_113" ? 2 : 1;
         return RouteEventMapBoundary.IsActiveEvent(run, this, actIndex);
     }
 
@@ -138,8 +159,38 @@ public sealed class SartreExistence : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{SartreExistenceFlow.StageKey(stage)}.options.{SartreExistenceFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(SartreExistenceAction action)
+    {
+        if (action is SartreExistenceAction.ConfirmAct2UnsignedPass or SartreExistenceAction.ConfirmAct3UnsignedPass)
+        {
+            try { return HoverTipFactory.FromRelic<SartreUnsignedPass>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureUnsignedPassGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<SartreUnsignedPass>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<KierkegaardBridgeVoucher>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<SartreUnsignedPass>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<SartreUnsignedPass>()) is not null;
+    }
+
+    private async Task<bool> ApplyMaxHpRewardAsync(RunState run, PhilosophyRunState shared,
+        SartreExistenceState state)
+    {
+        if (state.MaxHpRewardApplied || Owner is null) return true;
+        await CreatureCmd.GainMaxHp(Owner.Creature, SartreExistenceState.SituationMaxHpReward);
+        state.MaxHpRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private SartreExistenceState? TryRestoreState()

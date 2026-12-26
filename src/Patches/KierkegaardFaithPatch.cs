@@ -30,6 +30,36 @@ internal static class KierkegaardFaithPatch
         KierkegaardFaithState? saved = shared.KierkegaardFaith;
         KierkegaardFaith? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
+        if (saved is { Closed: true }) return null;
+
+        // ENC-236: Redesigned Kierkegaard Act 1 ? (early) and Act 2 fixed after Socrates Commit weight.
+        if (journey is not null
+            && run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is SocratesBalanceWeight weight
+            && weight.ResolveVariant() == SocratesWeightVariant.Commit)
+        {
+            if (!fixedEntry && run.CurrentActIndex == 0)
+            {
+                var act1 = saved is { IsRedesigned: true, ActIndex: 1 }
+                    ? saved
+                    : KierkegaardFaithState.CreateRedesignedAct1($"KIERKEGAARD_FAITH:{run.Rng.Seed}:1");
+                if (!KierkegaardFaithFlow.IsRouteConsistent(act1, journey)) return null;
+                shared.KierkegaardFaith = act1;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 1 ? Kierkegaard.");
+                return canonical;
+            }
+            if (fixedEntry && run.CurrentActIndex == 1
+                && saved is not { IsRedesigned: true, ActIndex: 1 })
+            {
+                var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
+                    ? saved
+                    : KierkegaardFaithState.CreateRedesignedAct2($"KIERKEGAARD_FAITH:{run.Rng.Seed}:2");
+                if (!KierkegaardFaithFlow.IsRouteConsistent(act2, journey)) return null;
+                shared.KierkegaardFaith = act2;
+                Log.Info("[STS2Philosophers] Presenting redesigned Act 2 fixed Kierkegaard.");
+                return canonical;
+            }
+            return null;
+        }
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         int routeAct = journey is null ? 0 : WesternRouteTable.Instance.Routes

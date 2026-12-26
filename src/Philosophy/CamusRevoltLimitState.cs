@@ -18,6 +18,8 @@ internal enum CamusRevoltLimitAction
     WithdrawAid,
     AllowEscalation,
     Leave,
+    AcceptDetentionFragment,
+    AcceptEscalationGold,
 }
 
 internal enum CamusRevoltLimitOutcome
@@ -31,6 +33,8 @@ internal enum CamusRevoltLimitOutcome
 internal sealed class CamusRevoltLimitState : IEventGoldCostState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
+    public const decimal EscalationGoldReward = 100m;
     public const string SourceNodeId = "ZENO_OF_CITIUM__VIRTUE_AND_HAPPINESS__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_011";
     public const string NietzscheSourceNodeId = "FRIEDRICH_NIETZSCHE__HISTORY_AND_POWER__CORE";
@@ -54,10 +58,24 @@ internal sealed class CamusRevoltLimitState : IEventGoldCostState
     public decimal CostGoldBefore { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
     public decimal CostGoldAfter { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
     public bool Closed { get; set; }
+    public bool GrantsDetentionFragment { get; set; }
+    public bool NeedsGoldReward { get; set; }
+    public bool GoldRewardApplied { get; set; }
+
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     public static CamusRevoltLimitState Create(string instanceId) => new()
     {
         InstanceId = instanceId,
+        Stage = CamusRevoltLimitStage.Situation,
+    };
+
+    public static CamusRevoltLimitState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        HostNode = NietzscheSourceNodeId,
+        HostEdgeId = string.Empty,
         Stage = CamusRevoltLimitStage.Situation,
     };
 
@@ -71,6 +89,26 @@ internal sealed class CamusRevoltLimitState : IEventGoldCostState
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || !Enum.IsDefined(Stage)
+                || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Outcome)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(a => !Enum.IsDefined(a))
+                || Closed && PendingAction != CamusRevoltLimitAction.None
+                || PendingAction != CamusRevoltLimitAction.None
+                    && !CamusRevoltLimitFlow.RedesignedOptions(Stage).Contains(PendingAction))
+                return false;
+            var r = CreateRedesigned(InstanceId);
+            foreach (CamusRevoltLimitAction action in ConfirmedActions)
+            {
+                if (r.Closed || !CamusRevoltLimitFlow.RedesignedOptions(r.Stage).Contains(action)) return false;
+                CamusRevoltLimitFlow.ApplyRedesigned(r, action);
+            }
+            return Stage == r.Stage && Outcome == r.Outcome && Closed == r.Closed
+                && GrantsDetentionFragment == r.GrantsDetentionFragment
+                && NeedsGoldReward == r.NeedsGoldReward;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || !Enum.IsDefined(Outcome) || ConfirmedActions is null
@@ -120,7 +158,7 @@ internal static class CamusRevoltLimitFlow
     public static bool TryPrepare(CamusRevoltLimitState state, CamusRevoltLimitAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != CamusRevoltLimitAction.None
-            || !Options(state.Stage).Contains(action)) return false;
+            || !Options(state).Contains(action)) return false;
         state.PendingAction = action;
         return true;
     }
@@ -130,17 +168,72 @@ internal static class CamusRevoltLimitFlow
     {
         if (!IsRouteConsistent(state, journey)
             || state.PendingAction == CamusRevoltLimitAction.None
-            || !Options(state.Stage).Contains(state.PendingAction)) return false;
+            || !Options(state).Contains(state.PendingAction)) return false;
+        CamusRevoltLimitAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            ApplyRedesigned(state, action);
+            state.ConfirmedActions.Add(action);
+            state.PendingAction = CamusRevoltLimitAction.None;
+            return true;
+        }
         if (!state.QuestionReserved)
         {
             if (!graph.TryReserveQuestion(journey, 3)) return false;
             state.QuestionReserved = true;
         }
-        CamusRevoltLimitAction action = state.PendingAction;
         Apply(state, action);
         state.ConfirmedActions.Add(action);
         state.PendingAction = CamusRevoltLimitAction.None;
         return true;
+    }
+
+    public static IReadOnlyList<CamusRevoltLimitAction> Options(CamusRevoltLimitState state) =>
+        state.IsRedesigned ? RedesignedOptions(state.Stage) : Options(state.Stage);
+
+    public static IReadOnlyList<CamusRevoltLimitAction> RedesignedOptions(CamusRevoltLimitStage stage) => stage switch
+    {
+        CamusRevoltLimitStage.Situation =>
+            [CamusRevoltLimitAction.RefuseHostage, CamusRevoltLimitAction.AllowEscalation,
+                CamusRevoltLimitAction.WithdrawAid],
+        CamusRevoltLimitStage.ResultRestrained =>
+            [CamusRevoltLimitAction.AcceptDetentionFragment, CamusRevoltLimitAction.Leave],
+        CamusRevoltLimitStage.ResultEscalated =>
+            [CamusRevoltLimitAction.AcceptEscalationGold],
+        CamusRevoltLimitStage.ResultWithdrawn =>
+            [CamusRevoltLimitAction.Leave],
+        _ => [],
+    };
+
+    internal static void ApplyRedesigned(CamusRevoltLimitState state, CamusRevoltLimitAction action)
+    {
+        switch (action)
+        {
+            case CamusRevoltLimitAction.RefuseHostage:
+                state.Outcome = CamusRevoltLimitOutcome.Restrained;
+                state.Stage = CamusRevoltLimitStage.ResultRestrained;
+                break;
+            case CamusRevoltLimitAction.AllowEscalation:
+                state.Outcome = CamusRevoltLimitOutcome.Escalated;
+                state.ThirdPartyHarmed = true;
+                state.Stage = CamusRevoltLimitStage.ResultEscalated;
+                break;
+            case CamusRevoltLimitAction.WithdrawAid:
+                state.Outcome = CamusRevoltLimitOutcome.Withdrawn;
+                state.Stage = CamusRevoltLimitStage.ResultWithdrawn;
+                break;
+            case CamusRevoltLimitAction.AcceptDetentionFragment:
+                state.GrantsDetentionFragment = true;
+                state.Closed = true;
+                break;
+            case CamusRevoltLimitAction.AcceptEscalationGold:
+                state.NeedsGoldReward = true;
+                state.Closed = true;
+                break;
+            case CamusRevoltLimitAction.Leave:
+                state.Closed = true;
+                break;
+        }
     }
 
     public static IReadOnlyList<CamusRevoltLimitAction> Options(CamusRevoltLimitStage stage) =>
@@ -176,8 +269,9 @@ internal static class CamusRevoltLimitFlow
 
     public static bool IsRouteConsistent(CamusRevoltLimitState state, WesternJourneyState journey)
     {
-        if (!state.IsUsable() || journey.RetainedEnding
-            || journey.CurrentNodeId != state.HostNode
+        if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
+        if (journey.CurrentNodeId != state.HostNode
             || journey.LastFixedAct != 3
             || state.HostEdgeId.Length > 0 && !journey.CompletedEdgeIds.Contains(state.HostEdgeId)
             || journey.ResolvedQuestionActs.Contains(3) != state.QuestionReserved

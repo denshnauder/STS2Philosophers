@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -62,6 +63,10 @@ public sealed class KierkegaardFaith : EventModel
             {
                 Block("The saved KierkegaardFaith choice remains blocked for recovery."); return;
             }
+            if (state.GrantsBridgeVoucher && !await EnsureBridgeVoucherGrantedAsync())
+            {
+                Block("KierkegaardFaith could not verify Bridge Voucher grant on resume."); return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"KierkegaardFaith entry failed: {exception}"); }
@@ -99,6 +104,10 @@ public sealed class KierkegaardFaith : EventModel
             if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
             {
                 Block($"KierkegaardFaith committed choice persistence is unknown: {action}."); return;
+            }
+            if (state.GrantsBridgeVoucher && !await EnsureBridgeVoucherGrantedAsync())
+            {
+                Block("KierkegaardFaith could not grant Bridge Voucher."); return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
@@ -138,8 +147,28 @@ public sealed class KierkegaardFaith : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{KierkegaardFaithFlow.StageKey(stage)}.options.{KierkegaardFaithFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(KierkegaardFaithAction action)
+    {
+        if (action is KierkegaardFaithAction.ConfirmAct1Voucher or KierkegaardFaithAction.ConfirmAct2Voucher)
+        {
+            try { return HoverTipFactory.FromRelic<KierkegaardBridgeVoucher>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureBridgeVoucherGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<KierkegaardBridgeVoucher>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<KierkegaardBridgeVoucher>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<KierkegaardBridgeVoucher>()) is not null;
     }
 
     private KierkegaardFaithState? TryRestoreState()

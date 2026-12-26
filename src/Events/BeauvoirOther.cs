@@ -135,7 +135,9 @@ public sealed class BeauvoirOther : EventModel
         RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<WollstonecraftCoSeatPass>())
             ?? Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>())
             ?? Owner.GetRelicById(ModelDb.GetId<MerleauPontyBlindCane>())
-            ?? Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>());
+            ?? Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SartreUnsignedPass>())
+            ?? Owner.GetRelicById(ModelDb.GetId<KierkegaardBridgeVoucher>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);
         BeauvoirTwoSignatures signatures = (BeauvoirTwoSignatures)ModelDb.Relic<BeauvoirTwoSignatures>().ToMutable();

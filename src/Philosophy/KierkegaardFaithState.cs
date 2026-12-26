@@ -2,8 +2,22 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum KierkegaardFaithStage { Invitation, ResultFaith, ResultEthical, ResultKept }
-internal enum KierkegaardFaithAction { None, FaithLeap, EthicalUniversal, KeepSocrates, Leave }
+internal enum KierkegaardFaithStage
+{
+    Invitation, ResultFaith, ResultEthical, ResultKept,
+    RedesignedAct1A, RedesignedAct1B, RedesignedAct1C,
+    RedesignedAct2A, RedesignedAct2B, RedesignedAct2C, RedesignedAct2D,
+}
+internal enum KierkegaardFaithAction
+{
+    None, FaithLeap, EthicalUniversal, KeepSocrates, Leave,
+    ChooseAct1Cross, ChooseAct1Defer,
+    ConfirmAct1Voucher, ConfirmAct1DeclineFromB, ConfirmAct1DeclineFromC,
+    ChooseAct2OpenGate, ChooseAct2UniversalLaw, ChooseAct2DeferElders,
+    ConfirmAct2Voucher, ConfirmAct2DeclineFromB,
+    ConfirmAct2Universal, ConfirmAct2DeclineFromC,
+    ConfirmAct2DeclineFromD,
+}
 internal enum KierkegaardFaithStandard { None, Faith, Ethical, Socratic }
 
 /// <summary>
@@ -14,6 +28,7 @@ internal enum KierkegaardFaithStandard { None, Faith, Ethical, Socratic }
 internal sealed class KierkegaardFaithState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "SOCRATES__VIRTUE_AND_HAPPINESS__CORE";
     public const string AdoptedNodeId = "SOREN_KIERKEGAARD__SELF_AND_OTHER__CORE";
     public const string CompletionEdgeId = "WESTERN_EDGE_059";
@@ -27,14 +42,38 @@ internal sealed class KierkegaardFaithState : IJsonOnDeserialized
     public bool EdgeCommitted { get; set; }
     public bool FixedDeclined { get; set; }
     public bool Closed { get; set; }
+    public bool EarlySwitchToSartreAct2 { get; set; }
+    public bool OpensSartreAct3 { get; set; }
+    public bool GrantsBridgeVoucher { get; set; }
 
     public int ActIndex { get; set; } = 1;
     public string EdgeId { get; set; } = CompletionEdgeId;
+
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     public static KierkegaardFaithState Create(string instanceId) => CreateAt(instanceId, 2, CompletionEdgeId);
 
     public static KierkegaardFaithState CreateAt(string instanceId, int actIndex, string edgeId) =>
         new() { InstanceId = instanceId, ActIndex = actIndex, EdgeId = edgeId };
+
+    public static KierkegaardFaithState CreateRedesignedAct1(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 1,
+        EdgeId = "WESTERN_EDGE_158",
+        Stage = KierkegaardFaithStage.RedesignedAct1A,
+    };
+
+    public static KierkegaardFaithState CreateRedesignedAct2(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 2,
+        EdgeId = CompletionEdgeId,
+        Stage = KierkegaardFaithStage.RedesignedAct2A,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -48,6 +87,27 @@ internal sealed class KierkegaardFaithState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || ActIndex is not (1 or 2)
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != KierkegaardFaithAction.None
+                || PendingAction != KierkegaardFaithAction.None
+                    && !KierkegaardFaithFlow.Options(Stage).Contains(PendingAction))
+                return false;
+            var r = ActIndex == 1 ? CreateRedesignedAct1(InstanceId) : CreateRedesignedAct2(InstanceId);
+            foreach (KierkegaardFaithAction action in ConfirmedActions)
+            {
+                if (r.Closed || !KierkegaardFaithFlow.Options(r.Stage).Contains(action)) return false;
+                KierkegaardFaithFlow.Apply(r, action);
+            }
+            return Stage == r.Stage && Closed == r.Closed
+                && EarlySwitchToSartreAct2 == r.EarlySwitchToSartreAct2
+                && OpensSartreAct3 == r.OpensSartreAct3
+                && GrantsBridgeVoucher == r.GrantsBridgeVoucher;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Standard)
             || ConfirmedActions is null || ConfirmedActions.Count > 4
@@ -75,6 +135,21 @@ internal static class KierkegaardFaithFlow
                 KierkegaardFaithAction.KeepSocrates],
         KierkegaardFaithStage.ResultFaith or KierkegaardFaithStage.ResultEthical
             or KierkegaardFaithStage.ResultKept => [KierkegaardFaithAction.Leave],
+        KierkegaardFaithStage.RedesignedAct1A =>
+            [KierkegaardFaithAction.ChooseAct1Cross, KierkegaardFaithAction.ChooseAct1Defer],
+        KierkegaardFaithStage.RedesignedAct1B =>
+            [KierkegaardFaithAction.ConfirmAct1Voucher, KierkegaardFaithAction.ConfirmAct1DeclineFromB],
+        KierkegaardFaithStage.RedesignedAct1C =>
+            [KierkegaardFaithAction.ConfirmAct1DeclineFromC],
+        KierkegaardFaithStage.RedesignedAct2A =>
+            [KierkegaardFaithAction.ChooseAct2OpenGate, KierkegaardFaithAction.ChooseAct2UniversalLaw,
+                KierkegaardFaithAction.ChooseAct2DeferElders],
+        KierkegaardFaithStage.RedesignedAct2B =>
+            [KierkegaardFaithAction.ConfirmAct2Voucher, KierkegaardFaithAction.ConfirmAct2DeclineFromB],
+        KierkegaardFaithStage.RedesignedAct2C =>
+            [KierkegaardFaithAction.ConfirmAct2Universal, KierkegaardFaithAction.ConfirmAct2DeclineFromC],
+        KierkegaardFaithStage.RedesignedAct2D =>
+            [KierkegaardFaithAction.ConfirmAct2DeclineFromD],
         _ => [],
     };
 
@@ -108,6 +183,49 @@ internal static class KierkegaardFaithFlow
             case KierkegaardFaithAction.Leave:
                 state.Closed = true;
                 break;
+            case KierkegaardFaithAction.ChooseAct1Cross:
+                state.Stage = KierkegaardFaithStage.RedesignedAct1B;
+                break;
+            case KierkegaardFaithAction.ChooseAct1Defer:
+                state.Stage = KierkegaardFaithStage.RedesignedAct1C;
+                break;
+            case KierkegaardFaithAction.ConfirmAct1Voucher:
+                state.EarlySwitchToSartreAct2 = true;
+                state.GrantsBridgeVoucher = true;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case KierkegaardFaithAction.ConfirmAct1DeclineFromB:
+            case KierkegaardFaithAction.ConfirmAct1DeclineFromC:
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
+            case KierkegaardFaithAction.ChooseAct2OpenGate:
+                state.Stage = KierkegaardFaithStage.RedesignedAct2B;
+                break;
+            case KierkegaardFaithAction.ChooseAct2UniversalLaw:
+                state.Stage = KierkegaardFaithStage.RedesignedAct2C;
+                break;
+            case KierkegaardFaithAction.ChooseAct2DeferElders:
+                state.Stage = KierkegaardFaithStage.RedesignedAct2D;
+                break;
+            case KierkegaardFaithAction.ConfirmAct2Voucher:
+                state.OpensSartreAct3 = true;
+                state.GrantsBridgeVoucher = true;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case KierkegaardFaithAction.ConfirmAct2Universal:
+                state.OpensSartreAct3 = true;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case KierkegaardFaithAction.ConfirmAct2DeclineFromB:
+            case KierkegaardFaithAction.ConfirmAct2DeclineFromC:
+            case KierkegaardFaithAction.ConfirmAct2DeclineFromD:
+                state.FixedDeclined = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = KierkegaardFaithAction.None;
@@ -118,6 +236,11 @@ internal static class KierkegaardFaithFlow
     {
         if (!IsRouteConsistent(state, journey) || state.PendingAction == KierkegaardFaithAction.None) return false;
         KierkegaardFaithAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            Apply(state, action);
+            return IsRouteConsistent(state, journey);
+        }
         bool adopts = action is KierkegaardFaithAction.FaithLeap or KierkegaardFaithAction.EthicalUniversal;
         bool declines = action == KierkegaardFaithAction.KeepSocrates;
         bool early158 = state.ActIndex == 1 && state.EdgeId == "WESTERN_EDGE_158";
@@ -135,6 +258,7 @@ internal static class KierkegaardFaithFlow
     public static bool IsRouteConsistent(KierkegaardFaithState state, WesternJourneyState journey)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         // The 158 direction has already moved the player onto Kierkegaard. This
         // is his own first-act scene: it records the choice without spending a
         // second fixed slot, and leaves the second-act Sartre room untouched.
@@ -161,7 +285,7 @@ internal static class KierkegaardFaithFlow
         KierkegaardFaithStage.ResultFaith => "RESULT_FAITH",
         KierkegaardFaithStage.ResultEthical => "RESULT_ETHICAL",
         KierkegaardFaithStage.ResultKept => "RESULT_KEPT",
-        _ => "INVITATION",
+        _ => UpperSnake(state.Stage.ToString()),
     };
 
     public static string StageKey(KierkegaardFaithStage stage) => UpperSnake(stage.ToString());

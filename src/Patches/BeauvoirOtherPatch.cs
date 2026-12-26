@@ -59,17 +59,20 @@ internal static class BeauvoirOtherPatch
             return canonical;
         }
 
-        // ENC-234: Redesigned Act 3 fixed Beauvoir after Act 2 Wollstonecraft.
+        // ENC-234 & ENC-236: Redesigned Act 3 fixed Beauvoir after Act 2 Wollstonecraft or Act 2 Sartre.
         if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
-            && shared.WollstonecraftAdmission is { IsRedesigned: true, OpensBeauvoirAct3: true }
-            && (run.Players[0].GetRelicById(ModelDb.GetId<WollstonecraftCoSeatPass>()) is not null
-                || run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null))
+            && (shared.WollstonecraftAdmission is { IsRedesigned: true, OpensBeauvoirAct3: true }
+                    && (run.Players[0].GetRelicById(ModelDb.GetId<WollstonecraftCoSeatPass>()) is not null
+                        || run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null)
+                || shared.SartreExistence is { IsRedesigned: true, OpensBeauvoirAct3: true, Closed: true }
+                    && (run.Players[0].GetRelicById(ModelDb.GetId<SartreUnsignedPass>()) is not null
+                        || run.Players[0].GetRelicById(ModelDb.GetId<KierkegaardBridgeVoucher>()) is not null)))
         {
             var redesigned = saved ?? BeauvoirOtherState.CreateRedesignedAct3(
                 $"BEAUVOIR_OTHER:{run.Rng.Seed}:3", fromWollstonecraftOrSartre: true);
             if (!BeauvoirOtherFlow.IsRouteConsistent(redesigned, journey)) return null;
             shared.BeauvoirOther = redesigned;
-            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Beauvoir after Act 2 Wollstonecraft.");
+            Log.Info("[STS2Philosophers] Presenting redesigned Act 3 fixed Beauvoir.");
             return canonical;
         }
         if (fixedEntry)

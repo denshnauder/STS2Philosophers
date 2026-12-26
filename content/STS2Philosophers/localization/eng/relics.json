@@ -453,5 +453,20 @@
   "PYRRHO_BRIDGE_STAFF.flavor": "Judge neither way; test each plank as it appears.",
   "ANSELM_BLANK_PROOF_PAGE.title": "Blank Proof Page",
   "ANSELM_BLANK_PROOF_PAGE.description": "At the start of each combat, gain 1 Energy, 1 Buffer, and choose 1 of 3 random Rare cards to add to your hand costing 0 for this combat.",
-  "ANSELM_BLANK_PROOF_PAGE.flavor": "Faith seeks understanding; once clear, it speaks openly."
+  "ANSELM_BLANK_PROOF_PAGE.flavor": "Faith seeks understanding; once clear, it speaks openly.",
+  "SCHOPENHAUER_RETURN_RECEIPT.title": "Return Receipt",
+  "SCHOPENHAUER_RETURN_RECEIPT.description": "At the end of each turn, if you played no Attack this turn, gain 2 Regen and 6 Plating. Whenever you take damage from an enemy, apply 1 Weak to the attacker and deal 6 thorns damage to it.",
+  "SCHOPENHAUER_RETURN_RECEIPT.flavor": "Restrain blind craving, and one needless suffering vanishes.",
+  "CAMUS_DETENTION_FRAGMENT.title": "Torn Detention Order",
+  "CAMUS_DETENTION_FRAGMENT.description": "The first time each turn you play a single-target Attack against the highest-HP enemy, it deals 50% more damage and grants you 6 Thorns. While below 50% HP, gain 1 Energy and 4 Plating at the start of each turn.",
+  "CAMUS_DETENTION_FRAGMENT.flavor": "I rebel, therefore we exist—hold the line of 'thus far and no further.'",
+  "KIERKEGAARD_BRIDGE_VOUCHER.title": "Ferry Wager Slip",
+  "KIERKEGAARD_BRIDGE_VOUCHER.description": "Before drawing each turn, you may wager whether the top card of your draw pile is an Attack or non-Attack. If right, Upgrade it for this combat, set its cost to 0 this turn, and gain 6 Vigor; if wrong, gain 6 Stretch.",
+  "KIERKEGAARD_BRIDGE_VOUCHER.flavor": "At the unguaranteed edge, the individual leaps alone.",
+  "KIERKEGAARD_BRIDGE_VOUCHER.wagerPrompt": "Wager top card type (Attack / Non-Attack)",
+  "SARTRE_UNSIGNED_PASS.title": "Unsigned Pass",
+  "SARTRE_UNSIGNED_PASS.description": "At the start of each turn, you may declare Attacks or Skills banned this turn. If you keep your vow, at end of turn return 2 cards from your discard pile to your hand with Retain and gain 1 Buffer (up to 3 times per combat).",
+  "SARTRE_UNSIGNED_PASS.flavor": "Existence precedes essence; only your act signs the pass.",
+  "SARTRE_UNSIGNED_PASS.banPrompt": "Optional: Ban Attacks or Skills this turn",
+  "SARTRE_UNSIGNED_PASS.returnPrompt": "Choose 2 cards from your discard pile to return and Retain"
 }

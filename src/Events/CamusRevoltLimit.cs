@@ -69,6 +69,17 @@ public sealed class CamusRevoltLimit : EventModel
                 return;
             }
             if (!await ApplyCostAsync(run, shared, state)) return;
+            if (state.GrantsDetentionFragment && !await EnsureDetentionFragmentGrantedAsync())
+            {
+                Block("CamusRevoltLimit could not verify Detention Fragment grant on resume.");
+                return;
+            }
+            if (state.NeedsGoldReward && !state.GoldRewardApplied
+                && !await ApplyGoldRewardAsync(run, shared, state))
+            {
+                Block("CamusRevoltLimit could not apply gold reward on resume.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -118,6 +129,17 @@ public sealed class CamusRevoltLimit : EventModel
                 return;
             }
             if (!await ApplyCostAsync(run, shared, state)) return;
+            if (state.GrantsDetentionFragment && !await EnsureDetentionFragmentGrantedAsync())
+            {
+                Block("CamusRevoltLimit could not grant Detention Fragment.");
+                return;
+            }
+            if (state.NeedsGoldReward && !state.GoldRewardApplied
+                && !await ApplyGoldRewardAsync(run, shared, state))
+            {
+                Block("CamusRevoltLimit could not apply gold reward.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -133,7 +155,7 @@ public sealed class CamusRevoltLimit : EventModel
     private async Task<bool> ApplyCostAsync(RunState run, PhilosophyRunState shared,
         CamusRevoltLimitState state)
     {
-        if (state.Outcome == CamusRevoltLimitOutcome.None) return true;
+        if (state.IsRedesigned || state.Outcome == CamusRevoltLimitOutcome.None) return true;
         EventGoldCostOutcome outcome = await EventGoldCostProtocol.ApplyAsync(
             state,
             () => Owner is null ? null : (decimal?)Owner.Gold,
@@ -174,12 +196,43 @@ public sealed class CamusRevoltLimit : EventModel
         string instanceId = state.InstanceId;
         CamusRevoltLimitStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return CamusRevoltLimitFlow.Options(stage)
+        return CamusRevoltLimitFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{CamusRevoltLimitFlow.StageKey(stage)}.options.{CamusRevoltLimitFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(CamusRevoltLimitAction action)
+    {
+        if (action == CamusRevoltLimitAction.AcceptDetentionFragment)
+        {
+            try { return HoverTipFactory.FromRelic<CamusDetentionFragment>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureDetentionFragmentGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<CamusDetentionFragment>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<NietzscheRecarvedPriceTag>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SchopenhauerReturnReceipt>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<CamusDetentionFragment>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<CamusDetentionFragment>()) is not null;
+    }
+
+    private async Task<bool> ApplyGoldRewardAsync(RunState run, PhilosophyRunState shared,
+        CamusRevoltLimitState state)
+    {
+        if (state.GoldRewardApplied || Owner is null) return true;
+        await PlayerCmd.GainGold(CamusRevoltLimitState.EscalationGoldReward, Owner);
+        state.GoldRewardApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private CamusRevoltLimitState? TryRestoreState()

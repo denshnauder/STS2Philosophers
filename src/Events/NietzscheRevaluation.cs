@@ -117,7 +117,8 @@ public sealed class NietzscheRevaluation : EventModel
             return false;
         bool grantsPriceTag = state.IsRedesigned && state.PendingAction is
             NietzscheRevaluationAction.ConfirmAct1PriceTag
-            or NietzscheRevaluationAction.ConfirmAct2PriceTag;
+            or NietzscheRevaluationAction.ConfirmAct2PriceTag
+            or NietzscheRevaluationAction.ConfirmAct3PriceTag;
         if (!NietzscheRevaluationFlow.TryCommitPending(state, journey, WesternRouteGraph.LoadEmbedded()))
             return false;
         if (grantsPriceTag && !await EnsurePriceTagGrantedAsync())
@@ -130,7 +131,9 @@ public sealed class NietzscheRevaluation : EventModel
         if (Owner is null) return false;
         if (Owner.GetRelicById(ModelDb.GetId<NietzscheRecarvedPriceTag>()) is not null)
             return true;
-        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>());
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SchopenhauerReturnReceipt>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);
         NietzscheRecarvedPriceTag tag = (NietzscheRecarvedPriceTag)ModelDb.Relic<NietzscheRecarvedPriceTag>().ToMutable();
@@ -177,6 +180,7 @@ public sealed class NietzscheRevaluation : EventModel
                 $"{LocalizationRoot}.pages.{NietzscheRevaluationFlow.StageKey(stage)}.options.{(state.EdgeId == "WESTERN_EDGE_151" && action == NietzscheRevaluationAction.KeepRousseau ? "KEEP_SCHOPENHAUER" : NietzscheRevaluationFlow.ActionKey(action))}",
                 action is NietzscheRevaluationAction.ConfirmAct1PriceTag
                     or NietzscheRevaluationAction.ConfirmAct2PriceTag
+                    or NietzscheRevaluationAction.ConfirmAct3PriceTag
                     ? HoverTipFactory.FromRelic<NietzscheRecarvedPriceTag>()
                     : Array.Empty<IHoverTip>()))
             .ToArray();

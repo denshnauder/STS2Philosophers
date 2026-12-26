@@ -69,6 +69,11 @@ public sealed class SchopenhauerWillDenial : EventModel
                 return;
             }
             if (!await ApplyCostAsync(run, shared, state)) return;
+            if (state.GrantsReturnReceipt && !await EnsureReturnReceiptGrantedAsync())
+            {
+                Block("SchopenhauerWillDenial could not verify Return Receipt grant on resume.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -119,6 +124,11 @@ public sealed class SchopenhauerWillDenial : EventModel
                 return;
             }
             if (!await ApplyCostAsync(run, shared, state)) return;
+            if (state.GrantsReturnReceipt && !await EnsureReturnReceiptGrantedAsync())
+            {
+                Block("SchopenhauerWillDenial could not grant Return Receipt.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception)
@@ -134,7 +144,7 @@ public sealed class SchopenhauerWillDenial : EventModel
     private async Task<bool> ApplyCostAsync(RunState run, PhilosophyRunState shared,
         SchopenhauerWillDenialState state)
     {
-        if (state.Outcome == SchopenhauerWillDenialOutcome.None) return true;
+        if (state.IsRedesigned || state.Outcome == SchopenhauerWillDenialOutcome.None) return true;
         EventGoldCostOutcome outcome = await EventGoldCostProtocol.ApplyAsync(
             state,
             () => Owner is null ? null : (decimal?)Owner.Gold,
@@ -181,12 +191,32 @@ public sealed class SchopenhauerWillDenial : EventModel
         string instanceId = state.InstanceId;
         SchopenhauerWillDenialStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return SchopenhauerWillDenialFlow.Options(stage)
+        return SchopenhauerWillDenialFlow.Options(state)
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{SchopenhauerWillDenialFlow.StageKey(stage)}.options.{SchopenhauerWillDenialFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                HoverTipsFor(action)))
             .ToArray();
+    }
+
+    private static IEnumerable<IHoverTip> HoverTipsFor(SchopenhauerWillDenialAction action)
+    {
+        if (action == SchopenhauerWillDenialAction.AcceptReturnReceipt)
+        {
+            try { return HoverTipFactory.FromRelic<SchopenhauerReturnReceipt>(); }
+            catch { return Array.Empty<IHoverTip>(); }
+        }
+        return Array.Empty<IHoverTip>();
+    }
+
+    private async Task<bool> EnsureReturnReceiptGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.GetRelicById(ModelDb.GetId<SchopenhauerReturnReceipt>()) is not null) return true;
+        RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<SocratesBalanceWeight>());
+        if (toRemove is not null) await RelicCmd.Remove(toRemove);
+        await RelicCmd.Obtain(ModelDb.Relic<SchopenhauerReturnReceipt>().ToMutable(), Owner);
+        return Owner.GetRelicById(ModelDb.GetId<SchopenhauerReturnReceipt>()) is not null;
     }
 
     private SchopenhauerWillDenialState? TryRestoreState()

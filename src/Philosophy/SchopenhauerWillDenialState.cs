@@ -10,6 +10,7 @@ internal enum SchopenhauerWillDenialStage
 internal enum SchopenhauerWillDenialAction
 {
     None, BuyExtra, AskPorter, RefuseProfit, PayCompensation, ShareLabor, Leave,
+    AcceptReturnReceipt, AcceptCompensation,
 }
 
 internal enum SchopenhauerWillDenialOutcome
@@ -20,6 +21,7 @@ internal enum SchopenhauerWillDenialOutcome
 internal sealed class SchopenhauerWillDenialState : IJsonOnDeserialized, IEventGoldCostState
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const int QuestionAct = 3;
     public const string RequiredNodeId = "IMMANUEL_KANT__SELF_AND_OTHER__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_028";
@@ -42,6 +44,10 @@ internal sealed class SchopenhauerWillDenialState : IJsonOnDeserialized, IEventG
     public decimal CostGoldBefore { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
     public decimal CostGoldAfter { get; set; } = EventGoldCostProtocol.NoGoldSnapshot;
     public bool Closed { get; set; }
+    public bool Adopted { get; set; }
+    public bool GrantsReturnReceipt { get; set; }
+
+    public bool IsRedesigned => Version == RedesignedVersion;
 
     public static SchopenhauerWillDenialState Create(string instanceId, string kantInstanceId) =>
         CreateAt(instanceId, kantInstanceId, 3, fixedMode: false);
@@ -53,6 +59,15 @@ internal sealed class SchopenhauerWillDenialState : IJsonOnDeserialized, IEventG
         KantInstanceId = kantInstanceId,
         ActIndex = actIndex,
         FixedMode = fixedMode,
+    };
+
+    public static SchopenhauerWillDenialState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 2,
+        FixedMode = true,
+        Stage = SchopenhauerWillDenialStage.Invitation,
     };
 
     public void NormalizeAfterLoad()
@@ -67,6 +82,25 @@ internal sealed class SchopenhauerWillDenialState : IJsonOnDeserialized, IEventG
 
     public bool IsUsable()
     {
+        if (IsRedesigned)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId) || !Enum.IsDefined(Stage)
+                || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Outcome)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != SchopenhauerWillDenialAction.None
+                || PendingAction != SchopenhauerWillDenialAction.None
+                    && !SchopenhauerWillDenialFlow.RedesignedOptions(Stage).Contains(PendingAction))
+                return false;
+            var r = CreateRedesigned(InstanceId);
+            foreach (SchopenhauerWillDenialAction action in ConfirmedActions)
+            {
+                if (r.Closed || !SchopenhauerWillDenialFlow.RedesignedOptions(r.Stage).Contains(action)) return false;
+                SchopenhauerWillDenialFlow.Apply(r, action);
+            }
+            return Stage == r.Stage && Outcome == r.Outcome && Closed == r.Closed
+                && Adopted == r.Adopted && GrantsReturnReceipt == r.GrantsReturnReceipt;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || (!FixedMode && string.IsNullOrWhiteSpace(KantInstanceId))
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction) || !Enum.IsDefined(Outcome)
@@ -101,6 +135,23 @@ internal sealed class SchopenhauerWillDenialState : IJsonOnDeserialized, IEventG
 
 internal static class SchopenhauerWillDenialFlow
 {
+    public static IReadOnlyList<SchopenhauerWillDenialAction> Options(SchopenhauerWillDenialState state) =>
+        state.IsRedesigned ? RedesignedOptions(state.Stage) : Options(state.Stage);
+
+    public static IReadOnlyList<SchopenhauerWillDenialAction> RedesignedOptions(SchopenhauerWillDenialStage stage) => stage switch
+    {
+        SchopenhauerWillDenialStage.Invitation =>
+            [SchopenhauerWillDenialAction.RefuseProfit, SchopenhauerWillDenialAction.PayCompensation,
+                SchopenhauerWillDenialAction.ShareLabor],
+        SchopenhauerWillDenialStage.ResultRefused =>
+            [SchopenhauerWillDenialAction.AcceptReturnReceipt, SchopenhauerWillDenialAction.Leave],
+        SchopenhauerWillDenialStage.ResultCompensated =>
+            [SchopenhauerWillDenialAction.AcceptCompensation, SchopenhauerWillDenialAction.Leave],
+        SchopenhauerWillDenialStage.ResultShared =>
+            [SchopenhauerWillDenialAction.Leave],
+        _ => [],
+    };
+
     public static IReadOnlyList<SchopenhauerWillDenialAction> Options(SchopenhauerWillDenialStage stage) => stage switch
     {
         SchopenhauerWillDenialStage.Invitation =>
@@ -116,7 +167,7 @@ internal static class SchopenhauerWillDenialFlow
     public static bool TryPrepare(SchopenhauerWillDenialState state, SchopenhauerWillDenialAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != SchopenhauerWillDenialAction.None
-            || !Options(state.Stage).Contains(action)) return false;
+            || !Options(state).Contains(action)) return false;
         state.PendingAction = action;
         return true;
     }
@@ -146,6 +197,15 @@ internal static class SchopenhauerWillDenialFlow
                 state.Outcome = SchopenhauerWillDenialOutcome.SharedLabor;
                 state.Stage = SchopenhauerWillDenialStage.ResultShared;
                 break;
+            case SchopenhauerWillDenialAction.AcceptReturnReceipt:
+                state.Adopted = true;
+                state.GrantsReturnReceipt = true;
+                state.Closed = true;
+                break;
+            case SchopenhauerWillDenialAction.AcceptCompensation:
+                state.Adopted = true;
+                state.Closed = true;
+                break;
             case SchopenhauerWillDenialAction.Leave:
                 state.Closed = true;
                 break;
@@ -160,6 +220,11 @@ internal static class SchopenhauerWillDenialFlow
         if (!IsRouteConsistent(state, journey, kant) || state.Closed
             || state.PendingAction == SchopenhauerWillDenialAction.None) return false;
         SchopenhauerWillDenialAction action = state.PendingAction;
+        if (state.IsRedesigned)
+        {
+            Apply(state, action);
+            return IsRouteConsistent(state, journey, kant);
+        }
         if (state.FixedMode)
         {
             if (action == SchopenhauerWillDenialAction.Leave
@@ -179,6 +244,7 @@ internal static class SchopenhauerWillDenialFlow
         KantApperceptionState? kant)
     {
         if (!state.IsUsable() || journey.RetainedEnding) return false;
+        if (state.IsRedesigned) return true;
         if (state.FixedMode)
         {
             bool adopted = journey.CompletedEdgeIds.Contains(SchopenhauerWillDenialState.FixedCompletionEdgeId);

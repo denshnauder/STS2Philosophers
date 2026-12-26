@@ -111,6 +111,10 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, SextusSuspendedScale>();
         ModHelper.AddModelToPool<EventRelicPool, PyrrhoBridgeStaff>();
         ModHelper.AddModelToPool<EventRelicPool, AnselmBlankProofPage>();
+        ModHelper.AddModelToPool<EventRelicPool, SchopenhauerReturnReceipt>();
+        ModHelper.AddModelToPool<EventRelicPool, CamusDetentionFragment>();
+        ModHelper.AddModelToPool<EventRelicPool, KierkegaardBridgeVoucher>();
+        ModHelper.AddModelToPool<EventRelicPool, SartreUnsignedPass>();
 
         if (Interlocked.Exchange(ref _harmonyInitialized, 1) == 0)
         {
