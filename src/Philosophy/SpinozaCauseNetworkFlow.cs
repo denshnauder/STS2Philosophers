@@ -16,6 +16,15 @@ internal static class SpinozaCauseNetworkFlow
         SpinozaCauseNetworkStage.LensAndJournal => new[] { SpinozaCauseNetworkAction.DissectResentment, SpinozaCauseNetworkAction.KeepSelfExamination },
         SpinozaCauseNetworkStage.PassiveToActive => new[] { SpinozaCauseNetworkAction.UnderstandCauses, SpinozaCauseNetworkAction.BidFarewellFromLens },
         SpinozaCauseNetworkStage.KeepOldDiscipline => new[] { SpinozaCauseNetworkAction.LeaveRedesigned },
+        // ENC-235 redesigned Heraclitus Act 1 question options.
+        SpinozaCauseNetworkStage.Act1Rockfall => new[] { SpinozaCauseNetworkAction.TraceSeepage, SpinozaCauseNetworkAction.ClearStones },
+        SpinozaCauseNetworkStage.Act1CausalChain => new[] { SpinozaCauseNetworkAction.AcceptGrindingFrameAct1, SpinozaCauseNetworkAction.DeclineGrindingFrameAct1 },
+        SpinozaCauseNetworkStage.Act1Declined => new[] { SpinozaCauseNetworkAction.LeaveAct1Declined },
+        // ENC-235 redesigned Heraclitus Act 2 fixed options.
+        SpinozaCauseNetworkStage.Act2SluiceHouse => new[] { SpinozaCauseNetworkAction.BuildDiversionDam, SpinozaCauseNetworkAction.ReorderSluices, SpinozaCauseNetworkAction.LeaveOldHabit },
+        SpinozaCauseNetworkStage.Act2Intervene => new[] { SpinozaCauseNetworkAction.AdoptIntervene, SpinozaCauseNetworkAction.BidFarewellAct2B },
+        SpinozaCauseNetworkStage.Act2Reorder => new[] { SpinozaCauseNetworkAction.AdoptReorder, SpinozaCauseNetworkAction.BidFarewellAct2C },
+        SpinozaCauseNetworkStage.Act2Decline => new[] { SpinozaCauseNetworkAction.BidFarewellAct2D },
         _ => Array.Empty<SpinozaCauseNetworkAction>()
     };
 
@@ -89,24 +98,70 @@ internal static class SpinozaCauseNetworkFlow
                 state.FixedSlotResolved = true;
                 state.Closed = true;
                 break;
+            // ENC-235 redesigned Heraclitus Act 1 transitions.
+            case SpinozaCauseNetworkAction.TraceSeepage:
+                state.Stage = SpinozaCauseNetworkStage.Act1CausalChain;
+                break;
+            case SpinozaCauseNetworkAction.ClearStones:
+                state.Stage = SpinozaCauseNetworkStage.Act1Declined;
+                break;
+            case SpinozaCauseNetworkAction.AcceptGrindingFrameAct1:
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case SpinozaCauseNetworkAction.DeclineGrindingFrameAct1:
+            case SpinozaCauseNetworkAction.LeaveAct1Declined:
+                state.Closed = true;
+                break;
+            // ENC-235 redesigned Heraclitus Act 2 transitions.
+            case SpinozaCauseNetworkAction.BuildDiversionDam:
+                state.Stage = SpinozaCauseNetworkStage.Act2Intervene;
+                break;
+            case SpinozaCauseNetworkAction.ReorderSluices:
+                state.Stage = SpinozaCauseNetworkStage.Act2Reorder;
+                break;
+            case SpinozaCauseNetworkAction.LeaveOldHabit:
+                state.Stage = SpinozaCauseNetworkStage.Act2Decline;
+                break;
+            case SpinozaCauseNetworkAction.AdoptIntervene:
+                state.Disposition = SpinozaDisposition.Intervened;
+                state.FixedSlotResolved = true;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case SpinozaCauseNetworkAction.AdoptReorder:
+                state.Disposition = SpinozaDisposition.Reordered;
+                state.FixedSlotResolved = true;
+                state.EdgeCommitted = true;
+                state.Closed = true;
+                break;
+            case SpinozaCauseNetworkAction.BidFarewellAct2B:
+            case SpinozaCauseNetworkAction.BidFarewellAct2C:
+            case SpinozaCauseNetworkAction.BidFarewellAct2D:
+                state.FixedSlotResolved = true;
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = SpinozaCauseNetworkAction.None;
     }
 
-    public static bool TryCommitPendingRedesignedMarcus(SpinozaCauseNetworkState state)
+    public static bool TryCommitPendingRedesigned(SpinozaCauseNetworkState state)
     {
-        if (state is null || !state.IsRedesignedMarcus || !state.IsUsable() || state.Closed) return false;
+        if (state is null || (!state.IsRedesignedMarcus && !state.IsRedesignedHeraclitus) || !state.IsUsable() || state.Closed) return false;
         var action = state.PendingAction;
         if (action == SpinozaCauseNetworkAction.None || !Options(state.Stage).Contains(action)) return false;
         Apply(state, action);
         return state.IsUsable();
     }
 
+    public static bool TryCommitPendingRedesignedMarcus(SpinozaCauseNetworkState state) =>
+        TryCommitPendingRedesigned(state);
+
     public static bool IsRouteConsistent(SpinozaCauseNetworkState state, WesternJourneyState journey)
     {
         if (state is null || journey is null || !state.IsUsable()) return false;
-        if (state.IsRedesignedMarcus) return true;
+        if (state.IsRedesignedMarcus || state.IsRedesignedHeraclitus) return true;
         if (journey.SeenThinkerIds is null || journey.ResolvedQuestionActs is null
             || journey.DeclinedFixedActs is null || journey.CompletedEdgeIds is null) return false;
         if (!journey.SeenThinkerIds.Contains(state.SourceThinker)) return false;
@@ -141,7 +196,7 @@ internal static class SpinozaCauseNetworkFlow
     public static bool TryCommitPending(SpinozaCauseNetworkState state, WesternJourneyState journey, WesternRouteGraph graph)
     {
         if (state is null || !state.IsUsable() || state.Closed) return false;
-        if (state.IsRedesignedMarcus) return TryCommitPendingRedesignedMarcus(state);
+        if (state.IsRedesignedMarcus || state.IsRedesignedHeraclitus) return TryCommitPendingRedesigned(state);
         if (journey is null || graph is null) return false;
         var action = state.PendingAction;
         if (action == SpinozaCauseNetworkAction.None) return false;
@@ -174,6 +229,13 @@ internal static class SpinozaCauseNetworkFlow
         SpinozaCauseNetworkStage.LensAndJournal => "LENS_AND_JOURNAL",
         SpinozaCauseNetworkStage.PassiveToActive => "PASSIVE_TO_ACTIVE",
         SpinozaCauseNetworkStage.KeepOldDiscipline => "KEEP_OLD_DISCIPLINE",
+        SpinozaCauseNetworkStage.Act1Rockfall => "ACT1_ROCKFALL",
+        SpinozaCauseNetworkStage.Act1CausalChain => "ACT1_CAUSAL_CHAIN",
+        SpinozaCauseNetworkStage.Act1Declined => "ACT1_DECLINED",
+        SpinozaCauseNetworkStage.Act2SluiceHouse => "ACT2_SLUICE_HOUSE",
+        SpinozaCauseNetworkStage.Act2Intervene => "ACT2_INTERVENE",
+        SpinozaCauseNetworkStage.Act2Reorder => "ACT2_REORDER",
+        SpinozaCauseNetworkStage.Act2Decline => "ACT2_DECLINE",
         _ => ""
     };
 
@@ -193,6 +255,19 @@ internal static class SpinozaCauseNetworkFlow
         SpinozaCauseNetworkAction.UnderstandCauses => "UNDERSTAND_CAUSES",
         SpinozaCauseNetworkAction.BidFarewellFromLens => "BID_FAREWELL_FROM_LENS",
         SpinozaCauseNetworkAction.LeaveRedesigned => "LEAVE_REDESIGNED",
+        SpinozaCauseNetworkAction.TraceSeepage => "TRACE_SEEPAGE",
+        SpinozaCauseNetworkAction.ClearStones => "CLEAR_STONES",
+        SpinozaCauseNetworkAction.AcceptGrindingFrameAct1 => "ACCEPT_GRINDING_FRAME_ACT1",
+        SpinozaCauseNetworkAction.DeclineGrindingFrameAct1 => "DECLINE_GRINDING_FRAME_ACT1",
+        SpinozaCauseNetworkAction.LeaveAct1Declined => "LEAVE_ACT1_DECLINED",
+        SpinozaCauseNetworkAction.BuildDiversionDam => "BUILD_DIVERSION_DAM",
+        SpinozaCauseNetworkAction.ReorderSluices => "REORDER_SLUICES",
+        SpinozaCauseNetworkAction.LeaveOldHabit => "LEAVE_OLD_HABIT",
+        SpinozaCauseNetworkAction.AdoptIntervene => "ADOPT_INTERVENE",
+        SpinozaCauseNetworkAction.BidFarewellAct2B => "BID_FAREWELL_ACT2_B",
+        SpinozaCauseNetworkAction.AdoptReorder => "ADOPT_REORDER",
+        SpinozaCauseNetworkAction.BidFarewellAct2C => "BID_FAREWELL_ACT2_C",
+        SpinozaCauseNetworkAction.BidFarewellAct2D => "BID_FAREWELL_ACT2_D",
         _ => ""
     };
 

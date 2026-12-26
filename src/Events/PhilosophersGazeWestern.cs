@@ -67,6 +67,11 @@ public sealed partial class PhilosophersGaze
             return ShowEastPage(PhilosophersGazePage.ROUSSEAU_A);
         }
 
+        if (thinkerId == "HERACLITUS")
+        {
+            return ShowEastPage(PhilosophersGazePage.HERACLITUS_A);
+        }
+
         List<EventOption> options = [];
         foreach (WesternProblem problem in WesternRouteCatalog.Problems.Where(p => p.EntryThinkerId == thinkerId))
         {
@@ -144,6 +149,8 @@ public sealed partial class PhilosophersGaze
                     "FORTUNE_AND_VIRTUE" => RousseauStoneVariant.Preparedness,
                     _ => RousseauStoneVariant.None,
                 });
+            if (owned is HeraclitusLyre lyre && resultPage == PhilosophersGazePage.HERACLITUS_LYRE_B_RESULT)
+                lyre.ConfigureRedesigned();
             if (!WesternEntryPolicy.RecordObtained(state, candidates, thinkerId, problemId, relic.Id.Entry, routeId)) return;
             SetEventFinished(resultPage is { } page
                 ? PageDescription(page)

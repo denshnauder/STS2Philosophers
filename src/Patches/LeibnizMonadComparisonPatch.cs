@@ -16,6 +16,23 @@ internal static class LeibnizMonadComparisonPatch
         LeibnizMonadComparison? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
 
+        // ENC-235: Redesigned Act 2 question after Act 2 Spinoza adopted cause chain (holding SpinozaGrindingFrame).
+        if (!FixedEntryScope.Active
+            && run.CurrentActIndex == 1
+            && shared.SpinozaCauseNetwork is { IsRedesignedHeraclitusAct2: true, Closed: true, OpensLeibnizAct2Question: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<SpinozaGrindingFrame>()) is not null)
+        {
+            if (saved is { Closed: true }) return null;
+            string redesignedId = $"LEIBNIZ_MONAD_COMPARISON:{run.Rng.Seed}:2";
+            LeibnizMonadComparisonState redesigned = saved is { IsRedesigned: true }
+                ? saved
+                : LeibnizMonadComparisonState.CreateRedesigned(redesignedId);
+            if (!redesigned.IsUsable()) return null;
+            shared.LeibnizMonadComparison = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Leibniz Act 2 question.");
+            return canonical;
+        }
+
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         bool edgeEligible = journey is not null && WesternRouteGraph.LoadEmbedded()
             .GetEligibleEdges(journey, "Question")

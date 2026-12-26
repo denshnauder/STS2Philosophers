@@ -41,6 +41,44 @@ internal static class SpinozaCauseNetworkPatch
             Log.Info("[STS2Philosophers] Presenting redesigned Spinoza at Act 3 fixed boundary after Marcus Campaign Journal.");
             return canonical;
         }
+
+        // ENC-235: Redesigned Heraclitus Act 1 question (mutually exclusive with Parmenides Act 1 question).
+        if (!FixedEntryScope.Active
+            && run.CurrentActIndex == 0
+            && players.Count == 1
+            && canonical is not null
+            && player?.GetRelicById(ModelDb.GetId<HeraclitusLyre>()) is HeraclitusLyre { IsRedesigned: true }
+            && shared.ParmenidesInquiry is not { Closed: true })
+        {
+            if (saved is { Closed: true }) return null;
+            string act1Id = $"SPINOZA_CAUSE_NETWORK:{run.Rng.Seed}:1";
+            SpinozaCauseNetworkState act1Candidate = saved is { IsRedesignedHeraclitusAct1: true }
+                ? saved
+                : SpinozaCauseNetworkState.CreateRedesignedHeraclitusAct1(act1Id);
+            if (!act1Candidate.IsUsable()) return null;
+            shared.SpinozaCauseNetwork = act1Candidate;
+            Log.Info("[STS2Philosophers] Presenting redesigned Spinoza Act 1 question on Heraclitus line.");
+            return canonical;
+        }
+
+        // ENC-235: Redesigned Heraclitus Act 2 fixed (unless already resolved in Act 1 or turned to Democritus via Parmenides).
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 1
+            && players.Count == 1
+            && canonical is not null
+            && player?.GetRelicById(ModelDb.GetId<HeraclitusLyre>()) is HeraclitusLyre { IsRedesigned: true }
+            && shared.SpinozaCauseNetwork is not { Closed: true }
+            && shared.ParmenidesInquiry is not { Closed: true, OpensDemocritusAct2: true })
+        {
+            string act2Id = $"SPINOZA_CAUSE_NETWORK:{run.Rng.Seed}:2";
+            SpinozaCauseNetworkState act2Candidate = saved is { IsRedesignedHeraclitusAct2: true }
+                ? saved
+                : SpinozaCauseNetworkState.CreateRedesignedHeraclitusAct2(act2Id);
+            if (!act2Candidate.IsUsable()) return null;
+            shared.SpinozaCauseNetwork = act2Candidate;
+            Log.Info("[STS2Philosophers] Presenting redesigned Spinoza Act 2 fixed on Heraclitus line.");
+            return canonical;
+        }
         string id = $"SPINOZA_CAUSE_NETWORK:{run.Rng.Seed}:2";
         bool Consistent(SpinozaCauseNetworkState state) =>
             state.InstanceId == id && journey is not null

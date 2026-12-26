@@ -91,6 +91,8 @@ public static class Entry
         ModHelper.AddModelToPool<EventRelicPool, ComteThreeColumnJournal>();
         ModHelper.AddModelToPool<EventRelicPool, KuhnNewScale>();
         ModHelper.AddModelToPool<EventRelicPool, MachiavelliSluiceModel>();
+        ModHelper.AddModelToPool<EventRelicPool, SpinozaGrindingFrame>();
+        ModHelper.AddModelToPool<EventRelicPool, LeibnizTwinPocketWatch>();
 
         if (Interlocked.Exchange(ref _harmonyInitialized, 1) == 0)
         {

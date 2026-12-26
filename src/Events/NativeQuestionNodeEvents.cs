@@ -156,6 +156,7 @@ internal static class NativeQuestionNodeEvents
         or NietzscheRecarvedPriceTag or FoucaultPeephole or BenjaminSplicedNegative
         or BaconCounterexampleBox or DiderotWorkshopLooseleaf or ComteThreeColumnJournal
         or KuhnNewScale or MachiavelliSluiceModel
+        or SpinozaGrindingFrame or LeibnizTwinPocketWatch
         or KongziMuduo or KongziQingYuPei or MengziXiongZhang or XunziShengMo
         or MoziMoSeZhuJian or MoziShouChengTu or LaoziWuWeiShuJian or LaoziShuiYu
         or QinGuliShouChengXie or ZhuangziDaHu or YangzhuQuanShengBi or HuishiLiWuChou;

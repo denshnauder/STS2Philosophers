@@ -1,3 +1,5 @@
+using MegaCrit.Sts2.Core.CardSelection;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -60,10 +62,20 @@ public sealed class LeibnizMonadComparison : EventModel
                 return;
             }
             if (state.PendingAction != LeibnizMonadComparisonAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(run, shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved LeibnizMonadComparison choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsTwinPocketWatch && !await EnsureTwinPocketWatchGrantedAsync())
+            {
+                Block("LeibnizMonadComparison could not verify Twin Pocket Watch grant on resume.");
+                return;
+            }
+            if (state.NeedsDeckTransform && !await EnsureDeckTransformAppliedAsync(run, shared, state))
+            {
+                Block("LeibnizMonadComparison could not complete deck transform on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -104,7 +116,7 @@ public sealed class LeibnizMonadComparison : EventModel
                 Block($"LeibnizMonadComparison prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(run, shared, state))
             {
                 Block($"LeibnizMonadComparison choice could not commit: {action}.");
                 return;
@@ -124,6 +136,45 @@ public sealed class LeibnizMonadComparison : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(RunState run, PhilosophyRunState shared, LeibnizMonadComparisonState state)
+    {
+        if (!ReferenceEquals(shared.LeibnizMonadComparison, state)) return false;
+        if (state.IsRedesigned)
+        {
+            if (!LeibnizMonadComparisonFlow.TryCommitPendingRedesigned(state)) return false;
+            if (state.GrantsTwinPocketWatch && !await EnsureTwinPocketWatchGrantedAsync()) return false;
+            if (state.NeedsDeckTransform && !await EnsureDeckTransformAppliedAsync(run, shared, state)) return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureTwinPocketWatchGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<LeibnizTwinPocketWatch>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.OfType<SpinozaGrindingFrame>().ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.OfType<SpinozaGrindingFrame>().ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<LeibnizTwinPocketWatch>(Owner);
+        return Owner.Relics.OfType<LeibnizTwinPocketWatch>().Any();
+    }
+
+    private async Task<bool> EnsureDeckTransformAppliedAsync(RunState run, PhilosophyRunState shared, LeibnizMonadComparisonState state)
+    {
+        if (state.TransformApplied || Owner is null) return true;
+        var prefs = new CardSelectorPrefs(CardSelectorPrefs.TransformSelectionPrompt, 1);
+        IEnumerable<CardModel> selected = await CardSelectCmd.FromDeckForTransformation(Owner, prefs);
+        foreach (CardModel card in selected)
+            await CardCmd.TransformToRandom(card, Owner.RunState.Rng.Niche);
+        state.TransformApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private static bool CommitPending(PhilosophyRunState shared, LeibnizMonadComparisonState state) =>
@@ -151,18 +202,28 @@ public sealed class LeibnizMonadComparison : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{LeibnizMonadComparisonFlow.StageKey(stage)}.options.{LeibnizMonadComparisonFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                OptionHoverTips(action)))
             .ToArray();
     }
+
+    private static IReadOnlyList<IHoverTip> OptionHoverTips(LeibnizMonadComparisonAction action) =>
+        action == LeibnizMonadComparisonAction.TakeTwinPocketWatch
+            ? HoverTipFactory.FromRelicExcludingItself<LeibnizTwinPocketWatch>().ToArray()
+            : Array.Empty<IHoverTip>();
 
     private LeibnizMonadComparisonState? TryRestoreState()
     {
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.LeibnizMonadComparison is { } state
-            && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2"
-            && LeibnizMonadComparisonFlow.IsRouteConsistent(state, journey)) return state;
+            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2")
+        {
+            if (state.IsRedesigned)
+                return state.IsUsable() ? state : null;
+            if (shared.WesternJourney is { } journey
+                && LeibnizMonadComparisonFlow.IsRouteConsistent(state, journey))
+                return state;
+        }
         return null;
     }
 

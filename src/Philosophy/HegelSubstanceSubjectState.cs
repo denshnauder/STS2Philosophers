@@ -2,12 +2,39 @@ using System.Text.Json.Serialization;
 
 namespace STS2Philosophers;
 
-internal enum HegelSubstanceSubjectStage { Invitation, Ledger, ResultAdopted, ResultKept }
-internal enum HegelSubstanceSubjectAction { None, InspectLedger, AdoptSubject, KeepSpinoza, Leave }
+internal enum HegelSubstanceSubjectStage
+{
+    Invitation,
+    Ledger,
+    ResultAdopted,
+    ResultKept,
+    // ENC-235 redesigned Act 3 fixed pages (Version == 2).
+    CityArchives,
+    EntityAsSubject,
+    FixedOrder,
+    CloseChronicle,
+}
+internal enum HegelSubstanceSubjectAction
+{
+    None,
+    InspectLedger,
+    AdoptSubject,
+    KeepSpinoza,
+    Leave,
+    // ENC-235 redesigned Act 3 fixed actions (Version == 2).
+    WriteContradictions,
+    KeepFixedOrder,
+    CloseChronicle,
+    AdoptEntityAsSubject,
+    BidFarewellFromB,
+    KeepFixedOrderReward,
+    BidFarewellFromD,
+}
 
 internal sealed class HegelSubstanceSubjectState : IJsonOnDeserialized
 {
     public const int CurrentVersion = 1;
+    public const int RedesignedVersion = 2;
     public const string SourceNodeId = "BARUCH_SPINOZA__BEING_AND_CHANGE__CORE";
     public const string RequiredEdgeId = "WESTERN_EDGE_024";
     public const string CompletionEdgeId = "WESTERN_EDGE_025";
@@ -35,9 +62,29 @@ internal sealed class HegelSubstanceSubjectState : IJsonOnDeserialized
     public bool LedgerInspected { get; set; }
     public bool EdgeCommitted { get; set; }
     public bool FixedDeclined { get; set; }
+    public bool MaxHpApplied { get; set; }
     public bool Closed { get; set; }
 
+    [JsonIgnore]
+    public bool IsRedesigned => Version == RedesignedVersion;
+
+    [JsonIgnore]
+    public bool GrantsHammerMark => IsRedesigned && Closed
+        && ConfirmedActions.Contains(HegelSubstanceSubjectAction.AdoptEntityAsSubject);
+
+    [JsonIgnore]
+    public bool NeedsMaxHpReward => IsRedesigned && Closed && !MaxHpApplied
+        && ConfirmedActions.Contains(HegelSubstanceSubjectAction.KeepFixedOrderReward);
+
     public static HegelSubstanceSubjectState Create(string instanceId) => new() { InstanceId = instanceId };
+
+    public static HegelSubstanceSubjectState CreateRedesigned(string instanceId) => new()
+    {
+        Version = RedesignedVersion,
+        InstanceId = instanceId,
+        ActIndex = 3,
+        Stage = HegelSubstanceSubjectStage.CityArchives,
+    };
 
     public void NormalizeAfterLoad()
     {
@@ -49,6 +96,24 @@ internal sealed class HegelSubstanceSubjectState : IJsonOnDeserialized
 
     public bool IsUsable()
     {
+        if (Version == RedesignedVersion)
+        {
+            if (string.IsNullOrWhiteSpace(InstanceId)
+                || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
+                || ConfirmedActions is null || ConfirmedActions.Count > 2
+                || ConfirmedActions.Any(action => !Enum.IsDefined(action))
+                || Closed && PendingAction != HegelSubstanceSubjectAction.None
+                || PendingAction != HegelSubstanceSubjectAction.None
+                    && !HegelSubstanceSubjectFlow.Options(Stage).Contains(PendingAction)) return false;
+
+            var r = CreateRedesigned(InstanceId);
+            foreach (HegelSubstanceSubjectAction action in ConfirmedActions)
+            {
+                if (r.Closed || !HegelSubstanceSubjectFlow.Options(r.Stage).Contains(action)) return false;
+                HegelSubstanceSubjectFlow.Apply(r, action);
+            }
+            return Stage == r.Stage && Closed == r.Closed;
+        }
         if (Version != CurrentVersion || string.IsNullOrWhiteSpace(InstanceId)
             || !Enum.IsDefined(Stage) || !Enum.IsDefined(PendingAction)
             || ConfirmedActions is null || ConfirmedActions.Count > 4
@@ -79,6 +144,18 @@ internal static class HegelSubstanceSubjectFlow
             [HegelSubstanceSubjectAction.AdoptSubject, HegelSubstanceSubjectAction.KeepSpinoza],
         HegelSubstanceSubjectStage.ResultAdopted or HegelSubstanceSubjectStage.ResultKept =>
             [HegelSubstanceSubjectAction.Leave],
+        HegelSubstanceSubjectStage.CityArchives =>
+        [
+            HegelSubstanceSubjectAction.WriteContradictions,
+            HegelSubstanceSubjectAction.KeepFixedOrder,
+            HegelSubstanceSubjectAction.CloseChronicle,
+        ],
+        HegelSubstanceSubjectStage.EntityAsSubject =>
+            [HegelSubstanceSubjectAction.AdoptEntityAsSubject, HegelSubstanceSubjectAction.BidFarewellFromB],
+        HegelSubstanceSubjectStage.FixedOrder =>
+            [HegelSubstanceSubjectAction.KeepFixedOrderReward],
+        HegelSubstanceSubjectStage.CloseChronicle =>
+            [HegelSubstanceSubjectAction.BidFarewellFromD],
         _ => [],
     };
 
@@ -109,14 +186,38 @@ internal static class HegelSubstanceSubjectFlow
             case HegelSubstanceSubjectAction.Leave:
                 state.Closed = true;
                 break;
+            case HegelSubstanceSubjectAction.WriteContradictions:
+                state.Stage = HegelSubstanceSubjectStage.EntityAsSubject;
+                break;
+            case HegelSubstanceSubjectAction.KeepFixedOrder:
+                state.Stage = HegelSubstanceSubjectStage.FixedOrder;
+                break;
+            case HegelSubstanceSubjectAction.CloseChronicle:
+                state.Stage = HegelSubstanceSubjectStage.CloseChronicle;
+                break;
+            case HegelSubstanceSubjectAction.AdoptEntityAsSubject:
+            case HegelSubstanceSubjectAction.BidFarewellFromB:
+            case HegelSubstanceSubjectAction.KeepFixedOrderReward:
+            case HegelSubstanceSubjectAction.BidFarewellFromD:
+                state.Closed = true;
+                break;
         }
         state.ConfirmedActions.Add(action);
         state.PendingAction = HegelSubstanceSubjectAction.None;
     }
 
+    public static bool TryCommitPendingRedesigned(HegelSubstanceSubjectState state)
+    {
+        if (!state.IsRedesigned || !state.IsUsable() || state.Closed
+            || state.PendingAction == HegelSubstanceSubjectAction.None) return false;
+        Apply(state, state.PendingAction);
+        return state.IsUsable();
+    }
+
     public static bool TryCommitPending(HegelSubstanceSubjectState state, WesternJourneyState journey,
         WesternRouteGraph graph)
     {
+        if (state.IsRedesigned) return TryCommitPendingRedesigned(state);
         if (!IsRouteConsistent(state, journey) || state.PendingAction == HegelSubstanceSubjectAction.None) return false;
         HegelSubstanceSubjectAction action = state.PendingAction;
         if (action == HegelSubstanceSubjectAction.AdoptSubject
@@ -131,6 +232,7 @@ internal static class HegelSubstanceSubjectFlow
 
     public static bool IsRouteConsistent(HegelSubstanceSubjectState state, WesternJourneyState journey)
     {
+        if (state.IsRedesigned) return state.IsUsable();
         if (!state.IsUsable() || journey.RetainedEnding) return false;
         // The edge that handed Hegel over is what proves the turn; a run that walked
         // the line itself proves it by standing on the figure that hands him over.
@@ -154,6 +256,10 @@ internal static class HegelSubstanceSubjectFlow
         HegelSubstanceSubjectStage.Ledger => "LEDGER",
         HegelSubstanceSubjectStage.ResultAdopted => "RESULT_ADOPTED",
         HegelSubstanceSubjectStage.ResultKept => "RESULT_KEPT",
+        HegelSubstanceSubjectStage.CityArchives => "CITY_ARCHIVES",
+        HegelSubstanceSubjectStage.EntityAsSubject => "ENTITY_AS_SUBJECT",
+        HegelSubstanceSubjectStage.FixedOrder => "FIXED_ORDER",
+        HegelSubstanceSubjectStage.CloseChronicle => "CLOSE_CHRONICLE",
         _ => "INVITATION",
     };
 

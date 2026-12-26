@@ -16,7 +16,7 @@
   "ARISTOTLE_CATEGORY_TABLET.ockham.title": "核实名单",
   "ARISTOTLE_CATEGORY_TABLET.ockham.description": "替换泥板原有费用档位规则。每回合首张手动非X攻击、技能或能力牌确定一个牌名，接着两张手动同模型非X牌费用减2，最低0。首张零费时本回合无折扣；其他牌名不匹配。",
   "HERACLITUS_LYRE.title": "琴弓",
-  "HERACLITUS_LYRE.description": "每回合起手抽牌中，首张非消耗攻击牌或技能牌本回合获得保留。先手动打出相反类型，再打出它时，改为消耗并抽1张牌；否则正常结算。",
+  "HERACLITUS_LYRE.description": "每回合抽到的第1张牌获得保留；若本回合打出的第1张牌与它类型不同，消耗它并抽2张牌且获得4点活力。",
   "HERACLITUS_LYRE.flavor": "相反的牵引，共成一张弓。",
   "HERACLITUS_LYRE.tension.title": "琴弓的张力",
   "HERACLITUS_LYRE.tension.waiting": "本回合尚未标记。起手抽牌中首张非消耗攻击或技能牌会被标记。",
@@ -376,5 +376,11 @@
   "MACHIAVELLI_SLUICE_MODEL.title": "水闸模型",
   "MACHIAVELLI_SLUICE_MODEL.description": "每回合结束时，若场上有敌人无攻击意图，你获得6层覆甲并可保留至多2张手牌；每当有敌人意图攻击时，你获得8点荆棘，且手中每有1张被保留的牌额外获得1点能量（至多2点）。",
   "MACHIAVELLI_SLUICE_MODEL.flavor": "平日风平浪静时流一分汗，洪水来时才争得回一半主动。",
-  "MACHIAVELLI_SLUICE_MODEL.retainPrompt": "可保留至多2张手牌"
+  "MACHIAVELLI_SLUICE_MODEL.retainPrompt": "可保留至多2张手牌",
+  "SPINOZA_GRINDING_FRAME.title": "磨镜架",
+  "SPINOZA_GRINDING_FRAME.description": "每当你即将受到敌人施加的易伤、虚弱或脆弱时，将该负面效果转移给随机另1名存活敌人（若无其他敌人则抵消，每场战斗至多触发3次），并使你获得5点拉伸。",
+  "SPINOZA_GRINDING_FRAME.flavor": "自由从来不是幻想跳出必然，而是认清必然之后，让自己成为其中清醒的一环。",
+  "LEIBNIZ_TWIN_POCKET_WATCH.title": "双盘怀表",
+  "LEIBNIZ_TWIN_POCKET_WATCH.description": "战斗中每当你累计打出3张攻击牌与3张技能牌（两盘均满后重置）时，从弃牌堆各取回1张攻击牌与1张技能牌加入手中，且它们本回合耗能减1并使你获得4层覆甲。",
+  "LEIBNIZ_TWIN_POCKET_WATCH.flavor": "各自没有窗户，却在内在节律里彼此映照。"
 }

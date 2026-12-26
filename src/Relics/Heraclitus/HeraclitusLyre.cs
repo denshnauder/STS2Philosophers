@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -6,6 +7,7 @@ using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
+using MegaCrit.Sts2.Core.Nodes.Cards;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Runs;
 using MegaCrit.Sts2.Core.Saves.Runs;
@@ -19,6 +21,35 @@ public sealed class HeraclitusLyre : WesternPracticeRelic
     internal bool CanOfferGalileo => CanOfferNativeQuestion;
     protected override string ProblemId => "BEING_AND_CHANGE";
     protected override string ResourceName => "heraclitus_lyre";
+
+    private const string RedesignedModeToken = "REDESIGNED";
+    private readonly HeraclitusLyreRedesignedState _redesignedState = new();
+    private string _lyreModePayload = string.Empty;
+    private CardModel? _firstDrawnCard;
+    private HashSet<CardPlay>? _redesignedCallbacks;
+
+    [SavedProperty(SerializationCondition.SaveIfNotTypeDefault)]
+    public string LyreModePayload
+    {
+        get => _lyreModePayload;
+        private set
+        {
+            AssertMutable();
+            _lyreModePayload = string.Equals(value, RedesignedModeToken, StringComparison.Ordinal)
+                ? RedesignedModeToken
+                : string.Empty;
+        }
+    }
+
+    internal bool IsRedesigned => string.Equals(_lyreModePayload, RedesignedModeToken, StringComparison.Ordinal);
+
+    internal void ConfigureRedesigned()
+    {
+        AssertMutable();
+        _lyreModePayload = RedesignedModeToken;
+    }
+
+    public override bool ShowCounter => !IsRedesigned && base.ShowCounter;
 
     private GalileoRepeatedPaymentState? _galileo;
     private string? _invalidGalileoPayload;
@@ -72,6 +103,7 @@ public sealed class HeraclitusLyre : WesternPracticeRelic
     {
         get
         {
+            if (IsRedesigned) return [];
             if (!HasGalileoProtocol()) return base.ExtraHoverTips;
             List<IHoverTip> tips = [new HoverTip(new LocString("relics", "HERACLITUS_LYRE.galileo.title"),
                 new LocString("relics", _invalidGalileoPayload is null
@@ -93,6 +125,13 @@ public sealed class HeraclitusLyre : WesternPracticeRelic
 
     public override async Task BeforeCombatStart()
     {
+        if (IsRedesigned)
+        {
+            _redesignedState.BeginCombat();
+            _firstDrawnCard = null;
+            _redesignedCallbacks = null;
+            return;
+        }
         await base.BeforeCombatStart();
         if (_invalidGalileoPayload is null && HasGalileoProtocol() && TryCombatKey(out string key))
             Measurements.BeginCombat(key);
@@ -103,8 +142,100 @@ public sealed class HeraclitusLyre : WesternPracticeRelic
             _spinozaCallbacks = null;
     }
 
+    public override Task AfterCombatEnd(CombatRoom room)
+    {
+        if (IsRedesigned)
+        {
+            _redesignedState.BeginCombat();
+            _firstDrawnCard = null;
+            _redesignedCallbacks = null;
+            return Task.CompletedTask;
+        }
+        return base.AfterCombatEnd(room);
+    }
+
+    public override Task BeforeSideTurnStart(
+        PlayerChoiceContext choiceContext,
+        CombatSide side,
+        IReadOnlyList<Creature> participants,
+        ICombatState combatState)
+    {
+        if (IsRedesigned)
+        {
+            if (side == CombatSide.Player && Owner is not null && participants.Contains(Owner.Creature))
+            {
+                _redesignedState.BeginTurn();
+                _firstDrawnCard = null;
+                _redesignedCallbacks = null;
+            }
+            return Task.CompletedTask;
+        }
+        return base.BeforeSideTurnStart(choiceContext, side, participants, combatState);
+    }
+
+    public override Task AfterCardDrawn(
+        PlayerChoiceContext choiceContext,
+        CardModel card,
+        bool fromHandDraw)
+    {
+        if (IsRedesigned)
+        {
+            if (IsMutable && Owner is not null && card.Owner == Owner
+                && card.Pile is { Type: PileType.Hand } drawnPile
+                && _redesignedState.TryMarkFirstDrawn(card.Type))
+            {
+                _firstDrawnCard = card;
+                card.GiveSingleTurnRetain();
+                NCard.FindOnTable(card)?.UpdateVisuals(drawnPile.Type, CardPreviewMode.Normal);
+                Flash();
+            }
+            return Task.CompletedTask;
+        }
+        return base.AfterCardDrawn(choiceContext, card, fromHandDraw);
+    }
+
+    public override bool TryModifyKeywordsInCombat(CardModel card, ISet<CardKeyword> keywords)
+    {
+        if (IsRedesigned)
+        {
+            return IsMutable && Owner is not null && card.Owner == Owner
+                && ReferenceEquals(card, _firstDrawnCard)
+                && card.Pile?.Type == PileType.Hand
+                && keywords.Add(CardKeyword.Retain);
+        }
+        return base.TryModifyKeywordsInCombat(card, keywords);
+    }
+
+    public override CardLocation ModifyCardPlayResultLocation(
+        CardModel card, bool isAutoPlay, ResourceInfo resources, CardLocation cardLocation)
+    {
+        if (IsRedesigned) return cardLocation;
+        return base.ModifyCardPlayResultLocation(card, isAutoPlay, resources, cardLocation);
+    }
+
     public override async Task AfterCardPlayed(PlayerChoiceContext context, CardPlay play)
     {
+        if (IsRedesigned)
+        {
+            if (!IsMutable || Owner is null || !ReferenceEquals(play.Player, Owner) || play.IsAutoPlay)
+                return;
+            _redesignedCallbacks ??= new(ReferenceEqualityComparer.Instance);
+            if (!_redesignedCallbacks.Add(play)) return;
+            if (!_redesignedState.ObserveFirstCardPlayed(play.Card.Type)) return;
+            if (_firstDrawnCard is not { } target || target.Pile is null || target.Pile.Type == PileType.Exhaust)
+                return;
+            _firstDrawnCard = null;
+            Flash();
+            await CardCmd.Exhaust(context, target);
+            await CardPileCmd.Draw(context, HeraclitusLyreRedesignedState.DrawReward, Owner);
+            await PowerCmd.Apply<VigorPower>(
+                context,
+                Owner.Creature,
+                HeraclitusLyreRedesignedState.VigorReward,
+                Owner.Creature,
+                null);
+            return;
+        }
         if (play.Player == Owner && !play.IsAutoPlay && _invalidSpinozaPayload is null
             && TryGetSpinozaDisposition(out SpinozaDisposition disposition)
             && TrySpinozaCombatKey(out string spinozaKey))

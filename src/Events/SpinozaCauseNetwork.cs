@@ -77,6 +77,11 @@ public sealed class SpinozaCauseNetwork : EventModel
                 Block("SpinozaCauseNetwork could not verify Clear Lens replacement on resume.");
                 return;
             }
+            if (state.GrantsGrindingFrame && !await EnsureGrindingFrameGrantedAsync())
+            {
+                Block("SpinozaCauseNetwork could not verify Grinding Frame replacement on resume.");
+                return;
+            }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
         }
         catch (Exception exception) { Block($"SpinozaCauseNetwork entry failed: {exception}"); }
@@ -135,11 +140,33 @@ public sealed class SpinozaCauseNetwork : EventModel
         if (!ReferenceEquals(shared.SpinozaCauseNetwork, state)) return false;
         if (state.IsRedesignedMarcus)
         {
-            if (!SpinozaCauseNetworkFlow.TryCommitPendingRedesignedMarcus(state)) return false;
+            if (!SpinozaCauseNetworkFlow.TryCommitPendingRedesigned(state)) return false;
             if (state.GrantsClearLens && !await EnsureClearLensGrantedAsync()) return false;
             return true;
         }
+        if (state.IsRedesignedHeraclitus)
+        {
+            if (!SpinozaCauseNetworkFlow.TryCommitPendingRedesigned(state)) return false;
+            if (state.GrantsGrindingFrame && !await EnsureGrindingFrameGrantedAsync()) return false;
+            return true;
+        }
         return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureGrindingFrameGrantedAsync()
+    {
+        if (Owner is null) return false;
+        HeraclitusLyre? lyre = Owner.Relics.OfType<HeraclitusLyre>().FirstOrDefault();
+        if (Owner.Relics.OfType<SpinozaGrindingFrame>().Any())
+        {
+            if (lyre is not null)
+                await RelicCmd.Remove(lyre);
+            return true;
+        }
+        if (lyre is not null)
+            await RelicCmd.Remove(lyre);
+        await RelicCmd.Obtain<SpinozaGrindingFrame>(Owner);
+        return Owner.Relics.OfType<SpinozaGrindingFrame>().Any();
     }
 
     private async Task<bool> EnsureClearLensGrantedAsync()
@@ -174,6 +201,12 @@ public sealed class SpinozaCauseNetwork : EventModel
                 || owner.Relics.OfType<MarcusCampaignJournal>().Any()
                 || owner.Relics.OfType<SpinozaClearLens>().Any();
         }
+        if (state.IsRedesignedHeraclitus)
+        {
+            return state.Closed
+                || owner.Relics.OfType<HeraclitusLyre>().Any()
+                || owner.Relics.OfType<SpinozaGrindingFrame>().Any();
+        }
         return owner.Relics.OfType<WesternPracticeRelic>().Any(relic => relic.CanOfferNativeQuestion)
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared is not null
@@ -183,9 +216,14 @@ public sealed class SpinozaCauseNetwork : EventModel
 
     private bool IsActiveRoom(RunState run)
     {
-        int expectedAct = PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
-            && shared?.SpinozaCauseNetwork?.IsRedesignedMarcus == true
-            ? 2 : 1;
+        int expectedAct = 1;
+        if (PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
+            && shared?.SpinozaCauseNetwork is { } state)
+        {
+            if (state.IsRedesignedMarcus) expectedAct = 2;
+            else if (state.IsRedesignedHeraclitusAct1) expectedAct = 0;
+            else if (state.IsRedesignedHeraclitusAct2) expectedAct = 1;
+        }
         return RouteEventMapBoundary.IsActiveEvent(run, this, expectedAct);
     }
 
@@ -216,6 +254,8 @@ public sealed class SpinozaCauseNetwork : EventModel
     {
         if (action == SpinozaCauseNetworkAction.UnderstandCauses)
             return HoverTipFactory.FromRelicExcludingItself<SpinozaClearLens>().ToArray();
+        if (action is SpinozaCauseNetworkAction.AcceptGrindingFrameAct1 or SpinozaCauseNetworkAction.AdoptIntervene)
+            return HoverTipFactory.FromRelicExcludingItself<SpinozaGrindingFrame>().ToArray();
         return Array.Empty<IHoverTip>();
     }
 
@@ -228,6 +268,20 @@ public sealed class SpinozaCauseNetwork : EventModel
             if (state.IsRedesignedMarcus)
             {
                 if (state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3"
+                    && HasValidCarrier(run, state) && state.IsUsable())
+                    return state;
+                return null;
+            }
+            if (state.IsRedesignedHeraclitusAct1)
+            {
+                if (state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:1"
+                    && HasValidCarrier(run, state) && state.IsUsable())
+                    return state;
+                return null;
+            }
+            if (state.IsRedesignedHeraclitusAct2)
+            {
+                if (state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:2"
                     && HasValidCarrier(run, state) && state.IsUsable())
                     return state;
                 return null;

@@ -1,3 +1,4 @@
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Events;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Logging;
@@ -60,10 +61,20 @@ public sealed class HegelSubstanceSubject : EventModel
                 return;
             }
             if (state.PendingAction != HegelSubstanceSubjectAction.None
-                && (!CommitPending(shared, state)
+                && (!await CommitPendingAsync(run, shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
             {
                 Block("The saved HegelSubstanceSubject choice remains blocked for recovery.");
+                return;
+            }
+            if (state.GrantsHammerMark && !await EnsureHammerMarkGrantedAsync())
+            {
+                Block("HegelSubstanceSubject could not verify Mutual Hammer Mark grant on resume.");
+                return;
+            }
+            if (state.NeedsMaxHpReward && !await EnsureMaxHpAppliedAsync(run, shared, state))
+            {
+                Block("HegelSubstanceSubject could not apply Max HP reward on resume.");
                 return;
             }
             if (IsActiveRoom(run)) ShowConfirmedState(state);
@@ -104,7 +115,7 @@ public sealed class HegelSubstanceSubject : EventModel
                 Block($"HegelSubstanceSubject prepared choice persistence is unknown: {action}.");
                 return;
             }
-            if (!IsActiveRoom(run) || !CommitPending(shared, state))
+            if (!IsActiveRoom(run) || !await CommitPendingAsync(run, shared, state))
             {
                 Block($"HegelSubstanceSubject choice could not commit: {action}.");
                 return;
@@ -124,6 +135,42 @@ public sealed class HegelSubstanceSubject : EventModel
         {
             Volatile.Write(ref _resolving, 0);
         }
+    }
+
+    private async Task<bool> CommitPendingAsync(RunState run, PhilosophyRunState shared, HegelSubstanceSubjectState state)
+    {
+        if (!ReferenceEquals(shared.HegelSubstanceSubject, state)) return false;
+        if (state.IsRedesigned)
+        {
+            if (!HegelSubstanceSubjectFlow.TryCommitPendingRedesigned(state)) return false;
+            if (state.GrantsHammerMark && !await EnsureHammerMarkGrantedAsync()) return false;
+            if (state.NeedsMaxHpReward && !await EnsureMaxHpAppliedAsync(run, shared, state)) return false;
+            return true;
+        }
+        return CommitPending(shared, state);
+    }
+
+    private async Task<bool> EnsureHammerMarkGrantedAsync()
+    {
+        if (Owner is null) return false;
+        if (Owner.Relics.OfType<HegelMutualHammerMark>().Any())
+        {
+            foreach (RelicModel old in Owner.Relics.OfType<SpinozaGrindingFrame>().ToArray())
+                await RelicCmd.Remove(old);
+            return true;
+        }
+        foreach (RelicModel old in Owner.Relics.OfType<SpinozaGrindingFrame>().ToArray())
+            await RelicCmd.Remove(old);
+        await RelicCmd.Obtain<HegelMutualHammerMark>(Owner);
+        return Owner.Relics.OfType<HegelMutualHammerMark>().Any();
+    }
+
+    private async Task<bool> EnsureMaxHpAppliedAsync(RunState run, PhilosophyRunState shared, HegelSubstanceSubjectState state)
+    {
+        if (state.MaxHpApplied || Owner is null) return true;
+        await CreatureCmd.GainMaxHp(Owner.Creature, 6m);
+        state.MaxHpApplied = true;
+        return await RouteEventMapBoundary.PersistEventAsync(run, shared);
     }
 
     private static bool CommitPending(PhilosophyRunState shared, HegelSubstanceSubjectState state) =>
@@ -151,18 +198,28 @@ public sealed class HegelSubstanceSubject : EventModel
             .Select(action => new EventOption(this,
                 () => Choose(state, instanceId, stage, actionCount, action),
                 $"{LocalizationRoot}.pages.{HegelSubstanceSubjectFlow.StageKey(stage)}.options.{HegelSubstanceSubjectFlow.ActionKey(action)}",
-                Array.Empty<IHoverTip>()))
+                OptionHoverTips(action)))
             .ToArray();
     }
+
+    private static IReadOnlyList<IHoverTip> OptionHoverTips(HegelSubstanceSubjectAction action) =>
+        action == HegelSubstanceSubjectAction.AdoptEntityAsSubject
+            ? HoverTipFactory.FromRelicExcludingItself<HegelMutualHammerMark>().ToArray()
+            : Array.Empty<IHoverTip>();
 
     private HegelSubstanceSubjectState? TryRestoreState()
     {
         if (Owner?.RunState is RunState run
             && PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
             && shared?.HegelSubstanceSubject is { } state
-            && shared.WesternJourney is { } journey
-            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3"
-            && HegelSubstanceSubjectFlow.IsRouteConsistent(state, journey)) return state;
+            && state.InstanceId == $"{LocalizationRoot}:{run.Rng.Seed}:3")
+        {
+            if (state.IsRedesigned)
+                return state.IsUsable() ? state : null;
+            if (shared.WesternJourney is { } journey
+                && HegelSubstanceSubjectFlow.IsRouteConsistent(state, journey))
+                return state;
+        }
         return null;
     }
 

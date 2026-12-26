@@ -16,6 +16,23 @@ internal static class HegelSubstanceSubjectPatch
         HegelSubstanceSubject? canonical = TryGetCanonicalEvent();
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
 
+        // ENC-235: Redesigned Act 3 fixed Hegel (Entity & Subject) after Leibniz Act 2 question turn.
+        if (FixedEntryScope.Active
+            && run.CurrentActIndex == 2
+            && shared.LeibnizMonadComparison is { IsRedesigned: true, Closed: true, OpensHegelAct3: true }
+            && run.Players[0].GetRelicById(ModelDb.GetId<SpinozaGrindingFrame>()) is not null)
+        {
+            if (saved is { Closed: true }) return null;
+            string redesignedId = $"HEGEL_SUBSTANCE_SUBJECT:{run.Rng.Seed}:3";
+            HegelSubstanceSubjectState redesigned = saved is { IsRedesigned: true }
+                ? saved
+                : HegelSubstanceSubjectState.CreateRedesigned(redesignedId);
+            if (!redesigned.IsUsable()) return null;
+            shared.HegelSubstanceSubject = redesigned;
+            Log.Info("[STS2Philosophers] Presenting redesigned Hegel (Entity & Subject) Act 3 fixed.");
+            return canonical;
+        }
+
         ActBehaviorState? behavior = shared.ActBehaviorStates.GetValueOrDefault(run.CurrentActIndex);
         // A run the first act's question turned onto Kant meets Hegel a whole act
         // before the line would otherwise place him, and by that turn rather than by

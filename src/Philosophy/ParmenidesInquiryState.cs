@@ -24,6 +24,9 @@ internal sealed class ParmenidesInquiryState
     public List<ParmenidesInquiryAction> ConfirmedActions { get; set; } = [];
     public bool Closed { get; set; }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool OpensDemocritusAct2 => false;
+
     public static ParmenidesInquiryState Create(string instanceId) => new() { InstanceId = instanceId };
     public void NormalizeAfterLoad()
     {

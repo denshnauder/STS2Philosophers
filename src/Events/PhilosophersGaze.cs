@@ -314,6 +314,10 @@ public sealed partial class PhilosophersGaze : EventModel
                 await ObtainWesternEntry("ROUSSEAU", "HISTORY_AND_POWER",
                     "FORTUNE_AND_VIRTUE", PhilosophersGazePage.ROUSSEAU_STONE_F_RESULT);
                 break;
+            case PhilosophersGazeEffect.ObtainHeraclitusLyre:
+                await ObtainWesternEntry("HERACLITUS", "BEING_AND_CHANGE",
+                    "NATURE_AND_BECOMING", PhilosophersGazePage.HERACLITUS_LYRE_B_RESULT);
+                break;
             case PhilosophersGazeEffect.ReplaceWithMengziXiongZhang:
                 await AcceptMengziXiongZhang();
                 break;
@@ -896,6 +900,9 @@ public sealed partial class PhilosophersGaze : EventModel
                 or PhilosophersGazePage.DESCARTES_D
                 or PhilosophersGazePage.DESCARTES_E
                 or PhilosophersGazePage.DESCARTES_F
+                or PhilosophersGazePage.HERACLITUS_A
+                or PhilosophersGazePage.HERACLITUS_B
+                or PhilosophersGazePage.HERACLITUS_C
                 or PhilosophersGazePage.MOZI_JIANAI
                 or PhilosophersGazePage.MOZI_FEIGONG
                 or PhilosophersGazePage.LAOZI_STILL

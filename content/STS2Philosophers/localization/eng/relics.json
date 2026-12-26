@@ -16,7 +16,7 @@
   "ARISTOTLE_CATEGORY_TABLET.ockham.title": "Verified list",
   "ARISTOTLE_CATEGORY_TABLET.ockham.description": "Replaces the tablet’s printed cost-category rule. Each turn, the first manual non-X Attack, Skill or Power names a card model. The next 2 manually played non-X cards of that model cost 2 less (minimum 0). A zero-cost first card gives no discount this turn. Other names do not qualify.",
   "HERACLITUS_LYRE.title": "Lyre and Bow",
-  "HERACLITUS_LYRE.description": "Each turn, the first non-Exhaust Attack or Skill drawn at turn start has Retain this turn. If you have manually played the opposite type this turn, manually playing the marked card Exhausts it and draws 1 card. Otherwise, it resolves normally.",
+  "HERACLITUS_LYRE.description": "The first card you draw each turn gains Retain. If the first card you play this turn is a different type from it, Exhaust it, draw 2 cards, and gain 4 Vigor.",
   "HERACLITUS_LYRE.flavor": "Opposing pulls make one bow.",
   "HERACLITUS_LYRE.tension.title": "Tension of the Lyre",
   "HERACLITUS_LYRE.tension.waiting": "No card marked yet this turn. The first non-Exhaust Attack or Skill drawn at turn start will be marked.",
@@ -376,5 +376,11 @@
   "MACHIAVELLI_SLUICE_MODEL.title": "Sluice Model",
   "MACHIAVELLI_SLUICE_MODEL.description": "At the end of each turn, if any enemy has a non-attack intent, gain 6 Plating and you may Retain up to 2 cards. Whenever any enemy intends to attack at the start of your turn, gain 8 Thorns and gain 1 Energy per retained card in hand (up to 2).",
   "MACHIAVELLI_SLUICE_MODEL.flavor": "Spend sweat on calm days to reclaim half the initiative when the flood arrives.",
-  "MACHIAVELLI_SLUICE_MODEL.retainPrompt": "Choose up to 2 cards to Retain"
+  "MACHIAVELLI_SLUICE_MODEL.retainPrompt": "Choose up to 2 cards to Retain",
+  "SPINOZA_GRINDING_FRAME.title": "Grinding Frame",
+  "SPINOZA_GRINDING_FRAME.description": "Whenever an enemy would apply Vulnerable, Weak, or Frail to you, transfer that debuff to another random alive enemy (or negate it if no other enemy exists; up to 3 times per combat), and gain 5 Stretch.",
+  "SPINOZA_GRINDING_FRAME.flavor": "Freedom is never a fantasy of escaping necessity, but becoming a lucid link within it.",
+  "LEIBNIZ_TWIN_POCKET_WATCH.title": "Twin Pocket Watch",
+  "LEIBNIZ_TWIN_POCKET_WATCH.description": "Whenever you play a cumulative 3 Attacks and 3 Skills in combat (resets when both dials fill), return 1 Attack and 1 Skill from your Discard Pile to your Hand, reduce their cost by 1 this turn, and gain 4 Plating.",
+  "LEIBNIZ_TWIN_POCKET_WATCH.flavor": "Neither has windows, yet each mirrors the other in its inner cadence."
 }
