@@ -35,7 +35,7 @@ internal static class KantApperceptionPatch
             .Any(relic => relic.ResolveVariant() == DescartesLensVariant.Legislation);
 
         // ENC-232: Redesigned Act 1 ? Kant and Act 2 fixed Kant Autonomy on Descartes Legislation branch.
-        if (hasLegislationLens && journey is not null)
+        if (hasLegislationLens && journey is { TurnedAct: 0 })
         {
             if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
             {

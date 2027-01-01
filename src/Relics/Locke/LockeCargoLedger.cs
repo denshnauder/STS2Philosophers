@@ -23,10 +23,28 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class LockeCargoLedger : RelicModel
 {
+    public override MegaCrit.Sts2.Core.Localization.LocString Title
+    {
+        get
+        {
+            var title = base.Title;
+            DynamicVars.AddTo(title);
+            return title;
+        }
+    }
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+        if (_freeCardsThisTurn is not null) _freeCardsThisTurn = new(_freeCardsThisTurn, _freeCardsThisTurn.Comparer);
+    }
+
     private const string TitleSuffixVarName = "LedgerTitleSuffix";
     private const string EffectBodyVarName = "LedgerEffectBody";
 
-    private readonly LockeCargoLedgerState _state = new();
+    private LockeCargoLedgerState _state = new();
     private string _ledgerVariantPayload = "witness_memory";
     private HashSet<CardPlay>? _callbacks;
     private HashSet<CardModel>? _freeCardsThisTurn;

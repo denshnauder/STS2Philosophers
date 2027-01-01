@@ -34,4 +34,6 @@ internal sealed class WollstonecraftCoSeatPassState
         TriggeredThisTurn = true;
         return true;
     }
+
+    internal WollstonecraftCoSeatPassState Copy() => (WollstonecraftCoSeatPassState)MemberwiseClone();
 }

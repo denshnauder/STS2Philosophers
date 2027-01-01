@@ -18,7 +18,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class LacanRevisedSlip : RelicModel
 {
-    private readonly LacanRevisedSlipState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
+    private LacanRevisedSlipState _state = new();
     private CardModel? _freeCardThisTurn;
 
     internal CardModel? FreeCardThisTurn => _freeCardThisTurn;

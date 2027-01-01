@@ -21,7 +21,15 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class CarnapTranslationTable : RelicModel
 {
-    private readonly CarnapTranslationTableState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_swappedCostsThisTurn is not null) _swappedCostsThisTurn = new(_swappedCostsThisTurn, _swappedCostsThisTurn.Comparer);
+        if (_boostedCardsThisTurn is not null) _boostedCardsThisTurn = new(_boostedCardsThisTurn, _boostedCardsThisTurn.Comparer);
+    }
+
+    private CarnapTranslationTableState _state = new();
     private Dictionary<CardModel, decimal>? _swappedCostsThisTurn;
     private HashSet<CardModel>? _boostedCardsThisTurn;
 

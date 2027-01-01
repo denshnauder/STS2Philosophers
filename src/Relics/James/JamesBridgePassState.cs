@@ -24,4 +24,6 @@ internal sealed class JamesBridgePassState
         CombatStartClaimed = true;
         return true;
     }
+
+    internal JamesBridgePassState Copy() => (JamesBridgePassState)MemberwiseClone();
 }

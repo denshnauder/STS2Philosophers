@@ -33,4 +33,6 @@ internal sealed class ParmenidesFixedCupState
         PendingRetainedBlock = 0;
         return block > 0;
     }
+
+    internal ParmenidesFixedCupState Copy() => (ParmenidesFixedCupState)MemberwiseClone();
 }

@@ -34,8 +34,31 @@ internal static class PhilosophyRunStateRitsuStore
             : PhilosophyRunStateRitsuSaveReader.Read(content));
     }
 
+    private sealed record ClosedInvitation(int Act, string[] Relics);
+    private static readonly ConditionalWeakTable<RunState, ClosedInvitation> ClosedInvitations = new();
+
+    internal static bool MatchesClosedInvitation(RunState run)
+    {
+        if (!ClosedInvitations.TryGetValue(run, out var receipt)
+            || !LoadedRuns.TryGetValue(run, out var saved)
+            || saved.Classification != PhilosophyRunStateRitsuSaveClassification.Current
+            || run.CurrentActIndex != receipt.Act || run.Players.Count != 1
+            || !receipt.Relics.SequenceEqual(run.Players[0].Relics.Select(r => r.Id.ToString()))
+            || !PhilosophyRunStateService.TryGet(run, out var shared) || shared is null
+            || !IsAuthoritative(run, shared) || shared.CurrentDoctrine is null)
+            return false;
+        return string.Equals(saved.EncodedState, PhilosophyRunStateCodec.Encode(shared), StringComparison.Ordinal);
+    }
+
     internal static void ObserveRestoredRun(SerializableRun save, RunState run)
     {
+        ClosedInvitations.Remove(run);
+        if (save.CurrentActIndex == 0 && save.Players is { Count: 1 } && run.Players.Count == 1
+            && save.Players[0].NetId == run.Players[0].NetId
+            && save.PreFinishedRoom is { IsPreFinished: true, RoomType: MegaCrit.Sts2.Core.Rooms.RoomType.Event } room
+            && Equals(room.EventId, MegaCrit.Sts2.Core.Models.ModelDb.GetId<PhilosophersGaze>())
+            && save.Players[0].Relics is { Count: > 0 } relics && relics.All(r => r?.Id is not null))
+            ClosedInvitations.Add(run, new ClosedInvitation(save.CurrentActIndex, relics.Select(r => r.Id!.ToString()).ToArray()));
         LoadedRuns.Remove(run);
         LoadedRuns.Add(run, LoadedSaves.TryGetValue(save, out var snapshot)
             ? snapshot : new(PhilosophyRunStateRitsuSaveClassification.Invalid, null, false,

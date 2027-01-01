@@ -34,4 +34,6 @@ internal sealed class PeirceTestVialState
         }
         return false;
     }
+
+    internal PeirceTestVialState Copy() => (PeirceTestVialState)MemberwiseClone();
 }

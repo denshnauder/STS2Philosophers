@@ -26,6 +26,12 @@ public sealed partial class PhilosophersGaze : EventModel
             _currentPage = PhilosophersGazePage.Initial;
             SetFlowInProgress(false);
             SetEventFinished(L10NLookup($"{LocalizationPrefix}.RESTORED_RESOLVED.description"));
+            // Trust only the closed room and exact shared state from the same verified load.
+            if (isPreFinished && Owner?.RunState is RunState restored
+                && restored.CurrentRoom is EventRoom { IsPreFinished: true, CanonicalEvent: PhilosophersGaze }
+                && RunManager.Instance.ShouldSave
+                && RunManager.Instance.NetService?.Type == MegaCrit.Sts2.Core.Multiplayer.Game.NetGameType.Singleplayer)
+                HasConfirmedCompletion = PhilosophyRunStateRitsuStore.MatchesClosedInvitation(restored);
             return;
         }
         if (Owner is { } flowOwner
@@ -288,7 +294,7 @@ public sealed partial class PhilosophersGaze : EventModel
                 break;
             case PhilosophersGazeEffect.ObtainAristotleTabletDiagram:
                 await ObtainWesternEntry("ARISTOTLE", "LANGUAGE_AND_MEANING",
-                    "LANGUAGE_DIAGRAM", PhilosophersGazePage.ARISTOTLE_TABLET_C_RESULT);
+                    "ORDINARY_SPEECH", PhilosophersGazePage.ARISTOTLE_TABLET_C_RESULT);
                 break;
             case PhilosophersGazeEffect.ObtainAristotleTabletContrast:
                 await ObtainWesternEntry("ARISTOTLE", "LANGUAGE_AND_MEANING",
@@ -308,7 +314,7 @@ public sealed partial class PhilosophersGaze : EventModel
                 break;
             case PhilosophersGazeEffect.ObtainRousseauStoneEmpirical:
                 await ObtainWesternEntry("ROUSSEAU", "HISTORY_AND_POWER",
-                    "EMPIRICAL_INDUCTION", PhilosophersGazePage.ROUSSEAU_STONE_E_RESULT);
+                    "SOCIAL_KNOWLEDGE", PhilosophersGazePage.ROUSSEAU_STONE_E_RESULT);
                 break;
             case PhilosophersGazeEffect.ObtainRousseauStonePreparedness:
                 await ObtainWesternEntry("ROUSSEAU", "HISTORY_AND_POWER",

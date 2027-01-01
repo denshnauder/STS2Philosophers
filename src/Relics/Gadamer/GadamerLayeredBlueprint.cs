@@ -18,7 +18,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class GadamerLayeredBlueprint : RelicModel
 {
-    private readonly GadamerLayeredBlueprintState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
+    private GadamerLayeredBlueprintState _state = new();
     private CardModel? _freeCopyThisTurn;
 
     internal CardModel? FreeCopyThisTurn => _freeCopyThisTurn;

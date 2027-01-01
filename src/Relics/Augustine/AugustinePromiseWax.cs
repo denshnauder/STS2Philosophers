@@ -22,6 +22,12 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class AugustinePromiseWax : RelicModel
 {
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
     private AugustinePromiseWaxState _state = new();
     private string _waxCombatPayload = string.Empty;
     private string? _invalidPayload;

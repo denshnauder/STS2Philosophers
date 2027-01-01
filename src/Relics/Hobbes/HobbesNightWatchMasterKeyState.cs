@@ -2,6 +2,8 @@ namespace STS2Philosophers;
 
 internal sealed class HobbesNightWatchMasterKeyState
 {
+    internal HobbesNightWatchMasterKeyState CopyForRelic() => (HobbesNightWatchMasterKeyState)MemberwiseClone();
+
     public const int DamagePerOtherCardInHand = 6;
     public const int EndTurnBlockReward = 15;
 

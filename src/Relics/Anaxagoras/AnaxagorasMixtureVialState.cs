@@ -22,4 +22,6 @@ internal sealed class AnaxagorasMixtureVialState
         PreDrawClaimed = true;
         return true;
     }
+
+    internal AnaxagorasMixtureVialState Copy() => (AnaxagorasMixtureVialState)MemberwiseClone();
 }

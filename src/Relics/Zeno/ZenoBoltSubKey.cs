@@ -13,6 +13,14 @@ namespace STS2Philosophers;
 
 public sealed class ZenoBoltSubKey : RelicModel
 {
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        if (_turnState is not null && ZenoBoltSubKeyTurnState.TryRestore(_turnState.Encode(), out var copy_turnState))
+            _turnState = copy_turnState;
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+    }
+
     private ZenoBoltSubKeyTurnState? _turnState;
     private string? _invalidPayload;
     private HashSet<CardPlay>? _callbacks;

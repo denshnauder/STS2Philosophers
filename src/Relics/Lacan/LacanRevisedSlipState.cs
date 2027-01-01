@@ -8,6 +8,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class LacanRevisedSlipState
 {
+    internal LacanRevisedSlipState CopyForRelic() => (LacanRevisedSlipState)MemberwiseClone();
+
     public const decimal NeurosurgeAmount = 4m;
 
     public bool TriggeredThisTurn { get; private set; }

@@ -33,7 +33,7 @@ internal static class KierkegaardFaithPatch
         if (saved is { Closed: true }) return null;
 
         // ENC-236: Redesigned Kierkegaard Act 1 ? (early) and Act 2 fixed after Socrates Commit weight.
-        if (journey is not null
+        if (journey is { TurnedAct: 0 }
             && run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is SocratesBalanceWeight weight
             && weight.ResolveVariant() == SocratesWeightVariant.Commit)
         {

@@ -7,6 +7,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class RicoeurDoubleTestimonyState
 {
+    internal RicoeurDoubleTestimonyState CopyForRelic() => (RicoeurDoubleTestimonyState)MemberwiseClone();
+
     public const decimal PulledCardCostDiscount = 1m;
 
     public bool FirstAttackUsedThisTurn { get; private set; }

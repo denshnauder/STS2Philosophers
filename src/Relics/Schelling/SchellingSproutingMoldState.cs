@@ -22,4 +22,6 @@ internal sealed class SchellingSproutingMoldState
         TurnEndClaimed = true;
         return true;
     }
+
+    internal SchellingSproutingMoldState Copy() => (SchellingSproutingMoldState)MemberwiseClone();
 }

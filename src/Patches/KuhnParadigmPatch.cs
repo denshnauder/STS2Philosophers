@@ -32,11 +32,15 @@ internal static class KuhnParadigmPatch
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         if (saved is { Closed: true }) return null;
 
-        // ENC-234: Redesigned Act 3 fixed Kuhn after Act 2 Comte (holding ComteThreeColumnJournal or BaconCounterexampleBox).
+        // ENC-234 & ENC-241: Redesigned Act 3 fixed Kuhn after Act 2 Comte (adopted or declined).
         if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
-            && shared.ComtePositivism is { IsRedesigned: true, OpensKuhnAct3: true }
-            && (run.Players[0].GetRelicById(ModelDb.GetId<ComteThreeColumnJournal>()) is not null
-                || run.Players[0].GetRelicById(ModelDb.GetId<BaconCounterexampleBox>()) is not null))
+            && ((shared.ComtePositivism is { IsRedesigned: true, OpensKuhnAct3: true }
+                    && (run.Players[0].GetRelicById(ModelDb.GetId<ComteThreeColumnJournal>()) is not null
+                        || run.Players[0].GetRelicById(ModelDb.GetId<BaconCounterexampleBox>()) is not null))
+                || (journey.RouteId == "SOCIAL_KNOWLEDGE"
+                    && shared.ComtePositivism is { ActIndex: 2, Closed: true, QuestionDeclined: true, EdgeCommitted: false }
+                    && (run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null
+                        || run.Players[0].GetRelicById(ModelDb.GetId<BaconCounterexampleBox>()) is not null))))
         {
             var act3 = saved is { IsRedesigned: true }
                 ? saved

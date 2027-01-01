@@ -68,6 +68,8 @@ internal static class RussellAnalysisPatch
             .Select(route => route.ActTwoFigure == "BERTRAND_RUSSELL" ? 2
                 : route.ActThreeFigure == "BERTRAND_RUSSELL" ? 3 : 0)
             .DefaultIfEmpty(0).First();
+        if (journey is { TurnedAct: 1, RouteId: "FORMAL_LANGUAGE" }
+            && journey.CompletedEdgeIds.Contains("WESTERN_EDGE_183")) routeAct = 2;
         string edgeId = routeAct >= 2
             ? graph.GetEligibleEdges(journey!, "Fixed")
                 .Where(edge => edge.Act == routeAct && edge.ToNodeId == RussellAnalysisState.AdoptedNodeId)

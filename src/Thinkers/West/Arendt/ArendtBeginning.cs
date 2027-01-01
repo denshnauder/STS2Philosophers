@@ -122,7 +122,8 @@ public sealed class ArendtBeginning : EventModel
     {
         if (Owner is null) return false;
         RelicModel? routeRelic = Owner.Relics.FirstOrDefault(r =>
-            r is MillFurnaceOrderStub or RousseauUncarvedStone or FoucaultPeephole or BenjaminSplicedNegative);
+            r is MillFurnaceOrderStub or RousseauUncarvedStone or NietzscheRecarvedPriceTag
+                or FoucaultPeephole or BenjaminSplicedNegative);
         if (Owner.Relics.OfType<ArendtBlankSeat>().Any())
         {
             if (routeRelic is not null)

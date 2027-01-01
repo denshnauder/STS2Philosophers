@@ -19,13 +19,23 @@ namespace STS2Philosophers;
 
 public sealed class SocratesQuestionCup : WesternPracticeRelic
 {
+    public override MegaCrit.Sts2.Core.Localization.LocString Title
+    {
+        get
+        {
+            var title = base.Title;
+            DynamicVars.AddTo(title);
+            return title;
+        }
+    }
+
     protected override string ProblemId => "KNOWLEDGE_AND_DOUBT";
     protected override string ResourceName => "socrates_question_cup";
 
     private const string TitleSuffixVarName = "CupTitleSuffix";
     private const string EffectBodyVarName = "CupEffectBody";
 
-    private readonly SocratesQuestionCupState _cupState = new();
+    private SocratesQuestionCupState _cupState = new();
     private string _cupVariantPayload = string.Empty;
     private CardModel? _verifyDiscountCard;
     private bool _awaitingVerifyDraw;
@@ -62,6 +72,11 @@ public sealed class SocratesQuestionCup : WesternPracticeRelic
     protected override void DeepCloneFields()
     {
         base.DeepCloneFields();
+        if (_newtonPractice is not null && NewtonCalibrationPracticeState.TryRestore(_newtonPractice.Encode(), out var copy_newtonPractice))
+            _newtonPractice = copy_newtonPractice;
+        _cupState = _cupState.CopyForRelic();
+        _anselmPractice = _anselmPractice.CopyForRelic();
+        if (_newtonCallbacks is not null) _newtonCallbacks = new(_newtonCallbacks, _newtonCallbacks.Comparer);
         SyncCupDynamicVars();
     }
 

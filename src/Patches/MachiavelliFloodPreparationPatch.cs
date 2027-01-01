@@ -53,7 +53,8 @@ internal static class MachiavelliFloodPreparationPatch
 
         // ENC-234: Redesigned Rousseau Preparedness line (Act 2 fixed).
         if (player?.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is RousseauUncarvedStone stone
-            && stone.ResolveVariant() != RousseauStoneVariant.None)
+            && stone.ResolveVariant() != RousseauStoneVariant.None
+            && journey is { TurnedAct: 0 })
         {
             if (stone.ResolveVariant() != RousseauStoneVariant.Preparedness
                 || !FixedEntryScope.Active || run.CurrentActIndex != 1 || journey is null)

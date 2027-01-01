@@ -23,6 +23,14 @@ internal struct KongziMuduoState
     private HashSet<object>? _beforeTokens;
     private HashSet<object>? _afterTokens;
 
+    internal void CloneCollections()
+    {
+        if (_beforeTokens is not null)
+            _beforeTokens = new HashSet<object>(_beforeTokens, _beforeTokens.Comparer);
+        if (_afterTokens is not null)
+            _afterTokens = new HashSet<object>(_afterTokens, _afterTokens.Comparer);
+    }
+
     public KongziMuduoOrder Order { get; private set; }
 
     public int GrantedStrength { get; private set; }

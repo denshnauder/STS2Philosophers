@@ -8,6 +8,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class FichteSelfPositedRulerState
 {
+    internal FichteSelfPositedRulerState CopyForRelic() => (FichteSelfPositedRulerState)MemberwiseClone();
+
     public const decimal OpeningPlating = 4m;
     public const decimal EndTurnPlating = 3m;
     public const int MaxManualPlaysForBonus = 3;

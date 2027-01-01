@@ -38,7 +38,8 @@ internal static class SchopenhauerWillDenialPatch
             if (fixedSaved is { Closed: true }) return null;
 
             // ENC-236: Redesigned Act 2 fixed Schopenhauer after Socrates Motive weight.
-            if (run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is SocratesBalanceWeight weight
+            if (journey.TurnedAct == 0
+                && run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is SocratesBalanceWeight weight
                 && weight.ResolveVariant() == SocratesWeightVariant.Motive)
             {
                 var redesigned = fixedSaved is { IsRedesigned: true }

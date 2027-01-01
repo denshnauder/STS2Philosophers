@@ -15,6 +15,8 @@ public enum LockeCargoLedgerVariant
 /// </summary>
 internal sealed class LockeCargoLedgerState
 {
+    internal LockeCargoLedgerState CopyForRelic() => (LockeCargoLedgerState)MemberwiseClone();
+
     public const decimal WitnessOpeningDraw = 2m;
     public const int WitnessShuffleMaxSelect = 2;
 

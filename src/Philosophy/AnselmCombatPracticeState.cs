@@ -4,6 +4,8 @@ namespace STS2Philosophers;
 
 internal sealed class AnselmCombatPracticeState
 {
+    internal AnselmCombatPracticeState CopyForRelic() => (AnselmCombatPracticeState)MemberwiseClone();
+
     public const int CurrentVersion = 1;
     public int Version { get; set; } = CurrentVersion;
     public string LastGrantedCombatKey { get; set; } = string.Empty;

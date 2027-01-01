@@ -33,7 +33,7 @@ internal static class WollstonecraftAdmissionPatch
 
         // ENC-234: Redesigned Rousseau Equality line.
         RousseauUncarvedStone? stone = run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) as RousseauUncarvedStone;
-        if (stone is not null && stone.ResolveVariant() != RousseauStoneVariant.None)
+        if (stone is not null && stone.ResolveVariant() != RousseauStoneVariant.None && journey is { TurnedAct: 0 })
         {
             if (stone.ResolveVariant() != RousseauStoneVariant.Equality || journey is null)
                 return null;

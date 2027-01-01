@@ -18,7 +18,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class HeideggerNotchedHammer : RelicModel
 {
-    private readonly HeideggerNotchedHammerState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
+    private HeideggerNotchedHammerState _state = new();
     private CardModel? _freeCardThisTurn;
 
     internal CardModel? FreeCardThisTurn => _freeCardThisTurn;

@@ -19,7 +19,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class BeauvoirTwoSignatures : RelicModel
 {
-    private readonly BeauvoirTwoSignaturesState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
+    private BeauvoirTwoSignaturesState _state = new();
 
     internal bool RetainBlockNextTurn => _state.RetainBlockNextTurn;
 

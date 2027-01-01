@@ -21,4 +21,6 @@ internal sealed class HorkheimerPunchCardState
         TriggeredThisTurn = true;
         return true;
     }
+
+    internal HorkheimerPunchCardState Copy() => (HorkheimerPunchCardState)MemberwiseClone();
 }

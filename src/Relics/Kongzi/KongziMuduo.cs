@@ -21,6 +21,12 @@ public sealed class KongziMuduo : RelicModel
     private KongziMuduoState _kongziMuduo;
     private bool _hasResolvedPhilosophersGazeContinuation;
 
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _kongziMuduo.CloneCollections();
+    }
+
     public override RelicRarity Rarity => RelicRarity.None;
 
     public override bool ShowCounter => CombatManager.Instance.IsInProgress;

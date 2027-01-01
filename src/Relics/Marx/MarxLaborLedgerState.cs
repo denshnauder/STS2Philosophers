@@ -7,6 +7,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class MarxLaborLedgerState
 {
+    internal MarxLaborLedgerState CopyForRelic() => (MarxLaborLedgerState)MemberwiseClone();
+
     public const int EnergyThreshold = 4;
     public const decimal RegenAmount = 2m;
     public const decimal AllEnemiesDamage = 14m;

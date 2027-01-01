@@ -2,6 +2,8 @@ namespace STS2Philosophers;
 
 internal sealed class GorgiasSealedWaxStampState
 {
+    internal GorgiasSealedWaxStampState CopyForRelic() => (GorgiasSealedWaxStampState)MemberwiseClone();
+
     public const int MissVigorAmount = 6;
     public const int MissStretchAmount = 6;
 

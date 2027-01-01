@@ -17,13 +17,33 @@ namespace STS2Philosophers;
 
 public sealed class AristotleCategoryTablet : WesternPracticeRelic
 {
+    public override MegaCrit.Sts2.Core.Localization.LocString Title
+    {
+        get
+        {
+            var title = base.Title;
+            DynamicVars.AddTo(title);
+            return title;
+        }
+    }
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        if (_baconComparison is not null && BaconCombatComparisonState.TryRestore(_baconComparison.Encode(), out var copy_baconComparison))
+            _baconComparison = copy_baconComparison;
+        _tabletState = _tabletState.CopyForRelic();
+        if (_tabletCallbacks is not null) _tabletCallbacks = new(_tabletCallbacks, _tabletCallbacks.Comparer);
+        if (_baconCallbacks is not null) _baconCallbacks = new(_baconCallbacks, _baconCallbacks.Comparer);
+    }
+
     protected override string ProblemId => "LANGUAGE_AND_MEANING";
     protected override string ResourceName => "aristotle_category_tablet";
 
     private const string TitleSuffixVarName = "TabletTitleSuffix";
     private const string EffectBodyVarName = "TabletEffectBody";
 
-    private readonly AristotleCategoryTabletState _tabletState = new();
+    private AristotleCategoryTabletState _tabletState = new();
     private string _tabletVariantPayload = string.Empty;
     private HashSet<CardPlay>? _tabletCallbacks;
 

@@ -20,7 +20,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class HusserlEpocheClip : RelicModel
 {
-    private readonly HusserlEpocheClipState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
+    private HusserlEpocheClipState _state = new();
     private CardModel? _clippedCard;
     private CardModel? _freeReturnedCardThisTurn;
 

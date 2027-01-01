@@ -2,6 +2,8 @@ namespace STS2Philosophers;
 
 internal sealed class OckhamNameScraperState
 {
+    internal OckhamNameScraperState CopyForRelic() => (OckhamNameScraperState)MemberwiseClone();
+
     public const int MaxTrimCards = 3;
     public const int MaxTotalPileCards = 15;
     public const int TurnPlatingAmount = 5;

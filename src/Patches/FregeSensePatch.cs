@@ -38,7 +38,7 @@ internal static class FregeSensePatch
             .Any(relic => relic.ResolveVariant() == AristotleTabletVariant.Reference);
         bool hasGorgiasWaxStamp = player.GetRelicById(ModelDb.GetId<GorgiasSealedWaxStamp>()) is not null;
 
-        if (journey is not null && (hasReferenceTablet || hasGorgiasWaxStamp))
+        if (journey is { TurnedAct: 0 } && (hasReferenceTablet || hasGorgiasWaxStamp))
         {
             if (!fixedEntry && run.CurrentActIndex == 0)
             {

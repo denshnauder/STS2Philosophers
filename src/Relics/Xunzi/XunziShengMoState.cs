@@ -11,6 +11,12 @@ internal struct XunziShengMoState
 {
     private HashSet<object>? _processedCallbackTokens;
 
+    internal void CloneCollections()
+    {
+        if (_processedCallbackTokens is not null)
+            _processedCallbackTokens = new HashSet<object>(_processedCallbackTokens, _processedCallbackTokens.Comparer);
+    }
+
     public int Progress { get; private set; }
 
     public bool HasTriggeredThisTurn { get; private set; }

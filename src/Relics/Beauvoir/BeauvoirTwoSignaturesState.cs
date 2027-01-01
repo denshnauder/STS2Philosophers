@@ -7,6 +7,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class BeauvoirTwoSignaturesState
 {
+    internal BeauvoirTwoSignaturesState CopyForRelic() => (BeauvoirTwoSignaturesState)MemberwiseClone();
+
     public const decimal ZeroCostVigor = 8m;
     public const decimal ZeroCostDraw = 1m;
     public const decimal HighCostBlock = 10m;

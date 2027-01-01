@@ -19,7 +19,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class BenjaminSplicedNegative : RelicModel
 {
-    private readonly BenjaminSplicedNegativeState _state = new();
+    private BenjaminSplicedNegativeState _state = new();
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 

@@ -19,7 +19,14 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class AustinWitnessSeal : RelicModel
 {
-    private readonly AustinWitnessSealState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+    }
+
+    private AustinWitnessSealState _state = new();
     private HashSet<CardPlay>? _callbacks;
 
     public override RelicRarity Rarity => RelicRarity.None;

@@ -24,10 +24,27 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class KantCityGateRule : RelicModel
 {
+    public override MegaCrit.Sts2.Core.Localization.LocString Title
+    {
+        get
+        {
+            var title = base.Title;
+            DynamicVars.AddTo(title);
+            return title;
+        }
+    }
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+    }
+
     private const string TitleSuffixVarName = "RuleTitleSuffix";
     private const string EffectBodyVarName = "RuleEffectBody";
 
-    private readonly KantCityGateRuleState _state = new();
+    private KantCityGateRuleState _state = new();
     private string _ruleVariantPayload = "weigh";
     private HashSet<CardPlay>? _callbacks;
     private bool _replaying;

@@ -57,15 +57,19 @@ internal static class RawlsPositionPatch
             return canonical;
         }
 
-        // ENC-231 & ENC-236 Entry 2: Act 3 fixed handover to redesigned Rawls after Act 2 Mill (from early Bentham).
+        // ENC-231, ENC-236 & ENC-241 Entry 2: Act 3 fixed handover to redesigned Rawls after Act 2 Mill (adopted or declined on Bentham/Consequence line).
         if (FixedEntryScope.Active
             && run.CurrentActIndex == 2
             && journey is not null
             && ((shared.MillHarm is { IsRedesigned: true, ActIndex: 2, Closed: true, RoomSourceNodeId: MillHarmState.BenthamSourceNodeId }
-                    && (shared.MillHarm.EdgeCommitted || shared.MillHarm.Standard == MillHarmStandard.Offense)
+                    && (shared.MillHarm.EdgeCommitted || shared.MillHarm.Standard == MillHarmStandard.Offense || shared.MillHarm.FixedDeclined)
                     && (run.Players[0].GetRelicById(ModelDb.GetId<MillFurnaceOrderStub>()) is not null
                         || run.Players[0].GetRelicById(ModelDb.GetId<BenthamUtilityBoard>()) is not null
                         || run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not null))
+                || (journey.RouteId == "CONSEQUENCE_AND_FREEDOM"
+                    && shared.MillHarm is { ActIndex: 2, Closed: true, FixedDeclined: true }
+                    && (run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not null
+                        || run.Players[0].GetRelicById(ModelDb.GetId<BenthamUtilityBoard>()) is not null))
                 || (journey.CompletedEdgeIds.Contains(RawlsPositionState.EarlyMillRequiredEdgeId)
                     && !journey.CompletedEdgeIds.Contains(RawlsPositionState.MillRequiredEdgeId)
                     && run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not null

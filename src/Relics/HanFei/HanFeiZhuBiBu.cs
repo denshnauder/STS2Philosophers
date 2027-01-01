@@ -18,6 +18,12 @@ public sealed class HanFeiZhuBiBu : RelicModel
 {
     private HanFeiZhuBiBuState _state;
 
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state.CloneCollections();
+    }
+
     public override RelicRarity Rarity => RelicRarity.None;
 
     public override bool ShowCounter => CombatManager.Instance.IsInProgress && IsMutable;

@@ -20,7 +20,15 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class FregeTwinStarTag : RelicModel
 {
-    private readonly FregeTwinStarTagState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_freeTempCopies is not null) _freeTempCopies = new(_freeTempCopies, _freeTempCopies.Comparer);
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+    }
+
+    private FregeTwinStarTagState _state = new();
     private CardModel? _activeBoostCard;
     private HashSet<CardModel>? _freeTempCopies;
     private HashSet<CardPlay>? _callbacks;

@@ -2,8 +2,15 @@ namespace STS2Philosophers;
 
 internal sealed class FregeTwinStarTagState
 {
+    internal FregeTwinStarTagState CopyForRelic()
+    {
+        var copy = (FregeTwinStarTagState)MemberwiseClone();
+        copy._firstAttackByTarget = new(_firstAttackByTarget, _firstAttackByTarget.Comparer);
+        return copy;
+    }
+
     public const decimal SecondAttackMultiplier = 1.5m;
-    private readonly Dictionary<object, string> _firstAttackByTarget = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<object, string> _firstAttackByTarget = new(ReferenceEqualityComparer.Instance);
     private bool _triggeredThisTurn;
 
     public bool TriggeredThisTurn => _triggeredThisTurn;

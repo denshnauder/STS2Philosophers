@@ -7,6 +7,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class HegelMutualHammerMarkState
 {
+    internal HegelMutualHammerMarkState CopyForRelic() => (HegelMutualHammerMarkState)MemberwiseClone();
+
     public const decimal VulnerableAmount = 2m;
 
     public bool TriggeredThisTurn { get; private set; }

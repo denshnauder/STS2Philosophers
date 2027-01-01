@@ -45,4 +45,6 @@ internal sealed class BenjaminSplicedNegativeState
         NextTurnStretchArmed = false;
         return true;
     }
+
+    internal BenjaminSplicedNegativeState Copy() => (BenjaminSplicedNegativeState)MemberwiseClone();
 }

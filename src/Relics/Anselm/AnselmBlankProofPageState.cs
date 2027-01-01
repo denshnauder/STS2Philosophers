@@ -21,4 +21,6 @@ internal sealed class AnselmBlankProofPageState
         CombatStartClaimed = true;
         return true;
     }
+
+    internal AnselmBlankProofPageState Copy() => (AnselmBlankProofPageState)MemberwiseClone();
 }

@@ -138,7 +138,8 @@ public sealed class DerridaDeconstruction : EventModel
         if (Owner.GetRelicById(ModelDb.GetId<DerridaMarginPencil>()) is not null)
             return true;
         RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<LeviStraussWovenSpline>())
-            ?? Owner.GetRelicById(ModelDb.GetId<SaussureContrastType>());
+            ?? Owner.GetRelicById(ModelDb.GetId<SaussureContrastType>())
+            ?? Owner.GetRelicById(ModelDb.GetId<AristotleCategoryTablet>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);
         DerridaMarginPencil pencil = (DerridaMarginPencil)ModelDb.Relic<DerridaMarginPencil>().ToMutable();

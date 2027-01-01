@@ -2,6 +2,8 @@ namespace STS2Philosophers;
 
 internal sealed class AustinWitnessSealState
 {
+    internal AustinWitnessSealState CopyForRelic() => (AustinWitnessSealState)MemberwiseClone();
+
     public const int MaxPowerReplaysPerCombat = 2;
     public const int MaxBufferGrantsPerCombat = 3;
     public const int KeywordDrawCount = 2;

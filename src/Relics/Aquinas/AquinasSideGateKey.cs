@@ -24,10 +24,28 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class AquinasSideGateKey : RelicModel
 {
+    public override MegaCrit.Sts2.Core.Localization.LocString Title
+    {
+        get
+        {
+            var title = base.Title;
+            DynamicVars.AddTo(title);
+            return title;
+        }
+    }
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+        if (_discountedCardsThisTurn is not null) _discountedCardsThisTurn = new(_discountedCardsThisTurn, _discountedCardsThisTurn.Comparer);
+    }
+
     private const string TitleSuffixVarName = "KeyTitleSuffix";
     private const string EffectBodyVarName = "KeyEffectBody";
 
-    private readonly AquinasSideGateKeyState _state = new();
+    private AquinasSideGateKeyState _state = new();
     private string _keyVariantPayload = "public_revision";
     private HashSet<CardPlay>? _callbacks;
     private HashSet<CardModel>? _discountedCardsThisTurn;

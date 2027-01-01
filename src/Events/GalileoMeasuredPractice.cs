@@ -69,6 +69,17 @@ public sealed class GalileoMeasuredPractice : EventModel
                 Block("GalileoMeasuredPractice entry persistence is unknown.");
                 return;
             }
+            if (state.IsRedesigned && !state.Closed && !HasRedesignedCarrier(run)
+                && state.PendingAction != GalileoMeasuredPracticeAction.None
+                && !IsRedesignedExitAction(state.PendingAction))
+            {
+                state.PendingAction = GalileoMeasuredPracticeAction.None;
+                if (!await RouteEventMapBoundary.PersistEventAsync(run, shared))
+                {
+                    Block("GalileoMeasuredPractice recovery persistence is unknown.");
+                    return;
+                }
+            }
             if (state.PendingAction != GalileoMeasuredPracticeAction.None
                 && (!await CommitPendingAsync(run, shared, state)
                     || !await RouteEventMapBoundary.PersistEventAsync(run, shared)))
@@ -108,7 +119,16 @@ public sealed class GalileoMeasuredPractice : EventModel
         try
         {
             if (Owner?.RunState is not RunState run || !IsActiveRoom(run)) return;
-            if (!HasCarrier())
+            if (expectedState.IsRedesigned)
+            {
+                if (!HasRedesignedCarrier(run) && !IsRedesignedExitAction(action))
+                {
+                    Log.Info("[STS2Philosophers] The required Galileo carrier is unavailable; declining rewards and offering safe exit.");
+                    SetEventState(PageDescription(expectedState), GenerateOptions(expectedState));
+                    return;
+                }
+            }
+            else if (!HasCarrier())
             {
                 Block("The actual owned Galileo lyre is unavailable.");
                 return;
@@ -159,8 +179,6 @@ public sealed class GalileoMeasuredPractice : EventModel
         {
             if (!state.IsUsable() || state.Closed || state.PendingAction == GalileoMeasuredPracticeAction.None) return false;
             GalileoMeasuredPracticeFlow.Apply(state, state.PendingAction);
-            state.ConfirmedActions.Add(state.PendingAction);
-            state.PendingAction = GalileoMeasuredPracticeAction.None;
             if (!state.IsUsable()) return false;
             if (state.GrantsInclinedRuler && !await EnsureInclinedRulerGrantedAsync()) return false;
             if (state.NeedsCardUpgrade && !await EnsureCardUpgradeAppliedAsync(run, shared, state)) return false;
@@ -178,6 +196,7 @@ public sealed class GalileoMeasuredPractice : EventModel
                 await RelicCmd.Remove(old);
             return true;
         }
+        if (!Owner.Relics.Any(r => r is BaconCounterexampleBox or SocratesQuestionCup)) return false;
         foreach (RelicModel old in Owner.Relics.Where(r => r is BaconCounterexampleBox or SocratesQuestionCup).ToArray())
             await RelicCmd.Remove(old);
         await RelicCmd.Obtain<GalileoInclinedRuler>(Owner);
@@ -203,6 +222,15 @@ public sealed class GalileoMeasuredPractice : EventModel
     private bool HasCarrier() => Owner?.GetRelicById(ModelDb.GetId<HeraclitusLyre>())
         is HeraclitusLyre { CanOfferGalileo: true };
 
+    private bool HasRedesignedCarrier(RunState run) =>
+        run.CurrentActIndex == 1 && Owner is not null
+        && Owner.Relics.Any(r => r is BaconCounterexampleBox or SocratesQuestionCup);
+
+    private static bool IsRedesignedExitAction(GalileoMeasuredPracticeAction action) =>
+        action is GalileoMeasuredPracticeAction.LeaveCityWall
+            or GalileoMeasuredPracticeAction.DeclineFromB
+            or GalileoMeasuredPracticeAction.DeclineFromD;
+
     private bool IsActiveRoom(RunState run)
     {
         int expectedAct = PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared)
@@ -225,13 +253,31 @@ public sealed class GalileoMeasuredPractice : EventModel
         string instanceId = state.InstanceId;
         GalileoMeasuredPracticeStage stage = state.Stage;
         int actionCount = state.ConfirmedActions.Count;
-        return GalileoMeasuredPracticeFlow.Options(stage)
-            .Select(action => new EventOption(this,
-                () => Choose(state, instanceId, stage, actionCount, action),
-                $"{LocalizationRoot}.pages.{GalileoMeasuredPracticeFlow.StageKey(stage)}.options.{GalileoMeasuredPracticeFlow.ActionKey(action)}",
-                action == GalileoMeasuredPracticeAction.TakeInclinedRuler
-                    ? HoverTipFactory.FromRelicExcludingItself<GalileoInclinedRuler>().ToArray()
-                    : Array.Empty<IHoverTip>()))
+        IReadOnlyList<GalileoMeasuredPracticeAction> actions =
+            state.IsRedesigned && Owner?.RunState is RunState run && !HasRedesignedCarrier(run)
+                ? stage switch
+                {
+                    GalileoMeasuredPracticeStage.CityWallTelescope => [GalileoMeasuredPracticeAction.LeaveCityWall],
+                    GalileoMeasuredPracticeStage.CalibratedRetest => [GalileoMeasuredPracticeAction.DeclineFromB],
+                    GalileoMeasuredPracticeStage.RawObservations => [GalileoMeasuredPracticeAction.DeclineFromD],
+                    GalileoMeasuredPracticeStage.LeaveCityWall => [GalileoMeasuredPracticeAction.DeclineFromD],
+                    _ => [],
+                }
+                : GalileoMeasuredPracticeFlow.Options(stage);
+        return actions
+            .Select(action =>
+            {
+                string optionStageKey = action == GalileoMeasuredPracticeAction.DeclineFromD
+                    && stage == GalileoMeasuredPracticeStage.RawObservations
+                    ? GalileoMeasuredPracticeFlow.StageKey(GalileoMeasuredPracticeStage.LeaveCityWall)
+                    : GalileoMeasuredPracticeFlow.StageKey(stage);
+                return new EventOption(this,
+                    () => Choose(state, instanceId, stage, actionCount, action),
+                    $"{LocalizationRoot}.pages.{optionStageKey}.options.{GalileoMeasuredPracticeFlow.ActionKey(action)}",
+                    action == GalileoMeasuredPracticeAction.TakeInclinedRuler
+                        ? HoverTipFactory.FromRelicExcludingItself<GalileoInclinedRuler>().ToArray()
+                        : Array.Empty<IHoverTip>());
+            })
             .ToArray();
     }
 

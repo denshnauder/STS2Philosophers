@@ -47,7 +47,7 @@ internal static class HusserlEpochePatch
         // ENC-232: Redesigned Act 1 ? Husserl and Act 2 fixed Husserl on Descartes Intuition branch.
         bool hasIntuitionLens = run.Players[0].Relics.OfType<DescartesThinkingLens>()
             .Any(relic => relic.ResolveVariant() == DescartesLensVariant.Intuition);
-        if (hasIntuitionLens && journey is not null)
+        if (hasIntuitionLens && journey is { TurnedAct: 0 })
         {
             if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
             {

@@ -305,7 +305,8 @@ internal static class RawlsPositionFlow
         if (state.IsRedesigned)
         {
             if (state.OpeningSource == RawlsOpeningSource.MillBentham
-                && !journey.CompletedEdgeIds.Contains(state.RequiredEdgeId))
+                && !journey.CompletedEdgeIds.Contains(state.RequiredEdgeId)
+                && !(journey.RouteId == "CONSEQUENCE_AND_FREEDOM" && journey.DeclinedFixedActs.Contains(2)))
             {
                 return false;
             }

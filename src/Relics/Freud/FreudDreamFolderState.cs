@@ -8,6 +8,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class FreudDreamFolderState
 {
+    internal FreudDreamFolderState CopyForRelic() => (FreudDreamFolderState)MemberwiseClone();
+
     public const decimal ExhaustDrawCount = 2m;
 
     public bool HasPressedCard { get; private set; }

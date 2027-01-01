@@ -2,6 +2,8 @@ namespace STS2Philosophers;
 
 internal sealed class CarnapTranslationTableState
 {
+    internal CarnapTranslationTableState CopyForRelic() => (CarnapTranslationTableState)MemberwiseClone();
+
     public const int SwapBonusAmount = 5;
 
     private bool _swappedThisTurn;

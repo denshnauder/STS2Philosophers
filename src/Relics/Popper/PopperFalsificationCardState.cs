@@ -20,4 +20,6 @@ internal sealed class PopperFalsificationCardState
         FirstAttackClaimed = true;
         return true;
     }
+
+    internal PopperFalsificationCardState Copy() => (PopperFalsificationCardState)MemberwiseClone();
 }

@@ -32,11 +32,15 @@ internal static class GadamerFusionPatch
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         if (saved is { Closed: true }) return null;
 
-        // ENC-232: Redesigned Act 3 fixed Gadamer (with in-page Ricoeur) after Act 2 Heidegger.
+        // ENC-232 & ENC-241: Redesigned Act 3 fixed Gadamer (with in-page Ricoeur) after Act 2 Heidegger (adopted or declined).
         if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
-            && shared.HeideggerDasein is { IsRedesigned: true, OpensGadamerAct3: true }
-            && (run.Players[0].GetRelicById(ModelDb.GetId<HeideggerNotchedHammer>()) is not null
-                || run.Players[0].GetRelicById(ModelDb.GetId<HusserlEpocheClip>()) is not null))
+            && ((shared.HeideggerDasein is { IsRedesigned: true, OpensGadamerAct3: true }
+                    && (run.Players[0].GetRelicById(ModelDb.GetId<HeideggerNotchedHammer>()) is not null
+                        || run.Players[0].GetRelicById(ModelDb.GetId<HusserlEpocheClip>()) is not null))
+                || (journey.RouteId == "APPEARANCE_AND_INTERPRETATION"
+                    && shared.HeideggerDasein is { ActIndex: 2, Closed: true, FixedDeclined: true }
+                    && (run.Players[0].GetRelicById(ModelDb.GetId<DescartesThinkingLens>()) is not null
+                        || run.Players[0].GetRelicById(ModelDb.GetId<HusserlEpocheClip>()) is not null))))
         {
             var redesigned = saved ?? GadamerFusionState.CreateRedesignedAct3($"GADAMER_FUSION:{run.Rng.Seed}:3");
             if (!GadamerFusionFlow.IsRouteConsistent(redesigned, journey)) return null;

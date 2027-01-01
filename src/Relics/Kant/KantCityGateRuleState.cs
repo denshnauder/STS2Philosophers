@@ -8,6 +8,8 @@ internal enum KantCityGateRuleVariant
 
 internal sealed class KantCityGateRuleState
 {
+    internal KantCityGateRuleState CopyForRelic() => (KantCityGateRuleState)MemberwiseClone();
+
     public const int WeighTurnStartEnergy = 1;
     public const int WeighMaxSameCostDrawsPerTurn = 2;
     public const int UrgentMinCost = 2;

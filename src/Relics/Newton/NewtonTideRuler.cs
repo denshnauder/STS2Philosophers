@@ -15,7 +15,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class NewtonTideRuler : RelicModel
 {
-    private readonly NewtonTideRulerState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
+    private NewtonTideRulerState _state = new();
 
     public override RelicRarity Rarity => RelicRarity.None;
 

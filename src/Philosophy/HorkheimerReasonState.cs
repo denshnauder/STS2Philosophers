@@ -315,7 +315,9 @@ internal static class HorkheimerReasonFlow
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
             && !graph.TryApply(journey, state.EdgeId)) return false;
         int declineAct = state.RoutePlaced
-            ? (state.OpeningFixedAct > 0 ? Math.Min(3, state.OpeningFixedAct + 1) : state.ActIndex)
+            ? (state.OpeningFixedAct > 0 && state.OpeningFixedAct < state.ActIndex
+                ? Math.Min(3, state.OpeningFixedAct + 1)
+                : state.ActIndex)
             : 3;
         if (declines && !journey.DeclinedFixedActs.Contains(declineAct)
             && !graph.TryDecline(journey, "Fixed", declineAct)) return false;
@@ -331,15 +333,22 @@ internal static class HorkheimerReasonFlow
         int opening = state.RoutePlaced
             ? (state.OpeningFixedAct > 0 ? state.OpeningFixedAct : state.ActIndex)
             : 2;
-        int completed = Math.Min(3, opening + 1);
+        int completed = state.RoutePlaced
+            ? (state.OpeningFixedAct > 0 && state.OpeningFixedAct < state.ActIndex
+                ? Math.Min(3, state.OpeningFixedAct + 1)
+                : state.ActIndex)
+            : 3;
+        int legacyCompleted = Math.Min(3, opening + 1);
         if (!state.EdgeCommitted && !state.FixedDeclined)
-            return journey.LastFixedAct == opening && !adopted && !journey.DeclinedFixedActs.Contains(3)
+            return journey.LastFixedAct == opening && !adopted && !journey.DeclinedFixedActs.Contains(completed)
                 && (journey.CurrentNodeId == HorkheimerReasonState.SourceNodeId || state.RouteSourceNodeId.Length > 0 && journey.CurrentNodeId == state.RouteSourceNodeId);
         if (state.EdgeCommitted)
-            return !state.FixedDeclined && adopted && journey.LastFixedAct == completed
+            return !state.FixedDeclined && adopted
+                && (journey.LastFixedAct == completed || journey.LastFixedAct == legacyCompleted)
                 && journey.CurrentNodeId == HorkheimerReasonState.AdoptedNodeId;
-        return !adopted && journey.LastFixedAct == completed
-            && journey.DeclinedFixedActs.Contains(completed)
+        bool declinedRecorded = journey.LastFixedAct == completed && journey.DeclinedFixedActs.Contains(completed)
+            || journey.LastFixedAct == legacyCompleted && journey.DeclinedFixedActs.Contains(legacyCompleted);
+        return !adopted && declinedRecorded
             && (journey.CurrentNodeId == HorkheimerReasonState.SourceNodeId || state.RouteSourceNodeId.Length > 0 && journey.CurrentNodeId == state.RouteSourceNodeId);
     }
 

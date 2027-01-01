@@ -35,7 +35,7 @@ internal static class LockeCargoIdentityPatch
             .Any(relic => relic.ResolveVariant() == DescartesLensVariant.Empirical);
 
         // ENC-232 Act 1 ? (early Locke) and Act 2 fixed Locke on Descartes Empirical branch.
-        if (hasEmpiricalLens && journey is not null)
+        if (hasEmpiricalLens && journey is { TurnedAct: 0 })
         {
             if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
             {

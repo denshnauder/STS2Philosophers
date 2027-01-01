@@ -32,10 +32,14 @@ internal static class AdornoNegativePatch
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         if (saved is { Closed: true }) return null;
 
-        // ENC-234: Redesigned Act 3 fixed Adorno after Act 2 Horkheimer Page B (holding HorkheimerPunchCard).
+        // ENC-234 & ENC-241: Redesigned Act 3 fixed Adorno after Act 2 Horkheimer (Page B or declined).
         if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
-            && shared.HorkheimerReason is { IsRedesigned: true, OpensAdornoAct3: true }
-            && run.Players[0].GetRelicById(ModelDb.GetId<HorkheimerPunchCard>()) is not null)
+            && ((shared.HorkheimerReason is { IsRedesigned: true, OpensAdornoAct3: true }
+                    && run.Players[0].GetRelicById(ModelDb.GetId<HorkheimerPunchCard>()) is not null)
+                || (journey.RouteId == "SOCIAL_CRITIQUE"
+                    && shared.HorkheimerReason is { ActIndex: 2, Closed: true, FixedDeclined: true }
+                    && (run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null
+                        || run.Players[0].GetRelicById(ModelDb.GetId<MarxLaborLedger>()) is not null))))
         {
             var act3 = saved ?? AdornoNegativeState.CreateRedesignedAct3($"ADORNO_NEGATIVE:{run.Rng.Seed}:3");
             if (!AdornoNegativeFlow.IsRouteConsistent(act3, journey)) return null;

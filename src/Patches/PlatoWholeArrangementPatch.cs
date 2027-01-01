@@ -60,6 +60,13 @@ internal static class PlatoWholeArrangementPatch
             return null;
         }
 
+        // A scoped route can disallow the legacy edge even after 008.
+        // Never start a new room whose completion the same graph will reject.
+        if (saved is null && journey is not null
+            && !WesternRouteGraph.LoadEmbedded().GetEligibleEdges(journey, "Fixed")
+                .Any(edge => edge.EdgeId == PlatoWholeArrangementState.CompletionEdgeId))
+            return null;
+
         var candidate = saved ?? PlatoWholeArrangementState.Create(
             $"PLATO_WHOLE_ARRANGEMENT:{run.Rng.Seed}:2");
         if (!candidate.IsUsable()) return null;

@@ -20,7 +20,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class FreudDreamFolder : RelicModel
 {
-    private readonly FreudDreamFolderState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
+    private FreudDreamFolderState _state = new();
     private CardModel? _pressedCard;
     private CardModel? _freeCardThisTurn;
 

@@ -52,4 +52,11 @@ internal sealed class EmpedoclesFourRootsBoxState
         RemainingRoots = [];
         return true;
     }
+
+    internal EmpedoclesFourRootsBoxState Copy()
+    {
+        var copy = (EmpedoclesFourRootsBoxState)MemberwiseClone();
+        copy.RemainingRoots = (int[])RemainingRoots.Clone();
+        return copy;
+    }
 }

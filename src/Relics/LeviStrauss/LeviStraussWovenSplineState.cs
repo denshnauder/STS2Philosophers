@@ -2,6 +2,8 @@ namespace STS2Philosophers;
 
 internal sealed class LeviStraussWovenSplineState
 {
+    internal LeviStraussWovenSplineState CopyForRelic() => (LeviStraussWovenSplineState)MemberwiseClone();
+
     public const int PlayedStretchAmount = 4;
     public const int PlayedRegenAmount = 2;
 

@@ -30,6 +30,11 @@ public sealed class RouteTurnQuestion : EventModel
 
     protected override void SetInitialEventState(bool isPreFinished)
     {
+        if (TryGetRun()?.Shared.RouteTurnQuestion is { Closed: true })
+        {
+            SetEventFinished(L10NLookup($"{LocalizationRoot}.pages.RESULT.description"));
+            return;
+        }
         SetEventState(InitialDescription, Options());
     }
 
@@ -77,7 +82,7 @@ public sealed class RouteTurnQuestion : EventModel
             if (Owner?.RunState is not RunState run
                 || !RouteEventMapBoundary.IsActiveEvent(run, this, 0)) return;
             if (!PhilosophyRunStateService.TryGet(run, out PhilosophyRunState? shared) || shared is null) return;
-            if (!ReferenceEquals(shared.WesternJourney, journey)) return;
+            if (!ReferenceEquals(shared.WesternJourney, journey) || shared.RouteTurnQuestion is { Closed: true }) return;
             WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
             bool routeOnly = choice.EdgeId is null && choice.RouteId is not null;
             if (routeOnly && !graph.TryNameRoute(journey, choice.RouteId!))

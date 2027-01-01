@@ -16,6 +16,8 @@ public enum HumeRouteLedgerVariant
 /// </summary>
 internal sealed class HumeRouteLedgerState
 {
+    internal HumeRouteLedgerState CopyForRelic() => (HumeRouteLedgerState)MemberwiseClone();
+
     public const decimal EnergyReward = 1m;
     public const decimal BoundaryAct2BlockReward = 8m;
     public const int BoundaryInspectCount = 3;

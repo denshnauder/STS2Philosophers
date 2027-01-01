@@ -19,7 +19,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class MerleauPontyBlindCane : RelicModel
 {
-    private readonly MerleauPontyBlindCaneState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
+    private MerleauPontyBlindCaneState _state = new();
 
     internal int DiscardTriggersThisTurn => _state.DiscardTriggersThisTurn;
 

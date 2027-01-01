@@ -20,4 +20,6 @@ internal sealed class DeleuzeRhizomeMapState
         FirstPlayClaimed = true;
         return true;
     }
+
+    internal DeleuzeRhizomeMapState Copy() => (DeleuzeRhizomeMapState)MemberwiseClone();
 }

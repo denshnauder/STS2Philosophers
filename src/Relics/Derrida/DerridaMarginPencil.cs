@@ -20,7 +20,14 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class DerridaMarginPencil : RelicModel
 {
-    private readonly DerridaMarginPencilState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_discountedThisTurn is not null) _discountedThisTurn = new(_discountedThisTurn, _discountedThisTurn.Comparer);
+    }
+
+    private DerridaMarginPencilState _state = new();
     private HashSet<CardModel>? _discountedThisTurn;
     private CardModel? _lastPlayedThisTurn;
 

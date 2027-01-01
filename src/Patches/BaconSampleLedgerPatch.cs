@@ -40,6 +40,9 @@ internal static class BaconSampleLedgerPatch
         if (player?.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is RousseauUncarvedStone stone
             && stone.ResolveVariant() != RousseauStoneVariant.None)
         {
+            // A first-act TO_BACON turn on a redesigned Rousseau run hands Act 2 fixed to Comte.
+            if (journey is { TurnedAct: 1 })
+                return null;
             if (stone.ResolveVariant() != RousseauStoneVariant.Empirical || journey is null)
                 return null;
 
@@ -70,7 +73,8 @@ internal static class BaconSampleLedgerPatch
 
         // ENC-236: Redesigned Socrates Verify line (Act 1 ? and Act 2 fixed).
         if (player?.GetRelicById(ModelDb.GetId<SocratesQuestionCup>()) is SocratesQuestionCup cup
-            && cup.ResolveVariant() != SocratesCupVariant.None)
+            && cup.ResolveVariant() != SocratesCupVariant.None
+            && journey is { TurnedAct: 0 })
         {
             if (cup.ResolveVariant() != SocratesCupVariant.Verify || journey is null)
                 return null;

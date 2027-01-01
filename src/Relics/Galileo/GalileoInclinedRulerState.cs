@@ -2,6 +2,8 @@ namespace STS2Philosophers;
 
 internal sealed class GalileoInclinedRulerState
 {
+    internal GalileoInclinedRulerState CopyForRelic() => (GalileoInclinedRulerState)MemberwiseClone();
+
     public const int DamageStepPerConsecutiveAttack = 4;
     public const int ThirdAttackStretchReward = 8;
 

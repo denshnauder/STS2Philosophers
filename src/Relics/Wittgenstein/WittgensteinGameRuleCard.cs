@@ -23,7 +23,15 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class WittgensteinGameRuleCard : RelicModel
 {
-    private readonly WittgensteinGameRuleCardState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_freeCardsThisTurn is not null) _freeCardsThisTurn = new(_freeCardsThisTurn, _freeCardsThisTurn.Comparer);
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+    }
+
+    private WittgensteinGameRuleCardState _state = new();
     private HashSet<CardModel>? _freeCardsThisTurn;
     private HashSet<CardPlay>? _callbacks;
     private CardModel? _preparedReturnCard;

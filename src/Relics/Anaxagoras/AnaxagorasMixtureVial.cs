@@ -20,8 +20,14 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class AnaxagorasMixtureVial : RelicModel
 {
-    private readonly AnaxagorasMixtureVialState _state = new();
+    private AnaxagorasMixtureVialState _state = new();
     private CardModel? _freeCardThisTurn;
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 

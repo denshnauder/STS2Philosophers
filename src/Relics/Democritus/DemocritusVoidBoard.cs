@@ -19,8 +19,15 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class DemocritusVoidBoard : RelicModel
 {
-    private readonly DemocritusVoidBoardState _state = new();
+    private DemocritusVoidBoardState _state = new();
     private HashSet<CardPlay>? _callbacks;
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 

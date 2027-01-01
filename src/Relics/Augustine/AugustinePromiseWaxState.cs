@@ -4,6 +4,8 @@ namespace STS2Philosophers;
 
 internal sealed class AugustinePromiseWaxState
 {
+    internal AugustinePromiseWaxState CopyForRelic() => (AugustinePromiseWaxState)MemberwiseClone();
+
     public const int BlockReward = 12;
     public const int CurrentVersion = 1;
 

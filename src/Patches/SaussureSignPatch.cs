@@ -33,7 +33,7 @@ internal static class SaussureSignPatch
         // ENC-233: Redesigned Aristotle D-line (Contrast) Act 1 ? Saussure and Act 2 fixed Saussure.
         bool hasContrastTablet = run.Players[0].Relics.OfType<AristotleCategoryTablet>()
             .Any(relic => relic.ResolveVariant() == AristotleTabletVariant.Contrast);
-        if (hasContrastTablet && journey is not null)
+        if (hasContrastTablet && journey is { TurnedAct: 0 })
         {
             if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
             {

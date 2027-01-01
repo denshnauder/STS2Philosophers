@@ -23,7 +23,14 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class RawlsVeilCloth : RelicModel
 {
-    private readonly RawlsVeilClothState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+    }
+
+    private RawlsVeilClothState _state = new();
     private CardModel? _designatedCard;
     private CardModel? _freeOnFirstPlayCard;
     private HashSet<CardPlay>? _callbacks;

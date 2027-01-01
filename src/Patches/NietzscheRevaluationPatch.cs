@@ -32,9 +32,9 @@ internal static class NietzscheRevaluationPatch
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         if (saved is { Closed: true }) return null;
 
-        // ENC-236: Redesigned Act 3 fixed Nietzsche after Schopenhauer v2 adoption.
+        // ENC-236 & ENC-241: Redesigned Act 3 fixed Nietzsche after Act 2 Schopenhauer (adopted or declined).
         if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
-            && shared.SchopenhauerWillDenial is { IsRedesigned: true, Closed: true, Adopted: true }
+            && shared.SchopenhauerWillDenial is { IsRedesigned: true, Closed: true }
             && (run.Players[0].GetRelicById(ModelDb.GetId<SchopenhauerReturnReceipt>()) is not null
                 || run.Players[0].GetRelicById(ModelDb.GetId<SocratesBalanceWeight>()) is not null))
         {
@@ -49,7 +49,7 @@ internal static class NietzscheRevaluationPatch
 
         // ENC-234: Redesigned Rousseau Iconoclast line (Act 1 ? and Act 2 fixed).
         RousseauUncarvedStone? stone = run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) as RousseauUncarvedStone;
-        if (stone is not null && stone.ResolveVariant() != RousseauStoneVariant.None)
+        if (stone is not null && stone.ResolveVariant() != RousseauStoneVariant.None && journey is { TurnedAct: 0 })
         {
             if (stone.ResolveVariant() != RousseauStoneVariant.Iconoclast || journey is null)
                 return null;

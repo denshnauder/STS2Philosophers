@@ -35,6 +35,8 @@ internal enum AristotleReferencePlayOutcome
 /// </summary>
 internal sealed class AristotleCategoryTabletState
 {
+    internal AristotleCategoryTabletState CopyForRelic() => (AristotleCategoryTabletState)MemberwiseClone();
+
     public const int ReferenceTierCharges = 2;
     public const decimal ReferenceZeroTierDraw = 1m;
     public const decimal ReferenceZeroTierStretch = 4m;

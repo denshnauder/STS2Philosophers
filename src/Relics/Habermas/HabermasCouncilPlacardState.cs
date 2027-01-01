@@ -11,7 +11,7 @@ internal sealed class HabermasCouncilPlacardState
     public const decimal HealAmount = 2m;
     public const decimal BlockAmount = 6m;
 
-    private readonly HashSet<int> _seenTypesThisTurn = [];
+    private HashSet<int> _seenTypesThisTurn = [];
     public bool CombatStartClaimed { get; private set; }
 
     public void BeginCombat()
@@ -39,4 +39,11 @@ internal sealed class HabermasCouncilPlacardState
     }
 
     public bool TryClaimCardType(int cardTypeKey) => _seenTypesThisTurn.Add(cardTypeKey);
+
+    internal HabermasCouncilPlacardState Copy()
+    {
+        var copy = (HabermasCouncilPlacardState)MemberwiseClone();
+        copy._seenTypesThisTurn = new(_seenTypesThisTurn, _seenTypesThisTurn.Comparer);
+        return copy;
+    }
 }

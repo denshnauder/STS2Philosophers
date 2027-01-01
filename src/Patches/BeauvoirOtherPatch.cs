@@ -46,9 +46,11 @@ internal static class BeauvoirOtherPatch
             return canonical;
         }
 
-        // ENC-232: Redesigned Act 3 fixed Beauvoir after Act 2 Merleau-Ponty.
+        // ENC-232 & ENC-241: Redesigned Act 3 fixed Beauvoir after Act 2 Merleau-Ponty (adopted or declined).
         if (fixedEntry && run.CurrentActIndex == 2 && journey is not null
-            && shared.MerleauPontyBody is { IsRedesigned: true, OpensBeauvoirAct3: true }
+            && (shared.MerleauPontyBody is { IsRedesigned: true, OpensBeauvoirAct3: true }
+                || (journey.RouteId == "EMBODIED_PERCEPTION"
+                    && shared.MerleauPontyBody is { ActIndex: 2, Closed: true, FixedDeclined: true }))
             && (run.Players[0].GetRelicById(ModelDb.GetId<MerleauPontyBlindCane>()) is not null
                 || run.Players[0].GetRelicById(ModelDb.GetId<DescartesThinkingLens>()) is not null))
         {
@@ -77,20 +79,21 @@ internal static class BeauvoirOtherPatch
         }
         if (fixedEntry)
         {
-            if (journey is null || run.CurrentActIndex != 2 || journey.LastFixedAct != 3
+            int fixedAct = run.CurrentActIndex + 1;
+            if (journey is null || fixedAct is not (2 or 3) || journey.LastFixedAct != fixedAct
                 || journey.CurrentNodeId is not (BeauvoirOtherState.SourceNodeId
                     or BeauvoirOtherState.SartreSourceNodeId
                     or BeauvoirOtherState.MerleauSourceNodeId)) return null;
             WesternRouteGraph fixedGraph = WesternRouteGraph.LoadEmbedded();
             string fixedEdge = fixedGraph.GetEligibleEdges(journey, "Fixed")
-                .Where(edge => edge.Act == 3 && edge.ToNodeId == BeauvoirOtherState.AdoptedNodeId)
+                .Where(edge => edge.Act == fixedAct && edge.ToNodeId == BeauvoirOtherState.AdoptedNodeId)
                 .Select(edge => edge.EdgeId).FirstOrDefault() ?? string.Empty;
             if (fixedEdge.Length == 0) return null;
-            var fixedCandidate = saved is { FixedMode: true } ? saved : BeauvoirOtherState.CreateAt(
-                $"BEAUVOIR_OTHER:{run.Rng.Seed}:3", 3, fixedEdge, fixedMode: true);
+            var fixedCandidate = saved is { FixedMode: true } && saved.ActIndex == fixedAct ? saved : BeauvoirOtherState.CreateAt(
+                $"BEAUVOIR_OTHER:{run.Rng.Seed}:{fixedAct}", fixedAct, fixedEdge, fixedMode: true);
             if (!fixedCandidate.EdgeCommitted && !fixedCandidate.FixedDeclined && !fixedCandidate.Closed)
             {
-                fixedCandidate.ActIndex = 3;
+                fixedCandidate.ActIndex = fixedAct;
                 fixedCandidate.EdgeId = fixedEdge;
                 fixedCandidate.FixedMode = true;
             }

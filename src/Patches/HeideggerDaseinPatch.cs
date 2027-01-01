@@ -59,7 +59,7 @@ internal static class HeideggerDaseinPatch
                 : route.ActThreeFigure == "MARTIN_HEIDEGGER" ? 3 : 0)
             .DefaultIfEmpty(0).First();
         // The early first-act Husserl question places Heidegger in the second act.
-        if (journey is not null && run.CurrentActIndex == 1
+        if (journey is { RouteId: "APPEARANCE_AND_INTERPRETATION" } && run.CurrentActIndex == 1
             && journey.CompletedEdgeIds.Contains("WESTERN_EDGE_160")) routeAct = 2;
         string edgeId = routeAct >= 2
             ? graph.GetEligibleEdges(journey!, "Fixed")

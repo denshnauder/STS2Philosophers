@@ -13,6 +13,8 @@ internal enum RawlsVeilResolution
 /// </summary>
 internal sealed class RawlsVeilClothState
 {
+    internal RawlsVeilClothState CopyForRelic() => (RawlsVeilClothState)MemberwiseClone();
+
     public const decimal GuaranteeMissBlock = 8m;
 
     public bool HasDesignatedThisTurn { get; private set; }

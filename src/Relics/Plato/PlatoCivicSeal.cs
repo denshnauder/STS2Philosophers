@@ -118,6 +118,16 @@ public sealed class PlatoCivicSeal : WesternPracticeRelic
     protected override void DeepCloneFields()
     {
         base.DeepCloneFields();
+        if (_augustinePractice is not null && AugustineCombatPracticeState.TryRestore(_augustinePractice.Encode(), out var copy_augustinePractice))
+            _augustinePractice = copy_augustinePractice;
+        if (_aquinasPractice is not null && AquinasCombatPracticeState.TryRestore(_aquinasPractice.Encode(), out var copy_aquinasPractice))
+            _aquinasPractice = copy_aquinasPractice;
+        if (_zenoUpgrade is not null && ZenoCivicSealUpgradeState.TryRestore(_zenoUpgrade.Encode(), out var copy_zenoUpgrade))
+            _zenoUpgrade = copy_zenoUpgrade;
+        if (_platoTurn is not null && PlatoCivicSealTurnState.TryRestore(_platoTurn.Encode(), out var copy_platoTurn))
+            _platoTurn = copy_platoTurn;
+        if (_zenoCallbacks is not null) _zenoCallbacks = new(_zenoCallbacks, _zenoCallbacks.Comparer);
+        if (_platoCallbacks is not null) _platoCallbacks = new(_platoCallbacks, _platoCallbacks.Comparer);
         SyncDynamicVars();
     }
 

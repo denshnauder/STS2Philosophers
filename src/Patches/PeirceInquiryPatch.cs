@@ -31,7 +31,7 @@ internal static class PeirceInquiryPatch
         if (saved is { Closed: true }) return null;
 
         // ENC-236: Redesigned Act 2 fixed Peirce after Socrates Revise cup (unless Sextus switched to Descartes).
-        if (FixedEntryScope.Active && run.CurrentActIndex == 1 && journey is not null
+        if (FixedEntryScope.Active && run.CurrentActIndex == 1 && journey is { TurnedAct: 0 }
             && run.Players[0].GetRelicById(ModelDb.GetId<SocratesQuestionCup>()) is SocratesQuestionCup cup
             && cup.ResolveVariant() == SocratesCupVariant.Revise
             && shared.SextusOpposedAppearances is not { IsRedesigned: true, SwitchedToDescartes: true }

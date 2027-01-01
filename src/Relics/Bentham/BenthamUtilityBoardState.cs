@@ -35,4 +35,6 @@ internal sealed class BenthamUtilityBoardState
         EndOfTurnClaimed = true;
         return true;
     }
+
+    internal BenthamUtilityBoardState Copy() => (BenthamUtilityBoardState)MemberwiseClone();
 }

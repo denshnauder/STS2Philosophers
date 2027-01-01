@@ -4,6 +4,8 @@ namespace STS2Philosophers;
 
 internal sealed class HeraclitusLyreRedesignedState
 {
+    internal HeraclitusLyreRedesignedState CopyForRelic() => (HeraclitusLyreRedesignedState)MemberwiseClone();
+
     public const int DrawReward = 2;
     public const int VigorReward = 4;
 

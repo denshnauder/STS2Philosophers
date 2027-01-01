@@ -16,7 +16,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class AnselmBlankProofPage : RelicModel
 {
-    private readonly AnselmBlankProofPageState _state = new();
+    private AnselmBlankProofPageState _state = new();
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 

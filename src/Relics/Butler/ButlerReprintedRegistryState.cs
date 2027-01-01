@@ -9,6 +9,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class ButlerReprintedRegistryState
 {
+    internal ButlerReprintedRegistryState CopyForRelic() => (ButlerReprintedRegistryState)MemberwiseClone();
+
     public const decimal CostDiscount = 1m;
     public const decimal AttackBonusBlock = 10m;
     public const decimal SkillBonusDamage = 12m;

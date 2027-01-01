@@ -17,7 +17,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class WollstonecraftCoSeatPass : RelicModel
 {
-    private readonly WollstonecraftCoSeatPassState _state = new();
+    private WollstonecraftCoSeatPassState _state = new();
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 

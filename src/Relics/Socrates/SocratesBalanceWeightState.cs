@@ -10,6 +10,8 @@ internal enum SocratesWeightVariant
 
 internal sealed class SocratesBalanceWeightState
 {
+    internal SocratesBalanceWeightState CopyForRelic() => (SocratesBalanceWeightState)MemberwiseClone();
+
     public const int CostReduction = 1;
     public const int MotiveVigorReward = 4;
     public const int CommitPlatingPerRetained = 3;

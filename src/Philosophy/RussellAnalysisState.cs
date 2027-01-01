@@ -264,10 +264,11 @@ internal static class RussellAnalysisFlow
         }
         bool adopts = action is RussellAnalysisAction.DefiniteDescription or RussellAnalysisAction.LogicalAtomism;
         bool declines = action == RussellAnalysisAction.KeepFrege;
+        int declineAct = state.RoutePlaced && state.ActIndex is 2 or 3 ? state.ActIndex : 3;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
             && !graph.TryApply(journey, state.EdgeId)) return false;
-        if (declines && !journey.DeclinedFixedActs.Contains(3)
-            && !graph.TryDecline(journey, "Fixed", 3)) return false;
+        if (declines && !journey.DeclinedFixedActs.Contains(declineAct)
+            && !graph.TryDecline(journey, "Fixed", declineAct)) return false;
         Apply(state, action);
         return IsRouteConsistent(state, journey);
     }
@@ -277,13 +278,14 @@ internal static class RussellAnalysisFlow
         if (!state.IsUsable() || journey.RetainedEnding) return false;
         if (state.IsRedesigned) return true;
         bool adopted = journey.CompletedEdgeIds.Contains(state.EdgeId);
+        int expectedAct = state.RoutePlaced && state.ActIndex is 2 or 3 ? state.ActIndex : 3;
         if (!state.EdgeCommitted && !state.FixedDeclined)
-            return journey.LastFixedAct == (state.RoutePlaced ? state.ActIndex : 2) && !adopted && !journey.DeclinedFixedActs.Contains(3)
+            return journey.LastFixedAct == (state.RoutePlaced ? state.ActIndex : 2) && !adopted && !journey.DeclinedFixedActs.Contains(expectedAct)
                 && (journey.CurrentNodeId == RussellAnalysisState.SourceNodeId || state.RouteSourceNodeId.Length > 0 && journey.CurrentNodeId == state.RouteSourceNodeId);
         if (state.EdgeCommitted)
-            return !state.FixedDeclined && adopted && journey.LastFixedAct == 3
+            return !state.FixedDeclined && adopted && journey.LastFixedAct == expectedAct
                 && journey.CurrentNodeId == RussellAnalysisState.AdoptedNodeId;
-        return !adopted && journey.LastFixedAct == 3 && journey.DeclinedFixedActs.Contains(3)
+        return !adopted && journey.LastFixedAct == expectedAct && journey.DeclinedFixedActs.Contains(expectedAct)
             && (journey.CurrentNodeId == RussellAnalysisState.SourceNodeId || state.RouteSourceNodeId.Length > 0 && journey.CurrentNodeId == state.RouteSourceNodeId);
     }
 

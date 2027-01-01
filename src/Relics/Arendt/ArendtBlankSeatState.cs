@@ -2,13 +2,20 @@ namespace STS2Philosophers;
 
 internal sealed class ArendtBlankSeatState
 {
+    internal ArendtBlankSeatState CopyForRelic()
+    {
+        var copy = (ArendtBlankSeatState)MemberwiseClone();
+        copy._distinctCardIdsThisTurn = new(_distinctCardIdsThisTurn, _distinctCardIdsThisTurn.Comparer);
+        return copy;
+    }
+
     public const int ThirdDistinctThreshold = 3;
     public const int FifthDistinctThreshold = 5;
     public const int ThirdDistinctEnergy = 1;
     public const int ThirdDistinctDraw = 2;
     public const int ThirdDistinctBlock = 10;
 
-    private readonly HashSet<string> _distinctCardIdsThisTurn = new(StringComparer.Ordinal);
+    private HashSet<string> _distinctCardIdsThisTurn = new(StringComparer.Ordinal);
 
     public int DistinctCountThisTurn => _distinctCardIdsThisTurn.Count;
     public bool ThirdRewardTriggered { get; private set; }

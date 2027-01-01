@@ -62,6 +62,8 @@ func _initialize() -> void:
 			return
 
 	var texture_paths: Array[String] = [
+		"res://STS2Philosophers/images/anaximenes_breath.svg",
+		"res://STS2Philosophers/images/anaximenes_breath_outline.svg",
 		"res://STS2Philosophers/images/heraclitus_lyre.svg",
 		"res://STS2Philosophers/images/heraclitus_lyre_outline.svg",
 		"res://STS2Philosophers/images/socrates_question_cup.svg",

@@ -8,6 +8,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class HeideggerNotchedHammerState
 {
+    internal HeideggerNotchedHammerState CopyForRelic() => (HeideggerNotchedHammerState)MemberwiseClone();
+
     public const decimal UnplayableDrawBlock = 12m;
     public const decimal UnplayableDrawDamage = 12m;
 

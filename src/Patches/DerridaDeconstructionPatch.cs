@@ -30,13 +30,16 @@ internal static class DerridaDeconstructionPatch
         if (canonical is null || run.VisitedEventIds.Contains(canonical.Id)) return null;
         if (saved is { Closed: true }) return null;
 
-        // ENC-233: Redesigned Act 3 fixed Derrida after Act 2 Levi-Strauss adoption (holding Woven Spline or Contrast Type).
+        // ENC-233 & ENC-241: Redesigned Act 3 fixed Derrida after Act 2 Levi-Strauss (adopted or declined).
         if (FixedEntryScope.Active && run.CurrentActIndex == 2 && journey is not null
-            && shared.LeviStraussMyth is { IsRedesigned: true, ActIndex: 2, Closed: true, Adopted: true })
+            && (shared.LeviStraussMyth is { IsRedesigned: true, ActIndex: 2, Closed: true, Adopted: true }
+                || (journey.RouteId == "STRUCTURE_AND_EXCLUSION"
+                    && shared.LeviStraussMyth is { ActIndex: 2, Closed: true, FixedDeclined: true })))
         {
             var player = run.Players[0];
             bool hasEligibleRelic = player.GetRelicById(ModelDb.GetId<LeviStraussWovenSpline>()) is not null
-                || player.GetRelicById(ModelDb.GetId<SaussureContrastType>()) is not null;
+                || player.GetRelicById(ModelDb.GetId<SaussureContrastType>()) is not null
+                || player.GetRelicById(ModelDb.GetId<AristotleCategoryTablet>()) is not null;
             if (!hasEligibleRelic) return null;
             var act3 = saved is { IsRedesigned: true }
                 ? saved

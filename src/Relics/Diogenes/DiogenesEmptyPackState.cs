@@ -23,4 +23,6 @@ internal sealed class DiogenesEmptyPackState
         TurnStartClaimed = true;
         return true;
     }
+
+    internal DiogenesEmptyPackState Copy() => (DiogenesEmptyPackState)MemberwiseClone();
 }

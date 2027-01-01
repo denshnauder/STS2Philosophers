@@ -7,6 +7,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class MerleauPontyBlindCaneState
 {
+    internal MerleauPontyBlindCaneState CopyForRelic() => (MerleauPontyBlindCaneState)MemberwiseClone();
+
     public const int TopInspectCount = 2;
     public const decimal VigorPerDiscard = 4m;
     public const decimal StretchPerDiscard = 4m;

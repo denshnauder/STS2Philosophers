@@ -41,4 +41,6 @@ internal sealed class ComteThreeColumnJournalState
         }
         return false;
     }
+
+    internal ComteThreeColumnJournalState Copy() => (ComteThreeColumnJournalState)MemberwiseClone();
 }

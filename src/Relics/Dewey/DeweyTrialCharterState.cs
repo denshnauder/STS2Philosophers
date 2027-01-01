@@ -64,4 +64,6 @@ internal sealed class DeweyTrialCharterState
         PendingNextTurnCard = card;
         return true;
     }
+
+    internal DeweyTrialCharterState Copy() => (DeweyTrialCharterState)MemberwiseClone();
 }

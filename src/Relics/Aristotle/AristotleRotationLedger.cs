@@ -87,6 +87,7 @@ public sealed class AristotleRotationLedger : RelicModel
     protected override void DeepCloneFields()
     {
         base.DeepCloneFields();
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
         SyncDynamicVars();
     }
 

@@ -36,4 +36,6 @@ internal sealed class SextusSuspendedScaleState
 
     public static decimal ComputeBonus(int baseCost) =>
         baseCost > 0 ? baseCost * CostMultiplier : 0m;
+
+    internal SextusSuspendedScaleState Copy() => (SextusSuspendedScaleState)MemberwiseClone();
 }

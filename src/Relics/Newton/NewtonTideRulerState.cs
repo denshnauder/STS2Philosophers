@@ -2,6 +2,8 @@ namespace STS2Philosophers;
 
 internal sealed class NewtonTideRulerState
 {
+    internal NewtonTideRulerState CopyForRelic() => (NewtonTideRulerState)MemberwiseClone();
+
     public const int OddVigor = 6;
     public const int OddDraw = 1;
     public const int EvenPlating = 6;

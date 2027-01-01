@@ -156,7 +156,9 @@ public sealed class KuhnParadigm : EventModel
         RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<ComteThreeColumnJournal>())
             ?? Owner.GetRelicById(ModelDb.GetId<BaconCounterexampleBox>())
             ?? Owner.GetRelicById(ModelDb.GetId<NewtonTideRuler>())
-            ?? Owner.GetRelicById(ModelDb.GetId<PopperFalsificationCard>());
+            ?? Owner.GetRelicById(ModelDb.GetId<PopperFalsificationCard>())
+            ?? Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>())
+            ?? Owner.GetRelicById(ModelDb.GetId<SocratesQuestionCup>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);
         KuhnNewScale scale = (KuhnNewScale)ModelDb.Relic<KuhnNewScale>().ToMutable();

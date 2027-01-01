@@ -31,4 +31,6 @@ internal sealed class SchopenhauerReturnReceiptState
         EndOfTurnClaimedThisTurn = true;
         return true;
     }
+
+    internal SchopenhauerReturnReceiptState Copy() => (SchopenhauerReturnReceiptState)MemberwiseClone();
 }

@@ -20,8 +20,8 @@ public sealed class SartreExistence : EventModel
     public override IEnumerable<MegaCrit.Sts2.Core.Localization.LocString> GameInfoOptions =>
         new[]
         {
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.FAITH_LEAP"),
-            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.ETHICAL_UNIVERSAL"),
+            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.EXISTENCE_PRECEDES_ESSENCE"),
+            L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.FREEDOM_IN_SITUATION"),
             L10NLookup($"{LocalizationRoot}.pages.INVITATION.options.KEEP_KIERKEGAARD"),
         };
 

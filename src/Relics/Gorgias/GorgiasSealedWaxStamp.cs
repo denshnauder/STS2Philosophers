@@ -22,7 +22,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class GorgiasSealedWaxStamp : RelicModel
 {
-    private readonly GorgiasSealedWaxStampState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
+    private GorgiasSealedWaxStampState _state = new();
 
     public override RelicRarity Rarity => RelicRarity.None;
 

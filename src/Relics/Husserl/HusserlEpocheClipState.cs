@@ -7,6 +7,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class HusserlEpocheClipState
 {
+    internal HusserlEpocheClipState CopyForRelic() => (HusserlEpocheClipState)MemberwiseClone();
+
     public bool ClipWindowUsedThisTurn { get; private set; }
     public bool HasClippedCard { get; private set; }
     public bool FreeReturnedCardActiveThisTurn { get; private set; }

@@ -33,7 +33,7 @@ internal static class FreudUnconsciousPatch
         // ENC-232: Redesigned Act 1 ? Freud and Act 2 fixed Freud on Descartes Subtlety branch.
         bool hasSubtletyLens = run.Players[0].Relics.OfType<DescartesThinkingLens>()
             .Any(relic => relic.ResolveVariant() == DescartesLensVariant.Subtlety);
-        if (hasSubtletyLens && journey is not null)
+        if (hasSubtletyLens && journey is { TurnedAct: 0 })
         {
             if (!FixedEntryScope.Active && run.CurrentActIndex == 0)
             {

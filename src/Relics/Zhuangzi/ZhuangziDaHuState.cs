@@ -4,6 +4,12 @@ internal struct ZhuangziDaHuState
 {
     private HashSet<object>? _processedCallbackTokens;
 
+    internal void CloneCollections()
+    {
+        if (_processedCallbackTokens is not null)
+            _processedCallbackTokens = new HashSet<object>(_processedCallbackTokens, _processedCallbackTokens.Comparer);
+    }
+
     public int CardsPlayedThisTurn { get; private set; }
 
     public int LastStartedTurn { get; private set; }

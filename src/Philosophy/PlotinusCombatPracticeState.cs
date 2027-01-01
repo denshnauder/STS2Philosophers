@@ -6,6 +6,13 @@ namespace STS2Philosophers;
 // An invalid payload stays inert and is preserved verbatim by the relic host.
 internal sealed class PlotinusCombatPracticeState
 {
+    internal PlotinusCombatPracticeState CopyForRelic()
+    {
+        var copy = (PlotinusCombatPracticeState)MemberwiseClone();
+        copy.Plays = new(Plays);
+        return copy;
+    }
+
     public const int CurrentVersion = 1;
     public int Version { get; set; } = CurrentVersion;
     public int Turn { get; set; }

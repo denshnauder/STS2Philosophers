@@ -44,8 +44,18 @@ public abstract class WesternPracticeRelic : RelicModel
     private CardModel? _practiceCard;
     private CardModel? _flowReleasePrepared;
     private bool _restoreTrackedCards;
-    private readonly Dictionary<CardModel, CostQuote> _costQuotes = new(ReferenceEqualityComparer.Instance);
+    private Dictionary<CardModel, CostQuote> _costQuotes = new(ReferenceEqualityComparer.Instance);
     private Dictionary<CardPlay, CostQuote>? _paidCostQuotes;
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _costQuotes = new(_costQuotes, _costQuotes.Comparer);
+        if (_paidCostQuotes is not null) _paidCostQuotes = new(_paidCostQuotes, _paidCostQuotes.Comparer);
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+        if (_practice is not null) _practice = WesternEntryPracticeStateCodec.Restore(PracticePayload, ProblemId);
+        if (_nodePractice is not null) _nodePractice = WesternPracticeStateCodec.RestoreNode(NodePracticePayload);
+    }
 
     private WesternEntryPracticeState Practice =>
         _practice ??= new WesternEntryPracticeState { ProblemId = ProblemId };

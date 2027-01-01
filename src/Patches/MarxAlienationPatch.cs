@@ -32,7 +32,7 @@ internal static class MarxAlienationPatch
 
         // ENC-234: Redesigned Rousseau Labor line (Act 1 ? and Act 2 fixed).
         RousseauUncarvedStone? stone = run.Players[0].GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) as RousseauUncarvedStone;
-        if (stone is not null && stone.ResolveVariant() != RousseauStoneVariant.None)
+        if (stone is not null && stone.ResolveVariant() != RousseauStoneVariant.None && journey is { TurnedAct: 0 })
         {
             if (stone.ResolveVariant() != RousseauStoneVariant.Labor || journey is null)
                 return null;

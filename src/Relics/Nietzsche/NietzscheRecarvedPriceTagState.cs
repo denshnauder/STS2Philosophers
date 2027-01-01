@@ -29,4 +29,6 @@ internal sealed class NietzscheRecarvedPriceTagState
         TriggeredThisTurn = true;
         return true;
     }
+
+    internal NietzscheRecarvedPriceTagState Copy() => (NietzscheRecarvedPriceTagState)MemberwiseClone();
 }

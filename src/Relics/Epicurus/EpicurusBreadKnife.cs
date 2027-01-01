@@ -21,7 +21,7 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class EpicurusBreadKnife : RelicModel
 {
-    private readonly EpicurusBreadKnifeState _state = new();
+    private EpicurusBreadKnifeState _state = new();
     private HashSet<CardPlay>? _callbacks;
     private int _lastRestSiteFloor = -1;
 
@@ -30,6 +30,13 @@ public sealed class EpicurusBreadKnife : RelicModel
     {
         get => _lastRestSiteFloor;
         private set { AssertMutable(); _lastRestSiteFloor = value; }
+    }
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
     }
 
     public override RelicRarity Rarity => RelicRarity.None;

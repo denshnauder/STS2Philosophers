@@ -16,8 +16,15 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class RicoeurDoubleTestimony : RelicModel
 {
-    private readonly RicoeurDoubleTestimonyState _state = new();
-    private readonly HashSet<CardModel> _discountedCardsThisTurn = new(ReferenceEqualityComparer.Instance);
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        _discountedCardsThisTurn = new(_discountedCardsThisTurn, _discountedCardsThisTurn.Comparer);
+    }
+
+    private RicoeurDoubleTestimonyState _state = new();
+    private HashSet<CardModel> _discountedCardsThisTurn = new(ReferenceEqualityComparer.Instance);
 
     internal IReadOnlyCollection<CardModel> DiscountedCardsThisTurn => _discountedCardsThisTurn;
 

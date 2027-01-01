@@ -24,6 +24,12 @@ public sealed class LaoziWuWeiShuJian : RelicModel
     private LaoziWuWeiShuJianState _laoziWuWeiShuJian;
     private bool _hasResolvedPhilosophersGazeContinuation;
 
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _laoziWuWeiShuJian.CloneCollections();
+    }
+
     public override RelicRarity Rarity => RelicRarity.None;
 
     public override string PackedIconPath => "res://STS2Philosophers/images/laozi_wu_wei_shu_jian.png";

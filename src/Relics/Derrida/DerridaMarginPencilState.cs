@@ -2,6 +2,8 @@ namespace STS2Philosophers;
 
 internal sealed class DerridaMarginPencilState
 {
+    internal DerridaMarginPencilState CopyForRelic() => (DerridaMarginPencilState)MemberwiseClone();
+
     public const int TurnEndThornsAmount = 6;
 
     private bool _drawnThisTurn;

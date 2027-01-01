@@ -9,6 +9,8 @@ internal enum WittgensteinRuleKind
 
 internal sealed class WittgensteinGameRuleCardState
 {
+    internal WittgensteinGameRuleCardState CopyForRelic() => (WittgensteinGameRuleCardState)MemberwiseClone();
+
     public const int ThornsReward = 4;
 
     private WittgensteinRuleKind _activeRule = WittgensteinRuleKind.None;

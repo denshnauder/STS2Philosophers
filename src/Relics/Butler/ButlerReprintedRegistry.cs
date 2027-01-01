@@ -22,7 +22,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class ButlerReprintedRegistry : RelicModel
 {
-    private readonly ButlerReprintedRegistryState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
+    private ButlerReprintedRegistryState _state = new();
     private CardModel? _rewrittenCardThisTurn;
     private CardType _rewrittenOriginalType;
 

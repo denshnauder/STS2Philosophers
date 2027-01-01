@@ -21,7 +21,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class SartreUnsignedPass : RelicModel
 {
-    private readonly SartreUnsignedPassState _state = new();
+    private SartreUnsignedPassState _state = new();
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 

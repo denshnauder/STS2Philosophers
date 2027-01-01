@@ -2,6 +2,8 @@ namespace STS2Philosophers;
 
 internal sealed class SaussureContrastTypeState
 {
+    internal SaussureContrastTypeState CopyForRelic() => (SaussureContrastTypeState)MemberwiseClone();
+
     private bool _triggeredThisTurn;
     private bool _hasPrev;
     private int _prevType;

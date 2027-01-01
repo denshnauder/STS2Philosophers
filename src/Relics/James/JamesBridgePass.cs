@@ -15,8 +15,14 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class JamesBridgePass : RelicModel
 {
-    private readonly JamesBridgePassState _state = new();
+    private JamesBridgePassState _state = new();
     private bool _triggering;
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 

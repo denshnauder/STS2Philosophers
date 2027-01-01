@@ -8,6 +8,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class GadamerLayeredBlueprintState
 {
+    internal GadamerLayeredBlueprintState CopyForRelic() => (GadamerLayeredBlueprintState)MemberwiseClone();
+
     public bool OpeningDrawClaimed { get; private set; }
     public int? FirstCardTypeThisTurn { get; private set; }
     public bool SecondTypeTriggeredThisTurn { get; private set; }

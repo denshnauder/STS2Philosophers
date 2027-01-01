@@ -18,7 +18,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class LutherCrossedSignature : RelicModel
 {
-    private readonly LutherCrossedSignatureState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
+    private LutherCrossedSignatureState _state = new();
 
     public override RelicRarity Rarity => RelicRarity.None;
 

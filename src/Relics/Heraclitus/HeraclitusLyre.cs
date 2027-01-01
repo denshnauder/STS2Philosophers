@@ -17,13 +17,25 @@ namespace STS2Philosophers;
 
 public sealed class HeraclitusLyre : WesternPracticeRelic
 {
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        if (_galileo is not null && GalileoRepeatedPaymentState.TryRestore(_galileo.Encode(), out var copy_galileo))
+            _galileo = copy_galileo;
+        if (_spinozaPractice is not null && SpinozaCombatPracticeState.TryRestore(_spinozaPractice.Encode(), out var copy_spinozaPractice))
+            _spinozaPractice = copy_spinozaPractice;
+        _redesignedState = _redesignedState.CopyForRelic();
+        if (_redesignedCallbacks is not null) _redesignedCallbacks = new(_redesignedCallbacks, _redesignedCallbacks.Comparer);
+        if (_spinozaCallbacks is not null) _spinozaCallbacks = new(_spinozaCallbacks, _spinozaCallbacks.Comparer);
+    }
+
     internal bool CanOfferCopernicus => IsMutable && Owner is not null && IsSoleDoctrine;
     internal bool CanOfferGalileo => CanOfferNativeQuestion;
     protected override string ProblemId => "BEING_AND_CHANGE";
     protected override string ResourceName => "heraclitus_lyre";
 
     private const string RedesignedModeToken = "REDESIGNED";
-    private readonly HeraclitusLyreRedesignedState _redesignedState = new();
+    private HeraclitusLyreRedesignedState _redesignedState = new();
     private string _lyreModePayload = string.Empty;
     private CardModel? _firstDrawnCard;
     private HashSet<CardPlay>? _redesignedCallbacks;

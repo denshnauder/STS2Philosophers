@@ -27,4 +27,6 @@ internal sealed class CopernicusHeliocentricAstrolabeState
         TriggersRemaining--;
         return true;
     }
+
+    internal CopernicusHeliocentricAstrolabeState Copy() => (CopernicusHeliocentricAstrolabeState)MemberwiseClone();
 }

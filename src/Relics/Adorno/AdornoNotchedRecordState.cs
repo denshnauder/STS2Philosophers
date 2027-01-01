@@ -11,7 +11,7 @@ internal sealed class AdornoNotchedRecordState
     public const decimal StretchAmount = 3m;
     public const int FourthDistinctThreshold = 4;
 
-    private readonly HashSet<string> _seenNames = new(StringComparer.Ordinal);
+    private HashSet<string> _seenNames = new(StringComparer.Ordinal);
 
     public int DistinctCount => _seenNames.Count;
 
@@ -25,5 +25,12 @@ internal sealed class AdornoNotchedRecordState
             return (false, false);
 
         return (true, _seenNames.Count == FourthDistinctThreshold);
+    }
+
+    internal AdornoNotchedRecordState Copy()
+    {
+        var copy = (AdornoNotchedRecordState)MemberwiseClone();
+        copy._seenNames = new(_seenNames, _seenNames.Comparer);
+        return copy;
     }
 }

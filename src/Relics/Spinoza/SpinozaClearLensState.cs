@@ -2,6 +2,8 @@ namespace STS2Philosophers;
 
 internal sealed class SpinozaClearLensState
 {
+    internal SpinozaClearLensState CopyForRelic() => (SpinozaClearLensState)MemberwiseClone();
+
     public const int EnergyReward = 1;
     public const int DrawReward = 2;
     public const int BlockReward = 8;

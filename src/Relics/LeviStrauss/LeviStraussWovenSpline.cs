@@ -19,7 +19,16 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class LeviStraussWovenSpline : RelicModel
 {
-    private readonly LeviStraussWovenSplineState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_swappedCostsThisTurn is not null) _swappedCostsThisTurn = new(_swappedCostsThisTurn, _swappedCostsThisTurn.Comparer);
+        if (_swappedCardsThisTurn is not null) _swappedCardsThisTurn = new(_swappedCardsThisTurn, _swappedCardsThisTurn.Comparer);
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+    }
+
+    private LeviStraussWovenSplineState _state = new();
     private Dictionary<CardModel, decimal>? _swappedCostsThisTurn;
     private HashSet<CardModel>? _swappedCardsThisTurn;
     private HashSet<CardPlay>? _callbacks;

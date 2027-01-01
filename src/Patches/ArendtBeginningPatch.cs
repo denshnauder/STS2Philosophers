@@ -46,6 +46,10 @@ internal static class ArendtBeginningPatch
                 && ((shared.FoucaultPower is { IsRedesigned: true, OpensArendtAct3: true }
                         && (player.GetRelicById(ModelDb.GetId<FoucaultPeephole>()) is not null
                             || player.GetRelicById(ModelDb.GetId<BenjaminSplicedNegative>()) is not null))
+                    || (journey.RouteId == "GENEALOGY_AND_POWER"
+                        && shared.FoucaultPower is { ActIndex: 2, Closed: true, FixedDeclined: true }
+                        && (player.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null
+                            || player.GetRelicById(ModelDb.GetId<NietzscheRecarvedPriceTag>()) is not null))
                     || ((journey.CompletedEdgeIds.Contains(ArendtBeginningState.FoucaultRequiredEdgeId)
                             || journey.CompletedEdgeIds.Contains(ArendtBeginningState.FoucaultCompletionEdgeId))
                         && player.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>()) is not null));

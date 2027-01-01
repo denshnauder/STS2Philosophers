@@ -61,6 +61,7 @@ public sealed class XunziShengMo : RelicModel
     protected override void DeepCloneFields()
     {
         base.DeepCloneFields();
+        _xunziShengMo.CloneCollections();
         _xunziShengMo.ConfigureTriggerMode(_allowsMultipleTriggersPerTurn);
         SyncDynamicVars();
     }

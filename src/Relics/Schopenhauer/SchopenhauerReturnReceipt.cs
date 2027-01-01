@@ -19,7 +19,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class SchopenhauerReturnReceipt : RelicModel
 {
-    private readonly SchopenhauerReturnReceiptState _state = new();
+    private SchopenhauerReturnReceiptState _state = new();
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 

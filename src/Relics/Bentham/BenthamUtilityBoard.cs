@@ -17,7 +17,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class BenthamUtilityBoard : RelicModel
 {
-    private readonly BenthamUtilityBoardState _state = new();
+    private BenthamUtilityBoardState _state = new();
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 

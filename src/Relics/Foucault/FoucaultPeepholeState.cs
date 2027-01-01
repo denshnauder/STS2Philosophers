@@ -28,4 +28,6 @@ internal sealed class FoucaultPeepholeState
             nonAtk * VigorPerNonAttackingEnemy,
             Math.Min(MaxDrawPerTurn, nonAtk));
     }
+
+    internal FoucaultPeepholeState Copy() => (FoucaultPeepholeState)MemberwiseClone();
 }

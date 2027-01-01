@@ -40,4 +40,6 @@ internal sealed class PyrrhoBridgeStaffState
     public bool CanPlayAnotherCard() => CardsPlayedThisTurn < MaxCardsPerTurn;
 
     public void RecordCardPlayed() => CardsPlayedThisTurn++;
+
+    internal PyrrhoBridgeStaffState Copy() => (PyrrhoBridgeStaffState)MemberwiseClone();
 }

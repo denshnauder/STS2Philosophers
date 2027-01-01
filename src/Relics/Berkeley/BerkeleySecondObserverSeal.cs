@@ -20,7 +20,15 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class BerkeleySecondObserverSeal : RelicModel
 {
-    private readonly BerkeleySecondObserverSealState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_pendingNextTurnDiscount is not null) _pendingNextTurnDiscount = new(_pendingNextTurnDiscount, _pendingNextTurnDiscount.Comparer);
+        if (_activeDiscountThisTurn is not null) _activeDiscountThisTurn = new(_activeDiscountThisTurn, _activeDiscountThisTurn.Comparer);
+    }
+
+    private BerkeleySecondObserverSealState _state = new();
     private HashSet<CardModel>? _pendingNextTurnDiscount;
     private HashSet<CardModel>? _activeDiscountThisTurn;
 

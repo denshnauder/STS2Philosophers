@@ -12,6 +12,8 @@ internal enum RousseauStoneVariant
 
 internal sealed class RousseauUncarvedStoneState
 {
+    internal RousseauUncarvedStoneState CopyForRelic() => (RousseauUncarvedStoneState)MemberwiseClone();
+
     public const int EqualityMaxPileDiff = 3;
     public const int EqualityDrawCount = 1;
     public const int EqualityPlatingAmount = 4;

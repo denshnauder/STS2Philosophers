@@ -11,6 +11,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class PlotinusLayeredPatternState
 {
+    internal PlotinusLayeredPatternState CopyForRelic() => (PlotinusLayeredPatternState)MemberwiseClone();
+
     public const decimal SequenceBlock = 6m;
 
     public bool TriggeredThisTurn { get; private set; }

@@ -65,4 +65,6 @@ internal sealed class SartreUnsignedPassState
         RewardsClaimedThisCombat++;
         return true;
     }
+
+    internal SartreUnsignedPassState Copy() => (SartreUnsignedPassState)MemberwiseClone();
 }

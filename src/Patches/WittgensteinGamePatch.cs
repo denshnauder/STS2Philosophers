@@ -42,13 +42,19 @@ internal static class WittgensteinGamePatch
         bool hasTranslationTable = player.GetRelicById(ModelDb.GetId<CarnapTranslationTable>()) is not null;
         bool hasRussellBadge = player.GetRelicById(ModelDb.GetId<RussellDefiniteBadge>()) is not null;
 
-        if (journey is not null && (hasDiagramTablet || hasRuleCard || hasTranslationTable
+        bool unturnedDiagram = hasDiagramTablet && journey is { TurnedAct: 0 };
+        bool act3AfterDeclinedEarly = fixedEntry && run.CurrentActIndex == 2
+            && journey is { RouteId: "ORDINARY_SPEECH" }
+            && saved is { FixedMode: true, ActIndex: 2, Closed: true, FixedDeclined: true }
+            && player.GetRelicById(ModelDb.GetId<AristotleCategoryTablet>()) is not null;
+
+        if (journey is not null && (unturnedDiagram || act3AfterDeclinedEarly || hasRuleCard || hasTranslationTable
             || hasRussellBadge || saved is { IsRedesigned: true }))
         {
             if (!fixedEntry) return null;
 
             // Act 2 fixed: Early Wittgenstein (from Aristotle Diagram branch)
-            if (run.CurrentActIndex == 1 && hasDiagramTablet)
+            if (run.CurrentActIndex == 1 && unturnedDiagram)
             {
                 if (saved is { Closed: true } || run.VisitedEventIds.Contains(canonical.Id)) return null;
                 var act2 = saved is { IsRedesigned: true, ActIndex: 2 }
@@ -72,9 +78,10 @@ internal static class WittgensteinGamePatch
                     return canonical;
                 }
 
-                // Opening 1: Late Wittgenstein (Language Games) after Act 2 Early Wittgenstein adoption
-                if (saved is { IsRedesigned: true, ActIndex: 2, Closed: true, AdoptedEarlyAct2: true }
-                    && (hasRuleCard || hasTranslationTable || hasDiagramTablet))
+                // Opening 1: Late Wittgenstein (Language Games) after Act 2 Early Wittgenstein (adopted or kept original)
+                if ((saved is { IsRedesigned: true, ActIndex: 2, Closed: true }
+                        && (hasRuleCard || hasTranslationTable || hasDiagramTablet))
+                    || act3AfterDeclinedEarly)
                 {
                     var act3Late = WittgensteinGameState.CreateRedesignedAct3Late($"WITTGENSTEIN_GAME:{run.Rng.Seed}:3");
                     if (!WittgensteinGameFlow.IsRouteConsistent(act3Late, journey)) return null;

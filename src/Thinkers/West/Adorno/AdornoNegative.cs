@@ -132,7 +132,8 @@ public sealed class AdornoNegative : EventModel
         if (Owner.GetRelicById(ModelDb.GetId<AdornoNotchedRecord>()) is not null)
             return true;
         RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<HorkheimerPunchCard>())
-            ?? Owner.GetRelicById(ModelDb.GetId<MarxLaborLedger>());
+            ?? Owner.GetRelicById(ModelDb.GetId<MarxLaborLedger>())
+            ?? Owner.GetRelicById(ModelDb.GetId<RousseauUncarvedStone>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);
         AdornoNotchedRecord record = (AdornoNotchedRecord)ModelDb.Relic<AdornoNotchedRecord>().ToMutable();

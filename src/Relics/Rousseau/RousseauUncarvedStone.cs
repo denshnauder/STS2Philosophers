@@ -19,13 +19,23 @@ namespace STS2Philosophers;
 
 public sealed class RousseauUncarvedStone : WesternPracticeRelic
 {
+    public override MegaCrit.Sts2.Core.Localization.LocString Title
+    {
+        get
+        {
+            var title = base.Title;
+            DynamicVars.AddTo(title);
+            return title;
+        }
+    }
+
     protected override string ProblemId => "HISTORY_AND_POWER";
     protected override string ResourceName => "rousseau_uncarved_stone";
 
     private const string TitleSuffixVarName = "StoneTitleSuffix";
     private const string EffectBodyVarName = "StoneEffectBody";
 
-    private readonly RousseauUncarvedStoneState _stoneState = new();
+    private RousseauUncarvedStoneState _stoneState = new();
     private string _stoneVariantPayload = string.Empty;
     private HashSet<CardPlay>? _stoneCallbacks;
 
@@ -61,6 +71,10 @@ public sealed class RousseauUncarvedStone : WesternPracticeRelic
     protected override void DeepCloneFields()
     {
         base.DeepCloneFields();
+        if (_preparation is not null && MachiavelliCombatPreparationState.TryRestore(_preparation.Encode(), out var copy_preparation))
+            _preparation = copy_preparation;
+        _stoneState = _stoneState.CopyForRelic();
+        if (_stoneCallbacks is not null) _stoneCallbacks = new(_stoneCallbacks, _stoneCallbacks.Comparer);
         SyncStoneDynamicVars();
     }
 

@@ -85,12 +85,12 @@ internal sealed class GalileoMeasuredPracticeState : IJsonOnDeserialized
             var r = CreateRedesigned(InstanceId);
             foreach (var action in ConfirmedActions)
             {
-                if (r.Closed || !GalileoMeasuredPracticeFlow.Options(r.Stage).Contains(action)) return false;
+                if (r.Closed || !GalileoMeasuredPracticeFlow.IsAllowedAction(r.Stage, action)) return false;
                 GalileoMeasuredPracticeFlow.Apply(r, action);
             }
             return Stage == r.Stage && Closed == r.Closed
                 && (PendingAction == GalileoMeasuredPracticeAction.None
-                    || !Closed && GalileoMeasuredPracticeFlow.Options(Stage).Contains(PendingAction));
+                    || !Closed && GalileoMeasuredPracticeFlow.IsAllowedAction(Stage, PendingAction));
         }
         if (Version != 1 || string.IsNullOrWhiteSpace(InstanceId) || string.IsNullOrWhiteSpace(DemocritusInstanceId)
             || string.IsNullOrWhiteSpace(EmpedoclesInstanceId) || !_closed.HasValue || !_adopted.HasValue
@@ -184,10 +184,14 @@ internal static class GalileoMeasuredPracticeFlow
             && EmpedoclesRootsInquiryFlow.IsJourneyConsistent(empedocles, journey, graph);
     }
 
+    public static bool IsAllowedAction(GalileoMeasuredPracticeStage stage, GalileoMeasuredPracticeAction action) =>
+        Options(stage).Contains(action)
+        || (stage == GalileoMeasuredPracticeStage.RawObservations && action == GalileoMeasuredPracticeAction.DeclineFromD);
+
     public static bool TryPrepare(GalileoMeasuredPracticeState state, GalileoMeasuredPracticeAction action)
     {
         if (!state.IsUsable() || state.Closed || state.PendingAction != GalileoMeasuredPracticeAction.None
-            || !Options(state.Stage).Contains(action)) return false;
+            || !IsAllowedAction(state.Stage, action)) return false;
         state.PendingAction = action; return true;
     }
 

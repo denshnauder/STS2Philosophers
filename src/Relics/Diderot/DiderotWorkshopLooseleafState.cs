@@ -30,4 +30,6 @@ internal sealed class DiderotWorkshopLooseleafState
         int stacks = Math.Max(0, upgradedCommonCount) / UpgradedCommonsPerStack;
         return (stacks * PlatingPerStack, stacks * VigorPerStack);
     }
+
+    internal DiderotWorkshopLooseleafState Copy() => (DiderotWorkshopLooseleafState)MemberwiseClone();
 }

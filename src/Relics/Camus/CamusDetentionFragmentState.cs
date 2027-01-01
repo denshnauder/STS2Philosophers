@@ -40,4 +40,6 @@ internal sealed class CamusDetentionFragmentState
 
     public static bool IsBelowHalfHp(int currentHp, int maxHp) =>
         maxHp > 0 && currentHp * 2 < maxHp;
+
+    internal CamusDetentionFragmentState Copy() => (CamusDetentionFragmentState)MemberwiseClone();
 }

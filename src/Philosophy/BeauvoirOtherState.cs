@@ -295,10 +295,11 @@ internal static class BeauvoirOtherFlow
         }
         bool adopts = action is BeauvoirOtherAction.RecognizeSubject or BeauvoirOtherAction.RecordAmbiguity;
         bool declines = action == BeauvoirOtherAction.KeepWollstonecraft;
+        int fixedAct = state.FixedMode && state.ActIndex is 2 or 3 ? state.ActIndex : 3;
         if (adopts && !journey.CompletedEdgeIds.Contains(state.EdgeId)
             && !graph.TryApply(journey, state.EdgeId)) return false;
-        if (declines && !journey.DeclinedFixedActs.Contains(3)
-            && !graph.TryDecline(journey, "Fixed", 3)) return false;
+        if (declines && !journey.DeclinedFixedActs.Contains(fixedAct)
+            && !graph.TryDecline(journey, "Fixed", fixedAct)) return false;
         Apply(state, action);
         return IsRouteConsistent(state, journey);
     }
@@ -312,13 +313,15 @@ internal static class BeauvoirOtherFlow
         {
             bool source = journey.CurrentNodeId is BeauvoirOtherState.SourceNodeId
                 or BeauvoirOtherState.SartreSourceNodeId or BeauvoirOtherState.MerleauSourceNodeId;
-            bool declined = journey.DeclinedFixedActs.Contains(3);
+            int expectedAct = state.ActIndex is 2 or 3 ? state.ActIndex : 3;
+            bool declined = journey.DeclinedFixedActs.Contains(expectedAct);
             if (!state.EdgeCommitted && !declined)
-                return journey.LastFixedAct is 2 or 3 && !adopted && source;
+                return (expectedAct == 2 ? journey.LastFixedAct == 2 : journey.LastFixedAct is 2 or 3)
+                    && !adopted && source;
             if (state.EdgeCommitted)
-                return adopted && journey.LastFixedAct == 3
+                return adopted && journey.LastFixedAct == expectedAct
                     && journey.CurrentNodeId == BeauvoirOtherState.AdoptedNodeId;
-            return !adopted && declined && journey.LastFixedAct == 3 && source;
+            return !adopted && declined && journey.LastFixedAct == expectedAct && source;
         }
         if (!journey.CompletedEdgeIds.Contains(BeauvoirOtherState.RequiredEdgeId)) return false;
         if (!state.EdgeCommitted && !state.FixedDeclined)

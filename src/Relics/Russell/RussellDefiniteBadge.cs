@@ -26,10 +26,20 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class RussellDefiniteBadge : RelicModel
 {
+    public override MegaCrit.Sts2.Core.Localization.LocString Title
+    {
+        get
+        {
+            var title = base.Title;
+            DynamicVars.AddTo(title);
+            return title;
+        }
+    }
+
     private const string TitleSuffixVarName = "BadgeTitleSuffix";
     private const string EffectBodyVarName = "BadgeEffectBody";
 
-    private readonly RussellDefiniteBadgeState _state = new();
+    private RussellDefiniteBadgeState _state = new();
     private string _variantPayload = RussellDefiniteBadgeState.EncodeVariant(RussellDefiniteBadgeVariant.DefiniteDescription);
     private HashSet<CardModel>? _freeCardsThisTurn;
     private HashSet<CardModel>? _atomismBoostedThisTurn;
@@ -90,6 +100,10 @@ public sealed class RussellDefiniteBadge : RelicModel
     protected override void DeepCloneFields()
     {
         base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_freeCardsThisTurn is not null) _freeCardsThisTurn = new(_freeCardsThisTurn, _freeCardsThisTurn.Comparer);
+        if (_atomismBoostedThisTurn is not null) _atomismBoostedThisTurn = new(_atomismBoostedThisTurn, _atomismBoostedThisTurn.Comparer);
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
         SyncDynamicVars();
     }
 

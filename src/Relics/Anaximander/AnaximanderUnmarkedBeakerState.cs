@@ -22,4 +22,6 @@ internal sealed class AnaximanderUnmarkedBeakerState
         TurnStartClaimed = true;
         return true;
     }
+
+    internal AnaximanderUnmarkedBeakerState Copy() => (AnaximanderUnmarkedBeakerState)MemberwiseClone();
 }

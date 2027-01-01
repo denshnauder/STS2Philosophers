@@ -7,6 +7,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class BerkeleySecondObserverSealState
 {
+    internal BerkeleySecondObserverSealState CopyForRelic() => (BerkeleySecondObserverSealState)MemberwiseClone();
+
     public const decimal OpeningBuffer = 2m;
     public const int MaxRetainSelect = 2;
     public const decimal NextTurnCostReduction = 1m;

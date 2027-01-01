@@ -8,6 +8,8 @@ namespace STS2Philosophers;
 /// </summary>
 internal sealed class BaconCounterexampleBoxState
 {
+    internal BaconCounterexampleBoxState CopyForRelic() => (BaconCounterexampleBoxState)MemberwiseClone();
+
     public const int InspectCount = 3;
     public const decimal VigorAmount = 5m;
     public const decimal StretchAmount = 5m;

@@ -20,7 +20,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class BaconCounterexampleBox : RelicModel
 {
-    private readonly BaconCounterexampleBoxState _state = new();
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
+    private BaconCounterexampleBoxState _state = new();
 
     public override RelicRarity Rarity => RelicRarity.None;
 

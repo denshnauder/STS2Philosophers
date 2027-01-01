@@ -118,6 +118,12 @@ public sealed partial class PhilosophersGaze
             GeneratedCandidates candidates = GetActOneCandidates();
             if (!WesternEntryPolicy.CanChoose(state, candidates, thinkerId, problemId, run.CurrentActIndex,
                 IsFinished, !PhilosophersGazeRelicGrantPolicy.CanGrant(GetOwnership(owner)))) return;
+            if (routeId is not null && !WesternRouteTable.Instance.Routes.Any(route =>
+                route.RouteId == routeId && route.EntryThinker == thinkerId && route.EntryProblem == problemId))
+            {
+                MegaCrit.Sts2.Core.Logging.Log.Error($"[STS2Philosophers] Invalid opening route {routeId} for {thinkerId}/{problemId}.");
+                return;
+            }
             // RelicCmd verifies ownership before the shared doctrine and journey are committed.
             await ObtainWesternRelic(problemId, owner);
             RelicModel relic = WesternEntryRelic(problemId);
@@ -140,7 +146,7 @@ public sealed partial class PhilosophersGaze
                 tablet.ConfigureVariant(routeId switch
                 {
                     "FORMAL_LANGUAGE" => AristotleTabletVariant.Reference,
-                    "LANGUAGE_DIAGRAM" => AristotleTabletVariant.Diagram,
+                    "ORDINARY_SPEECH" => AristotleTabletVariant.Diagram,
                     "STRUCTURE_AND_EXCLUSION" => AristotleTabletVariant.Contrast,
                     _ => AristotleTabletVariant.None,
                 });
@@ -150,7 +156,7 @@ public sealed partial class PhilosophersGaze
                     "EDUCATION_AND_SITUATION" => RousseauStoneVariant.Equality,
                     "SOCIAL_CRITIQUE" => RousseauStoneVariant.Labor,
                     "GENEALOGY_AND_POWER" => RousseauStoneVariant.Iconoclast,
-                    "EMPIRICAL_INDUCTION" => RousseauStoneVariant.Empirical,
+                    "SOCIAL_KNOWLEDGE" => RousseauStoneVariant.Empirical,
                     "FORTUNE_AND_VIRTUE" => RousseauStoneVariant.Preparedness,
                     _ => RousseauStoneVariant.None,
                 });
@@ -172,7 +178,7 @@ public sealed partial class PhilosophersGaze
                     _ => SocratesWeightVariant.None,
                 });
             if (!WesternEntryPolicy.RecordObtained(state, candidates, thinkerId, problemId, relic.Id.Entry, routeId)) return;
-            SetEventFinished(resultPage is { } page
+            FinishEvent(resultPage is { } page
                 ? PageDescription(page)
                 : L10NLookup($"{LocalizationPrefix}.WESTERN_{problemId}.result"));
             await SaveRunAfterResolution();

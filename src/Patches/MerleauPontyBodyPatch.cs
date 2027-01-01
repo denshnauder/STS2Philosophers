@@ -59,7 +59,7 @@ internal static class MerleauPontyBodyPatch
         // The embodied direction at Descartes' first-act question reaches
         // Husserl early; its Merleau room is the second-act handover 195, not
         // the default third-act 103.
-        if (journey is not null && run.CurrentActIndex == 1
+        if (journey is { RouteId: "EMBODIED_PERCEPTION" } && run.CurrentActIndex == 1
             && journey.CompletedEdgeIds.Contains("WESTERN_EDGE_160")) routeAct = 2;
         WesternGraphEdge[] incoming = routeAct >= 2
             ? graph.GetEligibleEdges(journey!, "Fixed")

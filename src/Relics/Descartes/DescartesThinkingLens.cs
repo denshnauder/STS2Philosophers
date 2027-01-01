@@ -21,13 +21,39 @@ namespace STS2Philosophers;
 
 public sealed class DescartesThinkingLens : WesternPracticeRelic
 {
+    public override MegaCrit.Sts2.Core.Localization.LocString Title
+    {
+        get
+        {
+            var title = base.Title;
+            DynamicVars.AddTo(title);
+            return title;
+        }
+    }
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        if (_spinozaPractice is not null && SpinozaCombatPracticeState.TryRestore(_spinozaPractice.Encode(), out var copy_spinozaPractice))
+            _spinozaPractice = copy_spinozaPractice;
+        if (_leibnizPractice is not null && LeibnizCombatPracticeState.TryRestore(_leibnizPractice.Encode(), out var copy_leibnizPractice))
+            _leibnizPractice = copy_leibnizPractice;
+        if (_hegelPractice is not null && HegelCombatPracticeState.TryRestore(_hegelPractice.Encode(), out var copy_hegelPractice))
+            _hegelPractice = copy_hegelPractice;
+        _lensState = _lensState.CopyForRelic();
+        if (_lensCallbacks is not null) _lensCallbacks = new(_lensCallbacks, _lensCallbacks.Comparer);
+        if (_spinozaCallbacks is not null) _spinozaCallbacks = new(_spinozaCallbacks, _spinozaCallbacks.Comparer);
+        if (_leibnizCallbacks is not null) _leibnizCallbacks = new(_leibnizCallbacks, _leibnizCallbacks.Comparer);
+        if (_hegelCallbacks is not null) _hegelCallbacks = new(_hegelCallbacks, _hegelCallbacks.Comparer);
+    }
+
     protected override string ProblemId => "SELF_AND_OTHER";
     protected override string ResourceName => "descartes_thinking_lens";
 
     private const string TitleSuffixVarName = "LensTitleSuffix";
     private const string EffectBodyVarName = "LensEffectBody";
 
-    private readonly DescartesThinkingLensState _lensState = new();
+    private DescartesThinkingLensState _lensState = new();
     private string _lensVariantPayload = string.Empty;
     private HashSet<CardPlay>? _lensCallbacks;
 

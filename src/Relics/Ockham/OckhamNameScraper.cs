@@ -21,8 +21,15 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class OckhamNameScraper : RelicModel
 {
-    private readonly OckhamNameScraperState _state = new();
-    private readonly List<CardModel> _temporarilyRemoved = [];
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        _temporarilyRemoved = new(_temporarilyRemoved);
+    }
+
+    private OckhamNameScraperState _state = new();
+    private List<CardModel> _temporarilyRemoved = [];
 
     public override RelicRarity Rarity => RelicRarity.None;
 

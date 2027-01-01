@@ -20,6 +20,12 @@ public sealed class ZhuangziDaHu : RelicModel
 
     private ZhuangziDaHuState _zhuangziDaHu;
 
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _zhuangziDaHu.CloneCollections();
+    }
+
     public override RelicRarity Rarity => RelicRarity.None;
 
     public override string PackedIconPath => "res://STS2Philosophers/images/zhuangzi_da_hu.png";

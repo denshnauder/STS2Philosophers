@@ -27,6 +27,7 @@ internal static class WesternEntryPolicy
             || string.IsNullOrWhiteSpace(relicId) || relicId != RelicIdFor(problemId)) return false;
         WesternRouteGraph graph = WesternRouteGraph.LoadEmbedded();
         WesternJourneyState journey = graph.Start($"{thinkerId}__{problemId}__CORE");
+        journey.Act = 1; // Match the act recorded by ReplaceState on the first reload.
         journey.RouteRules = true;
         if (routeId is not null && !graph.TryNameRoute(journey, routeId)) return false;
         state.RecordCurrentDoctrine(thinkerId, relicId, ["WESTERN", problemId]);

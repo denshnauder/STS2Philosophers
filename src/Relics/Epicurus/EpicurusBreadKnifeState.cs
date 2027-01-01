@@ -33,4 +33,6 @@ internal sealed class EpicurusBreadKnifeState
         TurnEndClaimed = true;
         return true;
     }
+
+    internal EpicurusBreadKnifeState Copy() => (EpicurusBreadKnifeState)MemberwiseClone();
 }

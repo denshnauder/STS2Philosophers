@@ -21,8 +21,14 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class DiderotWorkshopLooseleaf : RelicModel
 {
-    private readonly DiderotWorkshopLooseleafState _state = new();
+    private DiderotWorkshopLooseleafState _state = new();
     private AbstractRoom? _offeredMerchantRoom;
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 

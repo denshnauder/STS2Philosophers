@@ -21,7 +21,13 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class KierkegaardBridgeVoucher : RelicModel
 {
-    private readonly KierkegaardBridgeVoucherState _state = new();
+    private KierkegaardBridgeVoucherState _state = new();
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 

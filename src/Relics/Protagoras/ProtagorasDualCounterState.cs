@@ -21,4 +21,6 @@ internal sealed class ProtagorasDualCounterState
         TurnStartClaimed = true;
         return true;
     }
+
+    internal ProtagorasDualCounterState Copy() => (ProtagorasDualCounterState)MemberwiseClone();
 }

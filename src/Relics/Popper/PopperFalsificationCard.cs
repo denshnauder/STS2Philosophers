@@ -16,9 +16,16 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class PopperFalsificationCard : RelicModel
 {
-    private readonly PopperFalsificationCardState _state = new();
+    private PopperFalsificationCardState _state = new();
     private HashSet<CardPlay>? _callbacks;
     private CardModel? _freeCopyThisTurn;
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 

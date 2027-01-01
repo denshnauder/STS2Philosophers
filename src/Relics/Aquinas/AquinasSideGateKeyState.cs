@@ -8,6 +8,8 @@ internal enum AquinasSideGateKeyVariant
 
 internal sealed class AquinasSideGateKeyState
 {
+    internal AquinasSideGateKeyState CopyForRelic() => (AquinasSideGateKeyState)MemberwiseClone();
+
     public const int PublicSkillEnergy = 1;
     public const int PublicSkillDraw = 1;
     public const int OneTimeOpeningEnergy = 1;

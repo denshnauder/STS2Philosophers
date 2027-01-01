@@ -26,10 +26,30 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class HumeRouteLedger : RelicModel
 {
+    public override MegaCrit.Sts2.Core.Localization.LocString Title
+    {
+        get
+        {
+            var title = base.Title;
+            DynamicVars.AddTo(title);
+            return title;
+        }
+    }
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+        if (_freeCopiesThisTurn is not null) _freeCopiesThisTurn = new(_freeCopiesThisTurn, _freeCopiesThisTurn.Comparer);
+        if (_inspectedKeptTopCards is not null) _inspectedKeptTopCards = new(_inspectedKeptTopCards, _inspectedKeptTopCards.Comparer);
+        if (_drawnInspectedCardsThisTurn is not null) _drawnInspectedCardsThisTurn = new(_drawnInspectedCardsThisTurn, _drawnInspectedCardsThisTurn.Comparer);
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+    }
+
     private const string TitleSuffixVarName = "HumeTitleSuffix";
     private const string EffectBodyVarName = "HumeEffectBody";
 
-    private readonly HumeRouteLedgerState _state = new();
+    private HumeRouteLedgerState _state = new();
     private string _ledgerVariantPayload = "limited_inference";
     private HashSet<CardModel>? _freeCopiesThisTurn;
     private HashSet<CardModel>? _inspectedKeptTopCards;

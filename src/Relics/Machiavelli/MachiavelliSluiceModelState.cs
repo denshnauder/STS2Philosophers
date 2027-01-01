@@ -55,4 +55,6 @@ internal sealed class MachiavelliSluiceModelState
         if (!anyEnemyAttacking) return (false, 0);
         return (true, Math.Clamp(retained, 0, MaxBonusEnergy));
     }
+
+    internal MachiavelliSluiceModelState Copy() => (MachiavelliSluiceModelState)MemberwiseClone();
 }

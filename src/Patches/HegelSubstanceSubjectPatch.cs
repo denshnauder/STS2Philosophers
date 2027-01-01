@@ -92,8 +92,10 @@ internal static class HegelSubstanceSubjectPatch
             candidate.ActIndex = actIndex;
             candidate.RequiredEdge = requiredEdge;
             candidate.AdoptEdge = adoptEdge;
-            candidate.AdoptedNode = HegelSubstanceSubjectState.TurnedAdoptedNodeId;
-            candidate.SourceNode = HegelSubstanceSubjectState.TurnedSourceNodeId;
+            candidate.AdoptedNode = sourceNode == HegelSubstanceSubjectState.TurnedSourceNodeId
+                ? HegelSubstanceSubjectState.TurnedAdoptedNodeId
+                : HegelSubstanceSubjectState.AdoptedNodeId;
+            candidate.SourceNode = sourceNode;
         }
         if (journey is null || !HegelSubstanceSubjectFlow.IsRouteConsistent(candidate, journey)) return null;
         shared.HegelSubstanceSubject = candidate;

@@ -29,6 +29,8 @@ internal enum DescartesEmpiricalOutcome
 /// </summary>
 internal sealed class DescartesThinkingLensState
 {
+    internal DescartesThinkingLensState CopyForRelic() => (DescartesThinkingLensState)MemberwiseClone();
+
     public const decimal LegislationOpeningPlating = 3m;
     public const decimal LegislationStretch = 4m;
     public const decimal LegislationVigor = 4m;

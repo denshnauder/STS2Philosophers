@@ -19,13 +19,23 @@ namespace STS2Philosophers;
 
 public sealed class SocratesBalanceWeight : WesternPracticeRelic
 {
+    public override MegaCrit.Sts2.Core.Localization.LocString Title
+    {
+        get
+        {
+            var title = base.Title;
+            DynamicVars.AddTo(title);
+            return title;
+        }
+    }
+
     protected override string ProblemId => "VIRTUE_AND_HAPPINESS";
     protected override string ResourceName => "socrates_balance_weight";
 
     private const string TitleSuffixVarName = "WeightTitleSuffix";
     private const string EffectBodyVarName = "WeightEffectBody";
 
-    private readonly SocratesBalanceWeightState _weightState = new();
+    private SocratesBalanceWeightState _weightState = new();
     private string _weightVariantPayload = string.Empty;
     private HashSet<CardModel>? _markedCards;
 
@@ -61,6 +71,10 @@ public sealed class SocratesBalanceWeight : WesternPracticeRelic
     protected override void DeepCloneFields()
     {
         base.DeepCloneFields();
+        _weightState = _weightState.CopyForRelic();
+        _plotinusPractice = _plotinusPractice.CopyForRelic();
+        if (_markedCards is not null) _markedCards = new(_markedCards, _markedCards.Comparer);
+        if (_plotinusCallbacks is not null) _plotinusCallbacks = new(_plotinusCallbacks, _plotinusCallbacks.Comparer);
         SyncWeightDynamicVars();
     }
 

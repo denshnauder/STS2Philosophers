@@ -39,4 +39,6 @@ internal sealed class KuhnNewScaleState
         TurnTriggerClaimed = true;
         return true;
     }
+
+    internal KuhnNewScaleState Copy() => (KuhnNewScaleState)MemberwiseClone();
 }

@@ -17,9 +17,15 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class SpinozaGrindingFrame : RelicModel
 {
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.CopyForRelic();
+    }
+
     private readonly record struct PendingTransfer(PowerModel CanonicalPower, decimal Amount, Creature? Applier);
 
-    private readonly SpinozaGrindingFrameState _state = new();
+    private SpinozaGrindingFrameState _state = new();
     private PendingTransfer? _pendingTransfer;
 
     public override RelicRarity Rarity => RelicRarity.None;

@@ -139,7 +139,8 @@ public sealed class GadamerFusion : EventModel
         if (Owner.GetRelicById(ModelDb.GetId<GadamerLayeredBlueprint>()) is not null)
             return true;
         RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<HeideggerNotchedHammer>())
-            ?? Owner.GetRelicById(ModelDb.GetId<HusserlEpocheClip>());
+            ?? Owner.GetRelicById(ModelDb.GetId<HusserlEpocheClip>())
+            ?? Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);
         GadamerLayeredBlueprint blueprint = (GadamerLayeredBlueprint)ModelDb.Relic<GadamerLayeredBlueprint>().ToMutable();
@@ -153,7 +154,8 @@ public sealed class GadamerFusion : EventModel
         if (Owner.GetRelicById(ModelDb.GetId<RicoeurDoubleTestimony>()) is not null)
             return true;
         RelicModel? toRemove = Owner.GetRelicById(ModelDb.GetId<HeideggerNotchedHammer>())
-            ?? Owner.GetRelicById(ModelDb.GetId<HusserlEpocheClip>());
+            ?? Owner.GetRelicById(ModelDb.GetId<HusserlEpocheClip>())
+            ?? Owner.GetRelicById(ModelDb.GetId<DescartesThinkingLens>());
         if (toRemove is not null)
             await RelicCmd.Remove(toRemove);
         RicoeurDoubleTestimony testimony = (RicoeurDoubleTestimony)ModelDb.Relic<RicoeurDoubleTestimony>().ToMutable();

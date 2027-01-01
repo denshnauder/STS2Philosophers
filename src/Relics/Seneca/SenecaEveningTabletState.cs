@@ -22,4 +22,6 @@ internal sealed class SenecaEveningTabletState
         EndOfTurnClaimed = true;
         return true;
     }
+
+    internal SenecaEveningTabletState Copy() => (SenecaEveningTabletState)MemberwiseClone();
 }

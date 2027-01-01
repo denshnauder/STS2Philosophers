@@ -9,6 +9,8 @@ internal enum SocratesCupVariant
 
 internal sealed class SocratesQuestionCupState
 {
+    internal SocratesQuestionCupState CopyForRelic() => (SocratesQuestionCupState)MemberwiseClone();
+
     public const int VerifyCostReduction = 1;
     public const int ReviseStretchReward = 4;
 

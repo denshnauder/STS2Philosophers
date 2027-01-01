@@ -23,4 +23,6 @@ internal sealed class KierkegaardBridgeVoucherState
         WagerCheckedThisTurn = true;
         return true;
     }
+
+    internal KierkegaardBridgeVoucherState Copy() => (KierkegaardBridgeVoucherState)MemberwiseClone();
 }

@@ -54,4 +54,6 @@ internal sealed class DemocritusVoidBoardState
         FirstPlayClaimed = true;
         return true;
     }
+
+    internal DemocritusVoidBoardState Copy() => (DemocritusVoidBoardState)MemberwiseClone();
 }

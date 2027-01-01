@@ -33,4 +33,6 @@ internal sealed class LeibnizTwinPocketWatchState
         }
         return false;
     }
+
+    internal LeibnizTwinPocketWatchState Copy() => (LeibnizTwinPocketWatchState)MemberwiseClone();
 }

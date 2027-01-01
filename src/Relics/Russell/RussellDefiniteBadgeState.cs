@@ -8,6 +8,8 @@ internal enum RussellDefiniteBadgeVariant
 
 internal sealed class RussellDefiniteBadgeState
 {
+    internal RussellDefiniteBadgeState CopyForRelic() => (RussellDefiniteBadgeState)MemberwiseClone();
+
     public const int DefiniteStretchAmount = 8;
     public const int AtomismPullMax = 2;
     public const int AtomismBonusAmount = 6;

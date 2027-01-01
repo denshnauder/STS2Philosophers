@@ -2,6 +2,8 @@ namespace STS2Philosophers;
 
 internal sealed class MarcusCampaignJournalState
 {
+    internal MarcusCampaignJournalState CopyForRelic() => (MarcusCampaignJournalState)MemberwiseClone();
+
     public const int BlockReward = 6;
     public const int EnergyReward = 1;
     public const int DrawReward = 1;

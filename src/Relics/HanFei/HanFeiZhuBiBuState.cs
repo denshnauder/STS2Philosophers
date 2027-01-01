@@ -28,6 +28,14 @@ internal struct HanFeiZhuBiBuState
     private HashSet<object>? _countedPlayTokens;
     private HashSet<object>? _penalizedPlayTokens;
 
+    internal void CloneCollections()
+    {
+        if (_countedPlayTokens is not null)
+            _countedPlayTokens = new HashSet<object>(_countedPlayTokens, _countedPlayTokens.Comparer);
+        if (_penalizedPlayTokens is not null)
+            _penalizedPlayTokens = new HashSet<object>(_penalizedPlayTokens, _penalizedPlayTokens.Comparer);
+    }
+
     public int ManualCardsPlayedThisTurn { get; private set; }
 
     public bool HasGrantedEnergyThisTurn { get; private set; }

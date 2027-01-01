@@ -19,8 +19,16 @@ namespace STS2Philosophers;
 /// </summary>
 public sealed class CamusDetentionFragment : RelicModel
 {
-    private readonly CamusDetentionFragmentState _state = new();
+    private CamusDetentionFragmentState _state = new();
     private HashSet<CardPlay>? _callbacks;
+    private CardPlay? _qualifiedAttack;
+
+    protected override void DeepCloneFields()
+    {
+        base.DeepCloneFields();
+        _state = _state.Copy();
+        if (_callbacks is not null) _callbacks = new(_callbacks, _callbacks.Comparer);
+    }
 
     public override RelicRarity Rarity => RelicRarity.None;
 
@@ -36,6 +44,7 @@ public sealed class CamusDetentionFragment : RelicModel
     public override Task BeforeCombatStart()
     {
         _state.BeginCombat();
+        _qualifiedAttack = null;
         _callbacks = null;
         return Task.CompletedTask;
     }
@@ -43,6 +52,7 @@ public sealed class CamusDetentionFragment : RelicModel
     public override Task AfterCombatEnd(CombatRoom room)
     {
         _state.BeginCombat();
+        _qualifiedAttack = null;
         _callbacks = null;
         return Task.CompletedTask;
     }
@@ -56,6 +66,7 @@ public sealed class CamusDetentionFragment : RelicModel
         if (side == CombatSide.Player && Owner is not null && participants.Contains(Owner.Creature))
         {
             _state.BeginTurn();
+            _qualifiedAttack = null;
             _callbacks = null;
         }
         return Task.CompletedTask;
@@ -74,6 +85,17 @@ public sealed class CamusDetentionFragment : RelicModel
             choiceContext, Owner.Creature, CamusDetentionFragmentState.LowHpTurnPlating, Owner.Creature, null);
     }
 
+    public override Task BeforeCardPlayed(CardPlay play)
+    {
+        // The target can lose its lead during the attack. Qualify once at play time.
+        if (IsMutable && Owner is not null && ReferenceEquals(play.Player, Owner)
+            && !_state.FirstHighestHpAttackClaimedThisTurn && _qualifiedAttack is null
+            && play.Card is { Type: CardType.Attack, TargetType: TargetType.AnyEnemy }
+            && play.Target is { IsEnemy: true, IsAlive: true } target && IsHighestCurrentHpEnemy(target))
+            _qualifiedAttack = play;
+        return Task.CompletedTask;
+    }
+
     public override decimal ModifyDamageMultiplicative(
         Creature? target,
         decimal amount,
@@ -86,7 +108,11 @@ public sealed class CamusDetentionFragment : RelicModel
             || _state.FirstHighestHpAttackClaimedThisTurn
             || cardSource is not { Type: CardType.Attack, TargetType: TargetType.AnyEnemy }
             || target is not { IsEnemy: true, IsAlive: true }
-            || !IsHighestCurrentHpEnemy(target))
+            || (_qualifiedAttack is null
+                ? !IsHighestCurrentHpEnemy(target)
+                : !ReferenceEquals(_qualifiedAttack.Card, cardSource)
+                  || !ReferenceEquals(_qualifiedAttack.Target, target)
+                  || (cardPlay is not null && !ReferenceEquals(cardPlay, _qualifiedAttack))))
         {
             return 1m;
         }
@@ -100,11 +126,8 @@ public sealed class CamusDetentionFragment : RelicModel
         _callbacks ??= new(ReferenceEqualityComparer.Instance);
         if (!_callbacks.Add(cardPlay)) return;
 
-        if (cardPlay.Card is not { Type: CardType.Attack, TargetType: TargetType.AnyEnemy }
-            || cardPlay.Target is not { IsEnemy: true } target
-            || !IsHighestCurrentHpEnemy(target))
-            return;
-
+        if (!ReferenceEquals(_qualifiedAttack, cardPlay)) return;
+        _qualifiedAttack = null;
         if (!_state.TryClaimFirstHighestHpAttack()) return;
 
         Flash();
