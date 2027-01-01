@@ -150,8 +150,7 @@ internal static class SextusOpposedAppearancesChecks
 
     private static void EventDoesNotRewardInactionOrChangeDoctrine()
     {
-        string source = File.ReadAllText(Path.Combine(
-            Directory.GetCurrentDirectory(), "src", "Events", "SextusOpposedAppearances.cs"));
+        string source = File.ReadAllText(SourcePaths.Find(Directory.GetCurrentDirectory(), "SextusOpposedAppearances.cs"));
         Assert(!source.Contains("RecordCurrentDoctrine", StringComparison.Ordinal)
                && !source.Contains("TryCompleteReservedQuestion", StringComparison.Ordinal),
             "Sextus must not silently turn the encounter into legacy route adoption.");

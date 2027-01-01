@@ -122,8 +122,7 @@ internal static class EpicurusSharedMarginChecks
 
     private static void EventDoesNotInventDoctrineOrRewards()
     {
-        string source = File.ReadAllText(Path.Combine(
-            Directory.GetCurrentDirectory(), "src", "Events", "EpicurusSharedMargin.cs"));
+        string source = File.ReadAllText(SourcePaths.Find(Directory.GetCurrentDirectory(), "EpicurusSharedMargin.cs"));
         Assert(!source.Contains("RecordCurrentDoctrine", StringComparison.Ordinal)
                && !source.Contains("Gold", StringComparison.Ordinal),
             "The event must not invent a doctrine record or gold reward.");

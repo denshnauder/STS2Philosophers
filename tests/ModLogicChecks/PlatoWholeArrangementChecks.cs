@@ -168,8 +168,7 @@ internal static class PlatoWholeArrangementChecks
 
     private static void EventDoesNotInventAMechanicalDoctrine()
     {
-        string source = File.ReadAllText(Path.Combine(
-            Directory.GetCurrentDirectory(), "src", "Events", "PlatoWholeArrangement.cs"));
+        string source = File.ReadAllText(SourcePaths.Find(Directory.GetCurrentDirectory(), "PlatoWholeArrangement.cs"));
         Assert(!source.Contains("RecordCurrentDoctrine", StringComparison.Ordinal),
             "Adopting Plato's route must not invent a mechanical doctrine while the Socrates relic remains equipped.");
     }

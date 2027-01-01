@@ -95,8 +95,7 @@ internal static class LaterActRelicEligibilityChecks
     private static void ProductionEntryPointsUseTheSharedCatalog()
     {
         string root = Directory.GetCurrentDirectory();
-        string easternSource = File.ReadAllText(Path.Combine(
-            root, "src", "Events", "PhilosophersGazeContinuationCandidateSource.cs"));
+        string easternSource = File.ReadAllText(SourcePaths.Find(root, "PhilosophersGazeContinuationCandidateSource.cs"));
         Assert(easternSource.Contains("LaterActRelicEligibilityCatalog.GetEligibleCandidateIds", StringComparison.Ordinal),
             "The eastern act-two continuation must use the shared relic registry.");
 
@@ -113,7 +112,7 @@ internal static class LaterActRelicEligibilityChecks
                      "HanFeiPublicStandardPatch.cs",
                  })
         {
-            string source = File.ReadAllText(Path.Combine(root, "src", "Patches", patch));
+            string source = File.ReadAllText(SourcePaths.Find(root, patch));
             Assert(source.Contains("LaterActRelicEligibilityRuntime.IsEligible", StringComparison.Ordinal),
                 $"{patch} must use the shared current-relic eligibility gate.");
         }

@@ -165,8 +165,7 @@ internal static class DescartesMethodicReconstructionChecks
 
     private static void EventDoesNotRewardDisbeliefOrChangeDoctrine()
     {
-        string source = File.ReadAllText(Path.Combine(
-            Directory.GetCurrentDirectory(), "src", "Events", "DescartesMethodicReconstruction.cs"));
+        string source = File.ReadAllText(SourcePaths.Find(Directory.GetCurrentDirectory(), "DescartesMethodicReconstruction.cs"));
         Assert(!source.Contains("Reward", StringComparison.Ordinal)
                && !source.Contains("RecordCurrentDoctrine", StringComparison.Ordinal)
                && !source.Contains("TryApply", StringComparison.Ordinal),

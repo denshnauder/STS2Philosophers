@@ -7,304 +7,344 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\src\Philosophy\RouteTurnQuestionOptions.cs" Link="RouteTurnQuestionOptions.cs" />
-    <Compile Include="..\..\src\Philosophy\UnifiedQuestionEventPool.cs" Link="UnifiedQuestionEventPool.cs" />
-    <Compile Include="..\..\src\Philosophy\RousseauSecondActOrder.cs" Link="RousseauSecondActOrder.cs" />
-    <Compile Include="..\..\src\Philosophy\RouteTurnQuestionState.cs" Link="RouteTurnQuestionState.cs" />
-    <Compile Include="..\..\src\Philosophy\NewtonTwoSitesTriggerPolicy.cs" Link="NewtonTwoSitesTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\NewtonTwoSitesState.cs" Link="NewtonTwoSitesState.cs" />
-    <Compile Include="..\..\src\Philosophy\NewtonTwoSitesFlow.cs" Link="NewtonTwoSitesFlow.cs" />
-    <Compile Include="..\..\src\Philosophy\NewtonCalibrationPracticeState.cs" Link="NewtonCalibrationPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\SpinozaCauseNetworkState.cs" Link="SpinozaCauseNetworkState.cs" />
-    <Compile Include="..\..\src\Philosophy\SpinozaCauseNetworkFlow.cs" Link="SpinozaCauseNetworkFlow.cs" />
-    <Compile Include="..\..\src\Philosophy\SpinozaCauseNetworkTriggerPolicy.cs" Link="SpinozaCauseNetworkTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\SpinozaCombatPracticeState.cs" Link="SpinozaCombatPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\LeibnizHarmonyState.cs" Link="LeibnizHarmonyState.cs" />
-    <Compile Include="..\..\src\Philosophy\LeibnizHarmonyFlow.cs" Link="LeibnizHarmonyFlow.cs" />
-    <Compile Include="..\..\src\Philosophy\LeibnizHarmonyTriggerPolicy.cs" Link="LeibnizHarmonyTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\LeibnizCombatPracticeState.cs" Link="LeibnizCombatPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\GalileoMeasuredPracticeState.cs" Link="GalileoMeasuredPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\GalileoRepeatedPaymentState.cs" Link="GalileoRepeatedPaymentState.cs" />
-    <Compile Include="..\..\src\Philosophy\DemocritusArrangementState.cs" Link="DemocritusArrangementState.cs" />
-    <Compile Include="..\..\src\Philosophy\DemocritusArrangementTriggerPolicy.cs" Link="DemocritusArrangementTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\EmpedoclesRootsInquiryState.cs" Link="EmpedoclesRootsInquiryState.cs" />
-    <Compile Include="..\..\src\Philosophy\EmpedoclesRootsInquiryTriggerPolicy.cs" Link="EmpedoclesRootsInquiryTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\AnaxagorasMixtureInquiryState.cs" Link="AnaxagorasMixtureInquiryState.cs" />
-    <Compile Include="..\..\src\Philosophy\AnaxagorasMixtureInquiryTriggerPolicy.cs" Link="AnaxagorasMixtureInquiryTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\GorgiasSpeechInquiryState.cs" Link="GorgiasSpeechInquiryState.cs" />
-    <Compile Include="..\..\src\Philosophy\GorgiasSpeechInquiryTriggerPolicy.cs" Link="GorgiasSpeechInquiryTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\SenecaDailyReviewState.cs" Link="SenecaDailyReviewState.cs" />
-    <Compile Include="..\..\src\Philosophy\DiogenesSelfSufficiencyState.cs" Link="DiogenesSelfSufficiencyState.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoAssentTrainingState.cs" Link="ZenoAssentTrainingState.cs" />
-    <Compile Include="..\..\src\Philosophy\SenecaDailyReviewTriggerPolicy.cs" Link="SenecaDailyReviewTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\EpictetusGuidePracticeState.cs" Link="EpictetusGuidePracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\EpictetusGuidePracticeTriggerPolicy.cs" Link="EpictetusGuidePracticeTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\MarcusAureliusCampPracticeState.cs" Link="MarcusAureliusCampPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\MarcusAureliusCampPracticeTriggerPolicy.cs" Link="MarcusAureliusCampPracticeTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\PyrrhoReportedCrossingState.cs" Link="PyrrhoReportedCrossingState.cs" />
-    <Compile Include="..\..\src\Philosophy\PyrrhoReportedCrossingTriggerPolicy.cs" Link="PyrrhoReportedCrossingTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\ParmenidesInquiryState.cs" Link="ParmenidesInquiryState.cs" />
-    <Compile Include="..\..\src\Philosophy\AnaximanderOriginInquiryState.cs" Link="AnaximanderOriginInquiryState.cs" />
-    <Compile Include="..\..\src\Philosophy\AnaximanderOriginInquiryTriggerPolicy.cs" Link="AnaximanderOriginInquiryTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\AnaximenesBreathInvitationState.cs" Link="AnaximenesBreathInvitationState.cs" />
-    <Compile Include="..\..\src\Philosophy\AnaximenesBreathInvitationTriggerPolicy.cs" Link="AnaximenesBreathInvitationTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\AnaximenesBreathPracticeState.cs" Link="AnaximenesBreathPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\AristotleCivicInquiryState.cs" Link="AristotleCivicInquiryState.cs" />
-    <Compile Include="..\..\src\Philosophy\AristotleCivicInquiryTriggerPolicy.cs" Link="AristotleCivicInquiryTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\ParmenidesInquiryTriggerPolicy.cs" Link="ParmenidesInquiryTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Infrastructure\RitsuRunPersistenceProbeState.cs" Link="RitsuRunPersistenceProbeState.cs" />
-    <Compile Include="..\..\src\Philosophy\PhilosophyRunStateRitsuContract.cs" Link="PhilosophyRunStateRitsuContract.cs" />
-    <Compile Include="..\..\src\Philosophy\PhilosophyRunStateRitsuPayload.cs" Link="PhilosophyRunStateRitsuPayload.cs" />
-    <Compile Include="..\..\src\Philosophy\PhilosophyRunStateRitsuSaveReader.cs" Link="PhilosophyRunStateRitsuSaveReader.cs" />
-    <Compile Include="..\..\src\Philosophy\SocratesCardProbeReport.cs" Link="SocratesCardProbeReport.cs" />
-    <Compile Include="..\..\src\Philosophy\SocratesKnowledgeRouteRecord.cs" Link="SocratesKnowledgeRouteRecord.cs" />
-    <Compile Include="..\..\src\Philosophy\SocratesKnowledgeRouteRecordCodec.cs" Link="SocratesKnowledgeRouteRecordCodec.cs" />
-    <Compile Include="..\..\src\Philosophy\SocratesBoundedCommitmentState.cs" Link="SocratesBoundedCommitmentState.cs" />
-    <Compile Include="..\..\src\Philosophy\SocratesBoundedCommitmentStateCodec.cs" Link="SocratesBoundedCommitmentStateCodec.cs" />
-    <Compile Include="..\..\src\Philosophy\SocratesVirtueUpstreamRecord.cs" Link="SocratesVirtueUpstreamRecord.cs" />
-    <Compile Include="..\..\src\Philosophy\ProtagorasSharedDeliberationState.cs" Link="ProtagorasSharedDeliberationState.cs" />
-    <Compile Include="..\..\src\Philosophy\ProtagorasSharedDeliberationTriggerPolicy.cs" Link="ProtagorasSharedDeliberationTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\PlatoWholeArrangementState.cs" Link="PlatoWholeArrangementState.cs" />
-    <Compile Include="..\..\src\Philosophy\PlatoWholeArrangementTriggerPolicy.cs" Link="PlatoWholeArrangementTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\EpicurusSharedMarginState.cs" Link="EpicurusSharedMarginState.cs" />
-    <Compile Include="..\..\src\Philosophy\EpicurusSharedMarginTriggerPolicy.cs" Link="EpicurusSharedMarginTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\PlotinusCommonGroundState.cs" Link="PlotinusCommonGroundState.cs" />
-    <Compile Include="..\..\src\Philosophy\PlotinusCommonGroundTriggerPolicy.cs" Link="PlotinusCommonGroundTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoCivicChallengeState.cs" Link="ZenoCivicChallengeState.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoCivicSealUpgradeState.cs" Link="ZenoCivicSealUpgradeState.cs" />
-    <Compile Include="..\..\src\Philosophy\WesternQuestionNodePolicy.cs" Link="WesternQuestionNodePolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoCivicChallengeTriggerPolicy.cs" Link="ZenoCivicChallengeTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\AugustinePromiseState.cs" Link="AugustinePromiseState.cs" />
-    <Compile Include="..\..\src\Philosophy\AugustinePromiseTriggerPolicy.cs" Link="AugustinePromiseTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\AugustineCombatPracticeState.cs" Link="AugustineCombatPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\AquinasBridgeNoticeState.cs" Link="AquinasBridgeNoticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\AquinasBridgeNoticeTriggerPolicy.cs" Link="AquinasBridgeNoticeTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\AquinasCombatPracticeState.cs" Link="AquinasCombatPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\CopernicusShiftedCenterState.cs" Link="CopernicusShiftedCenterState.cs" />
-    <Compile Include="..\..\src\Philosophy\CopernicusShiftedCenterTriggerPolicy.cs" Link="CopernicusShiftedCenterTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\BaconSampleLedgerTriggerPolicy.cs" Link="BaconSampleLedgerTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\BaconSampleLedgerState.cs" Link="BaconSampleLedgerState.cs" />
-    <Compile Include="..\..\src\Philosophy\BaconCombatComparisonState.cs" Link="BaconCombatComparisonState.cs" />
-    <Compile Include="..\..\src\Philosophy\MachiavelliFloodPreparationState.cs" Link="MachiavelliFloodPreparationState.cs" />
-    <Compile Include="..\..\src\Philosophy\MachiavelliFortuneAfterState.cs" Link="MachiavelliFortuneAfterState.cs" />
-    <Compile Include="..\..\src\Philosophy\MachiavelliFloodPreparationTriggerPolicy.cs" Link="MachiavelliFloodPreparationTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\MachiavelliCombatPreparationState.cs" Link="MachiavelliCombatPreparationState.cs" />
-    <Compile Include="..\..\src\Philosophy\LutherSignedCareTriggerPolicy.cs" Link="LutherSignedCareTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\LutherSignedCareState.cs" Link="LutherSignedCareState.cs" />
-    <Compile Include="..\..\src\Philosophy\OckhamNamesInquiryState.cs" Link="OckhamNamesInquiryState.cs" />
-    <Compile Include="..\..\src\Philosophy\OckhamNamesInquiryTriggerPolicy.cs" Link="OckhamNamesInquiryTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\AnselmUnfinishedProofState.cs" Link="AnselmUnfinishedProofState.cs" />
-    <Compile Include="..\..\src\Philosophy\AnselmUnfinishedProofTriggerPolicy.cs" Link="AnselmUnfinishedProofTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\AnselmCombatPracticeState.cs" Link="AnselmCombatPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\PlotinusCombatPracticeState.cs" Link="PlotinusCombatPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\HanFeiPublicStandardState.cs" Link="HanFeiPublicStandardState.cs" />
-    <Compile Include="..\..\src\Philosophy\HanFeiPublicStandardTriggerPolicy.cs" Link="HanFeiPublicStandardTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\SextusOpposedAppearancesState.cs" Link="SextusOpposedAppearancesState.cs" />
-    <Compile Include="..\..\src\Philosophy\SextusOpposedAppearancesTriggerPolicy.cs" Link="SextusOpposedAppearancesTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\DescartesMethodicReconstructionState.cs" Link="DescartesMethodicReconstructionState.cs" />
-    <Compile Include="..\..\src\Philosophy\DescartesMethodicReconstructionTriggerPolicy.cs" Link="DescartesMethodicReconstructionTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\WesternNodePracticePolicy.cs" Link="WesternNodePracticePolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\WesternSocialPracticePolicy.cs" Link="WesternSocialPracticePolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\WesternKnowledgePracticePolicy.cs" Link="WesternKnowledgePracticePolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\WesternBeingPracticePolicy.cs" Link="WesternBeingPracticePolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\WesternEntryPolicy.cs" Link="WesternEntryPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\LaterActRelicEligibilityCatalog.cs" Link="LaterActRelicEligibilityCatalog.cs" />
-    <Compile Include="..\..\src\Philosophy\WesternPracticeStateCodec.cs" Link="WesternPracticeStateCodec.cs" />
-    <Compile Include="..\..\src\Philosophy\WesternPracticeState.cs" Link="WesternPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\WesternEntryPracticeStateCodec.cs" Link="WesternEntryPracticeStateCodec.cs" />
-    <Compile Include="..\..\src\Philosophy\WesternEntryPracticeState.cs" Link="WesternEntryPracticeState.cs" />
     <EmbeddedResource Include="..\..\config\western_routes.json" LogicalName="STS2Philosophers.config.western_routes.json" />
     <EmbeddedResource Include="..\..\config\western_graph.json" LogicalName="STS2Philosophers.config.western_graph.json" />
     <EmbeddedResource Include="..\..\config\western_mainlines.json" LogicalName="STS2Philosophers.config.western_mainlines.json" />
-    <Compile Include="..\..\src\Philosophy\WesternRouteGraph.cs" Link="WesternRouteGraph.cs" />
-    <Compile Include="..\..\src\Philosophy\WesternRouteTable.cs" Link="WesternRouteTable.cs" />
-    <Compile Include="..\..\src\Philosophy\WesternRouteCatalog.cs" Link="WesternRouteCatalog.cs" />
-    <Compile Include="..\..\src\Relics\Kongzi\KongziMuduoState.cs" Link="KongziMuduoState.cs" />
-    <Compile Include="..\..\src\Relics\Kongzi\KongziMuduoConsoleText.cs" Link="KongziMuduoConsoleText.cs" />
-    <Compile Include="..\..\src\Relics\Kongzi\KongziQingYuPeiState.cs" Link="KongziQingYuPeiState.cs" />
-    <Compile Include="..\..\src\Relics\Kongzi\KongziQingYuPeiRewardPolicy.cs" Link="KongziQingYuPeiRewardPolicy.cs" />
-    <Compile Include="..\..\src\Relics\Mengzi\MengziXiongZhangState.cs" Link="MengziXiongZhangState.cs" />
-    <Compile Include="..\..\src\Relics\Xunzi\XunziShengMoState.cs" Link="XunziShengMoState.cs" />
-    <Compile Include="..\..\src\Relics\HanFei\HanFeiZhuBiBuState.cs" Link="HanFeiZhuBiBuState.cs" />
-    <Compile Include="..\..\src\Relics\Mozi\MoziMoSeZhuJianState.cs" Link="MoziMoSeZhuJianState.cs" />
-    <Compile Include="..\..\src\Relics\Mozi\MoziShouChengTuState.cs" Link="MoziShouChengTuState.cs" />
-    <Compile Include="..\..\src\Relics\Mozi\MoziShouChengTuDamagePolicy.cs" Link="MoziShouChengTuDamagePolicy.cs" />
-    <Compile Include="..\..\src\Relics\Laozi\LaoziWuWeiShuJianState.cs" Link="LaoziWuWeiShuJianState.cs" />
-    <Compile Include="..\..\src\Relics\Laozi\LaoziShuiYuState.cs" Link="LaoziShuiYuState.cs" />
-    <Compile Include="..\..\src\Relics\Laozi\LaoziShuiYuDamagePolicy.cs" Link="LaoziShuiYuDamagePolicy.cs" />
-    <Compile Include="..\..\src\Relics\QinGuli\QinGuliShouChengXieState.cs" Link="QinGuliShouChengXieState.cs" />
-    <Compile Include="..\..\src\Relics\QinGuli\QinGuliShouChengXieDamagePolicy.cs" Link="QinGuliShouChengXieDamagePolicy.cs" />
-    <Compile Include="..\..\src\Relics\Huishi\HuishiLiWuChouState.cs" Link="HuishiLiWuChouState.cs" />
-    <Compile Include="..\..\src\Relics\Zhuangzi\ZhuangziDaHuState.cs" Link="ZhuangziDaHuState.cs" />
-    <Compile Include="..\..\src\Relics\Yangzhu\YangzhuQuanShengBiState.cs" Link="YangzhuQuanShengBiState.cs" />
-    <Compile Include="..\..\src\Relics\Yangzhu\YangzhuQuanShengBiDamagePolicy.cs" Link="YangzhuQuanShengBiDamagePolicy.cs" />
-    <Compile Include="..\..\src\Relics\Marcus\MarcusCampaignJournalState.cs" Link="MarcusCampaignJournalState.cs" />
-    <Compile Include="..\..\src\Relics\Augustine\AugustinePromiseWaxState.cs" Link="AugustinePromiseWaxState.cs" />
-    <Compile Include="..\..\src\Relics\Luther\LutherCrossedSignatureState.cs" Link="LutherCrossedSignatureState.cs" />
-    <Compile Include="..\..\src\Relics\Hobbes\HobbesNightWatchMasterKeyState.cs" Link="HobbesNightWatchMasterKeyState.cs" />
-    <Compile Include="..\..\src\Relics\Arendt\ArendtBlankSeatState.cs" Link="ArendtBlankSeatState.cs" />
-    <Compile Include="..\..\src\Relics\Spinoza\SpinozaClearLensState.cs" Link="SpinozaClearLensState.cs" />
-    <Compile Include="..\..\src\Relics\Kant\KantCityGateRuleState.cs" Link="KantCityGateRuleState.cs" />
-    <Compile Include="..\..\src\Relics\Aquinas\AquinasSideGateKeyState.cs" Link="AquinasSideGateKeyState.cs" />
-    <Compile Include="..\..\src\Relics\Rawls\RawlsVeilClothState.cs" Link="RawlsVeilClothState.cs" />
-    <Compile Include="..\..\src\Relics\Descartes\DescartesThinkingLensState.cs" Link="DescartesThinkingLensState.cs" />
-    <Compile Include="..\..\src\Relics\Locke\LockeCargoLedgerState.cs" Link="LockeCargoLedgerState.cs" />
-    <Compile Include="..\..\src\Relics\Berkeley\BerkeleySecondObserverSealState.cs" Link="BerkeleySecondObserverSealState.cs" />
-    <Compile Include="..\..\src\Relics\Hume\HumeRouteLedgerState.cs" Link="HumeRouteLedgerState.cs" />
-    <Compile Include="..\..\src\Relics\Husserl\HusserlEpocheClipState.cs" Link="HusserlEpocheClipState.cs" />
-    <Compile Include="..\..\src\Relics\Fichte\FichteSelfPositedRulerState.cs" Link="FichteSelfPositedRulerState.cs" />
-    <Compile Include="..\..\src\Relics\Hegel\HegelMutualHammerMarkState.cs" Link="HegelMutualHammerMarkState.cs" />
-    <Compile Include="..\..\src\Relics\Marx\MarxLaborLedgerState.cs" Link="MarxLaborLedgerState.cs" />
-    <Compile Include="..\..\src\Relics\Heidegger\HeideggerNotchedHammerState.cs" Link="HeideggerNotchedHammerState.cs" />
-    <Compile Include="..\..\src\Relics\MerleauPonty\MerleauPontyBlindCaneState.cs" Link="MerleauPontyBlindCaneState.cs" />
-    <Compile Include="..\..\src\Relics\Gadamer\GadamerLayeredBlueprintState.cs" Link="GadamerLayeredBlueprintState.cs" />
-    <Compile Include="..\..\src\Relics\Ricoeur\RicoeurDoubleTestimonyState.cs" Link="RicoeurDoubleTestimonyState.cs" />
-    <Compile Include="..\..\src\Relics\Beauvoir\BeauvoirTwoSignaturesState.cs" Link="BeauvoirTwoSignaturesState.cs" />
-    <Compile Include="..\..\src\Relics\Freud\FreudDreamFolderState.cs" Link="FreudDreamFolderState.cs" />
-    <Compile Include="..\..\src\Relics\Lacan\LacanRevisedSlipState.cs" Link="LacanRevisedSlipState.cs" />
-    <Compile Include="..\..\src\Relics\Butler\ButlerReprintedRegistryState.cs" Link="ButlerReprintedRegistryState.cs" />
-    <Compile Include="..\..\src\Relics\Aristotle\AristotleCategoryTabletState.cs" Link="AristotleCategoryTabletState.cs" />
-    <Compile Include="..\..\src\Events\PhilosophersGazeInterceptionPolicy.cs" Link="PhilosophersGazeInterceptionPolicy.cs" />
-    <Compile Include="..\..\src\Events\PhilosophersGazeContinuationPolicy.cs" Link="PhilosophersGazeContinuationPolicy.cs" />
-    <Compile Include="..\..\src\Events\PhilosophersGazeContinuationCandidateSource.cs" Link="PhilosophersGazeContinuationCandidateSource.cs" />
-    <Compile Include="..\..\src\Events\PhilosophersGazeRelicGrantPolicy.cs" Link="PhilosophersGazeRelicGrantPolicy.cs" />
-    <Compile Include="..\..\src\Events\PhilosophersGazeFlowPolicy.cs" Link="PhilosophersGazeFlowPolicy.cs" />
-    <Compile Include="..\..\src\Events\PhilosophersGazeResolutionPolicy.cs" Link="PhilosophersGazeResolutionPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\PhilosophyRunState.cs" Link="PhilosophyRunState.cs" />
-    <Compile Include="..\..\src\Philosophy\PhilosophyRunStateCodec.cs" Link="PhilosophyRunStateCodec.cs" />
-    <Compile Include="..\..\src\Philosophy\PhilosophyRunStateMarkerCarrier.cs" Link="PhilosophyRunStateMarkerCarrier.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoRouteState.cs" Link="ZenoRouteState.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoRouteStateCodec.cs" Link="ZenoRouteStateCodec.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoRouteStateService.cs" Link="ZenoRouteStateService.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoRouteSchedulingPolicy.cs" Link="ZenoRouteSchedulingPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoRouteNativeTriggerPolicy.cs" Link="ZenoRouteNativeTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoAssentBoundaryTestEntryPolicy.cs" Link="ZenoAssentBoundaryTestEntryPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoRoutePersistenceConfirmation.cs" Link="ZenoRoutePersistenceConfirmation.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoRoutePersistenceCoordinator.cs" Link="ZenoRoutePersistenceCoordinator.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoRoutePersistenceAdapter.cs" Link="ZenoRoutePersistenceAdapter.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoRoutePersistenceRuntime.cs" Link="ZenoRoutePersistenceRuntime.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoRouteRecoveryPlanner.cs" Link="ZenoRouteRecoveryPlanner.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoRouteRecoveryExecution.cs" Link="ZenoRouteRecoveryExecution.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoRouteRecoverySceneClassifier.cs" Link="ZenoRouteRecoverySceneClassifier.cs" />
-    <Compile Include="..\..\src\Philosophy\DiogenesStaySwitchPageFlow.cs" Link="DiogenesStaySwitchPageFlow.cs" />
-    <Compile Include="..\..\src\Philosophy\DiogenesPracticeLedger.cs" Link="DiogenesPracticeLedger.cs" />
-    <Compile Include="..\..\src\Philosophy\DiogenesStaySwitchEntryPolicy.cs" Link="DiogenesStaySwitchEntryPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\DiogenesStaySwitchStateHost.cs" Link="DiogenesStaySwitchStateHost.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoAssentPageFlow.cs" Link="ZenoAssentPageFlow.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoAssentBoundaryStateHost.cs" Link="ZenoAssentBoundaryStateHost.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoAssentBoundaryCreationPolicy.cs" Link="ZenoAssentBoundaryCreationPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoAssentBoundaryEstablishment.cs" Link="ZenoAssentBoundaryEstablishment.cs" />
-    <Compile Include="..\..\src\Philosophy\ZenoAssentBoundaryRoomEntry.cs" Link="ZenoAssentBoundaryRoomEntry.cs" />
-    <Compile Include="..\..\src\Philosophy\BehaviorObservationRecorder.cs" Link="BehaviorObservationRecorder.cs" />
-    <Compile Include="..\..\src\Philosophy\PhilosophersGazeActOneCandidatePolicy.cs" Link="PhilosophersGazeActOneCandidatePolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\MachiavelliRealistChallengeTriggerPolicy.cs" Link="MachiavelliRealistChallengeTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\HobbesAuthorizedSovereigntyState.cs" Link="HobbesAuthorizedSovereigntyState.cs" />
-    <Compile Include="..\..\src\Philosophy\HobbesAuthorizedSovereigntyTriggerPolicy.cs" Link="HobbesAuthorizedSovereigntyTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\LockeCargoIdentityState.cs" Link="LockeCargoIdentityState.cs" />
-    <Compile Include="..\..\src\Philosophy\MontesquieuBalanceState.cs" Link="MontesquieuBalanceState.cs" />
-    <Compile Include="..\..\src\Philosophy\MontesquieuBalanceTriggerPolicy.cs" Link="MontesquieuBalanceTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\SmithSympathyState.cs" Link="SmithSympathyState.cs" />
-    <Compile Include="..\..\src\Philosophy\SmithSympathyTriggerPolicy.cs" Link="SmithSympathyTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\SchellingNatureState.cs" Link="SchellingNatureState.cs" />
-    <Compile Include="..\..\src\Philosophy\SchellingNatureTriggerPolicy.cs" Link="SchellingNatureTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\KierkegaardFaithState.cs" Link="KierkegaardFaithState.cs" />
-    <Compile Include="..\..\src\Philosophy\KierkegaardFaithTriggerPolicy.cs" Link="KierkegaardFaithTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\MarxAlienationState.cs" Link="MarxAlienationState.cs" />
-    <Compile Include="..\..\src\Philosophy\NietzscheRevaluationState.cs" Link="NietzscheRevaluationState.cs" />
-    <Compile Include="..\..\src\Philosophy\NietzscheRevaluationTriggerPolicy.cs" Link="NietzscheRevaluationTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\BenthamUtilityState.cs" Link="BenthamUtilityState.cs" />
-    <Compile Include="..\..\src\Philosophy\BenthamUtilityTriggerPolicy.cs" Link="BenthamUtilityTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\ComtePositivismState.cs" Link="ComtePositivismState.cs" />
-    <Compile Include="..\..\src\Philosophy\ComtePositivismTriggerPolicy.cs" Link="ComtePositivismTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\PeirceInquiryState.cs" Link="PeirceInquiryState.cs" />
-    <Compile Include="..\..\src\Philosophy\DeweyPublicExperimentState.cs" Link="DeweyPublicExperimentState.cs" />
-    <Compile Include="..\..\src\Philosophy\HusserlEpocheState.cs" Link="HusserlEpocheState.cs" />
-    <Compile Include="..\..\src\Philosophy\HeideggerDaseinState.cs" Link="HeideggerDaseinState.cs" />
-    <Compile Include="..\..\src\Philosophy\SartreExistenceState.cs" Link="SartreExistenceState.cs" />
-    <Compile Include="..\..\src\Philosophy\MerleauPontyBodyState.cs" Link="MerleauPontyBodyState.cs" />
-    <Compile Include="..\..\src\Philosophy\FregeSenseState.cs" Link="FregeSenseState.cs" />
-    <Compile Include="..\..\src\Philosophy\RussellAnalysisState.cs" Link="RussellAnalysisState.cs" />
-    <Compile Include="..\..\src\Philosophy\WittgensteinGameState.cs" Link="WittgensteinGameState.cs" />
-    <Compile Include="..\..\src\Philosophy\SaussureSignState.cs" Link="SaussureSignState.cs" />
-    <Compile Include="..\..\src\Philosophy\LeviStraussMythState.cs" Link="LeviStraussMythState.cs" />
-    <Compile Include="..\..\src\Philosophy\FoucaultPowerState.cs" Link="FoucaultPowerState.cs" />
-    <Compile Include="..\..\src\Philosophy\BenjaminHistoryState.cs" Link="BenjaminHistoryState.cs" />
-    <Compile Include="..\..\src\Philosophy\DerridaDeconstructionState.cs" Link="DerridaDeconstructionState.cs" />
-    <Compile Include="..\..\src\Philosophy\DeleuzeDifferenceState.cs" Link="DeleuzeDifferenceState.cs" />
-    <Compile Include="..\..\src\Philosophy\GadamerFusionState.cs" Link="GadamerFusionState.cs" />
-    <Compile Include="..\..\src\Philosophy\HorkheimerReasonState.cs" Link="HorkheimerReasonState.cs" />
-    <Compile Include="..\..\src\Philosophy\AdornoNegativeState.cs" Link="AdornoNegativeState.cs" />
-    <Compile Include="..\..\src\Philosophy\HabermasCommunicationState.cs" Link="HabermasCommunicationState.cs" />
-    <Compile Include="..\..\src\Philosophy\FreudUnconsciousState.cs" Link="FreudUnconsciousState.cs" />
-    <Compile Include="..\..\src\Philosophy\LacanSignifierState.cs" Link="LacanSignifierState.cs" />
-    <Compile Include="..\..\src\Philosophy\LacanSignifierTriggerPolicy.cs" Link="LacanSignifierTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\KuhnParadigmState.cs" Link="KuhnParadigmState.cs" />
-    <Compile Include="..\..\src\Philosophy\KuhnParadigmTriggerPolicy.cs" Link="KuhnParadigmTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\JamesPragmatismState.cs" Link="JamesPragmatismState.cs" />
-    <Compile Include="..\..\src\Philosophy\VoltaireToleranceState.cs" Link="VoltaireToleranceState.cs" />
-    <Compile Include="..\..\src\Philosophy\DiderotPracticeState.cs" Link="DiderotPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\BerkeleyPerceivedMarkState.cs" Link="BerkeleyPerceivedMarkState.cs" />
-    <Compile Include="..\..\src\Philosophy\LockeCargoIdentityTriggerPolicy.cs" Link="LockeCargoIdentityTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\HumeInductionState.cs" Link="HumeInductionState.cs" />
-    <Compile Include="..\..\src\Philosophy\HumeInductionTriggerPolicy.cs" Link="HumeInductionTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\WollstonecraftAdmissionState.cs" Link="WollstonecraftAdmissionState.cs" />
-    <Compile Include="..\..\src\Philosophy\WollstonecraftAdmissionTriggerPolicy.cs" Link="WollstonecraftAdmissionTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\KantApperceptionState.cs" Link="KantApperceptionState.cs" />
-    <Compile Include="..\..\src\Philosophy\KantKnowledgeSynthesisState.cs" Link="KantKnowledgeSynthesisState.cs" />
-    <Compile Include="..\..\src\Philosophy\SchopenhauerWillDenialState.cs" Link="SchopenhauerWillDenialState.cs" />
-    <Compile Include="..\..\src\Philosophy\JamesForcedBridgeState.cs" Link="JamesForcedBridgeState.cs" />
-    <Compile Include="..\..\src\Philosophy\CamusRevoltLimitState.cs" Link="CamusRevoltLimitState.cs" />
-    <Compile Include="..\..\src\Philosophy\CarnapFrameworkChoiceState.cs" Link="CarnapFrameworkChoiceState.cs" />
-    <Compile Include="..\..\src\Philosophy\AustinSpeechActState.cs" Link="AustinSpeechActState.cs" />
-    <Compile Include="..\..\src\Philosophy\PopperFalsificationState.cs" Link="PopperFalsificationState.cs" />
-    <Compile Include="..\..\src\Philosophy\EventGoldCostProtocol.cs" Link="EventGoldCostProtocol.cs" />
-    <Compile Include="..\..\src\Philosophy\CrossActCombatHistory.cs" Link="CrossActCombatHistory.cs" />
-    <Compile Include="..\..\src\Philosophy\KantApperceptionTriggerPolicy.cs" Link="KantApperceptionTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\HegelRecognitionState.cs" Link="HegelRecognitionState.cs" />
-    <Compile Include="..\..\src\Philosophy\HegelRecognitionTriggerPolicy.cs" Link="HegelRecognitionTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\HegelSubstanceSubjectState.cs" Link="HegelSubstanceSubjectState.cs" />
-    <Compile Include="..\..\src\Philosophy\HegelCombatPracticeState.cs" Link="HegelCombatPracticeState.cs" />
-    <Compile Include="..\..\src\Philosophy\HegelSubstanceSubjectTriggerPolicy.cs" Link="HegelSubstanceSubjectTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\FichteSelfPositingState.cs" Link="FichteSelfPositingState.cs" />
-    <Compile Include="..\..\src\Philosophy\FichteSelfPositingTriggerPolicy.cs" Link="FichteSelfPositingTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\LeibnizMonadComparisonState.cs" Link="LeibnizMonadComparisonState.cs" />
-    <Compile Include="..\..\src\Philosophy\LeibnizMonadComparisonTriggerPolicy.cs" Link="LeibnizMonadComparisonTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\RousseauConsentState.cs" Link="RousseauConsentState.cs" />
-    <Compile Include="..\..\src\Philosophy\RousseauConsentTriggerPolicy.cs" Link="RousseauConsentTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\KantUniversalizationState.cs" Link="KantUniversalizationState.cs" />
-    <Compile Include="..\..\src\Philosophy\KantUniversalizationTriggerPolicy.cs" Link="KantUniversalizationTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\MillHarmState.cs" Link="MillHarmState.cs" />
-    <Compile Include="..\..\src\Philosophy\MillHarmTriggerPolicy.cs" Link="MillHarmTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\BeauvoirOtherState.cs" Link="BeauvoirOtherState.cs" />
-    <Compile Include="..\..\src\Philosophy\ButlerAddressState.cs" Link="ButlerAddressState.cs" />
-    <Compile Include="..\..\src\Philosophy\RawlsPositionState.cs" Link="RawlsPositionState.cs" />
-    <Compile Include="..\..\src\Philosophy\ArendtBeginningState.cs" Link="ArendtBeginningState.cs" />
-    <Compile Include="..\..\src\Philosophy\VoltairePublicCritiquePolicy.cs" Link="VoltairePublicCritiquePolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\DiderotPublicPracticePolicy.cs" Link="DiderotPublicPracticePolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\BeauvoirOtherTriggerPolicy.cs" Link="BeauvoirOtherTriggerPolicy.cs" />
-    <Compile Include="..\..\src\Philosophy\ThinkerProposal.cs" Link="ThinkerProposal.cs" />
-    <Compile Include="..\..\src\Relics\Frege\FregeTwinStarTagState.cs" Link="FregeTwinStarTagState.cs" />
-    <Compile Include="..\..\src\Relics\Gorgias\GorgiasSealedWaxStampState.cs" Link="GorgiasSealedWaxStampState.cs" />
-    <Compile Include="..\..\src\Relics\Ockham\OckhamNameScraperState.cs" Link="OckhamNameScraperState.cs" />
-    <Compile Include="..\..\src\Relics\Russell\RussellDefiniteBadgeState.cs" Link="RussellDefiniteBadgeState.cs" />
-    <Compile Include="..\..\src\Relics\Wittgenstein\WittgensteinGameRuleCardState.cs" Link="WittgensteinGameRuleCardState.cs" />
-    <Compile Include="..\..\src\Relics\Carnap\CarnapTranslationTableState.cs" Link="CarnapTranslationTableState.cs" />
-    <Compile Include="..\..\src\Relics\Austin\AustinWitnessSealState.cs" Link="AustinWitnessSealState.cs" />
-    <Compile Include="..\..\src\Relics\Saussure\SaussureContrastTypeState.cs" Link="SaussureContrastTypeState.cs" />
-    <Compile Include="..\..\src\Relics\LeviStrauss\LeviStraussWovenSplineState.cs" Link="LeviStraussWovenSplineState.cs" />
-    <Compile Include="..\..\src\Relics\Derrida\DerridaMarginPencilState.cs" Link="DerridaMarginPencilState.cs" />
-    <Compile Include="..\..\src\Relics\Rousseau\RousseauUncarvedStoneState.cs" Link="RousseauUncarvedStoneState.cs" />
-    <Compile Include="..\..\src\Relics\Wollstonecraft\WollstonecraftCoSeatPassState.cs" Link="WollstonecraftCoSeatPassState.cs" />
-    <Compile Include="..\..\src\Relics\Horkheimer\HorkheimerPunchCardState.cs" Link="HorkheimerPunchCardState.cs" />
-    <Compile Include="..\..\src\Relics\Adorno\AdornoNotchedRecordState.cs" Link="AdornoNotchedRecordState.cs" />
-    <Compile Include="..\..\src\Relics\Habermas\HabermasCouncilPlacardState.cs" Link="HabermasCouncilPlacardState.cs" />
-    <Compile Include="..\..\src\Relics\Nietzsche\NietzscheRecarvedPriceTagState.cs" Link="NietzscheRecarvedPriceTagState.cs" />
-    <Compile Include="..\..\src\Relics\Foucault\FoucaultPeepholeState.cs" Link="FoucaultPeepholeState.cs" />
-    <Compile Include="..\..\src\Relics\Benjamin\BenjaminSplicedNegativeState.cs" Link="BenjaminSplicedNegativeState.cs" />
-    <Compile Include="..\..\src\Relics\Bacon\BaconCounterexampleBoxState.cs" Link="BaconCounterexampleBoxState.cs" />
-    <Compile Include="..\..\src\Relics\Diderot\DiderotWorkshopLooseleafState.cs" Link="DiderotWorkshopLooseleafState.cs" />
-    <Compile Include="..\..\src\Relics\Comte\ComteThreeColumnJournalState.cs" Link="ComteThreeColumnJournalState.cs" />
-    <Compile Include="..\..\src\Relics\Kuhn\KuhnNewScaleState.cs" Link="KuhnNewScaleState.cs" />
-    <Compile Include="..\..\src\Relics\Machiavelli\MachiavelliSluiceModelState.cs" Link="MachiavelliSluiceModelState.cs" />
   </ItemGroup>
+
+  <ItemGroup>
+    <LogicSource Include="RouteTurnQuestionOptions.cs" />
+    <LogicSource Include="UnifiedQuestionEventPool.cs" />
+    <LogicSource Include="RousseauSecondActOrder.cs" />
+    <LogicSource Include="RouteTurnQuestionState.cs" />
+    <LogicSource Include="NewtonTwoSitesTriggerPolicy.cs" />
+    <LogicSource Include="NewtonTwoSitesState.cs" />
+    <LogicSource Include="NewtonTwoSitesFlow.cs" />
+    <LogicSource Include="NewtonCalibrationPracticeState.cs" />
+    <LogicSource Include="SpinozaCauseNetworkState.cs" />
+    <LogicSource Include="SpinozaCauseNetworkFlow.cs" />
+    <LogicSource Include="SpinozaCauseNetworkTriggerPolicy.cs" />
+    <LogicSource Include="SpinozaCombatPracticeState.cs" />
+    <LogicSource Include="LeibnizHarmonyState.cs" />
+    <LogicSource Include="LeibnizHarmonyFlow.cs" />
+    <LogicSource Include="LeibnizHarmonyTriggerPolicy.cs" />
+    <LogicSource Include="LeibnizCombatPracticeState.cs" />
+    <LogicSource Include="GalileoMeasuredPracticeState.cs" />
+    <LogicSource Include="GalileoRepeatedPaymentState.cs" />
+    <LogicSource Include="DemocritusArrangementState.cs" />
+    <LogicSource Include="DemocritusArrangementTriggerPolicy.cs" />
+    <LogicSource Include="EmpedoclesRootsInquiryState.cs" />
+    <LogicSource Include="EmpedoclesRootsInquiryTriggerPolicy.cs" />
+    <LogicSource Include="AnaxagorasMixtureInquiryState.cs" />
+    <LogicSource Include="AnaxagorasMixtureInquiryTriggerPolicy.cs" />
+    <LogicSource Include="GorgiasSpeechInquiryState.cs" />
+    <LogicSource Include="GorgiasSpeechInquiryTriggerPolicy.cs" />
+    <LogicSource Include="SenecaDailyReviewState.cs" />
+    <LogicSource Include="DiogenesSelfSufficiencyState.cs" />
+    <LogicSource Include="ZenoAssentTrainingState.cs" />
+    <LogicSource Include="SenecaDailyReviewTriggerPolicy.cs" />
+    <LogicSource Include="EpictetusGuidePracticeState.cs" />
+    <LogicSource Include="EpictetusGuidePracticeTriggerPolicy.cs" />
+    <LogicSource Include="MarcusAureliusCampPracticeState.cs" />
+    <LogicSource Include="MarcusAureliusCampPracticeTriggerPolicy.cs" />
+    <LogicSource Include="PyrrhoReportedCrossingState.cs" />
+    <LogicSource Include="PyrrhoReportedCrossingTriggerPolicy.cs" />
+    <LogicSource Include="ParmenidesInquiryState.cs" />
+    <LogicSource Include="AnaximanderOriginInquiryState.cs" />
+    <LogicSource Include="AnaximanderOriginInquiryTriggerPolicy.cs" />
+    <LogicSource Include="AnaximenesBreathInvitationState.cs" />
+    <LogicSource Include="AnaximenesBreathInvitationTriggerPolicy.cs" />
+    <LogicSource Include="AnaximenesBreathPracticeState.cs" />
+    <LogicSource Include="AristotleCivicInquiryState.cs" />
+    <LogicSource Include="AristotleCivicInquiryTriggerPolicy.cs" />
+    <LogicSource Include="ParmenidesInquiryTriggerPolicy.cs" />
+    <LogicSource Include="RitsuRunPersistenceProbeState.cs" />
+    <LogicSource Include="PhilosophyRunStateRitsuContract.cs" />
+    <LogicSource Include="PhilosophyRunStateRitsuPayload.cs" />
+    <LogicSource Include="PhilosophyRunStateRitsuSaveReader.cs" />
+    <LogicSource Include="SocratesCardProbeReport.cs" />
+    <LogicSource Include="SocratesKnowledgeRouteRecord.cs" />
+    <LogicSource Include="SocratesKnowledgeRouteRecordCodec.cs" />
+    <LogicSource Include="SocratesBoundedCommitmentState.cs" />
+    <LogicSource Include="SocratesBoundedCommitmentStateCodec.cs" />
+    <LogicSource Include="SocratesVirtueUpstreamRecord.cs" />
+    <LogicSource Include="ProtagorasSharedDeliberationState.cs" />
+    <LogicSource Include="ProtagorasSharedDeliberationTriggerPolicy.cs" />
+    <LogicSource Include="PlatoWholeArrangementState.cs" />
+    <LogicSource Include="PlatoWholeArrangementTriggerPolicy.cs" />
+    <LogicSource Include="EpicurusSharedMarginState.cs" />
+    <LogicSource Include="EpicurusSharedMarginTriggerPolicy.cs" />
+    <LogicSource Include="PlotinusCommonGroundState.cs" />
+    <LogicSource Include="PlotinusCommonGroundTriggerPolicy.cs" />
+    <LogicSource Include="ZenoCivicChallengeState.cs" />
+    <LogicSource Include="ZenoCivicSealUpgradeState.cs" />
+    <LogicSource Include="WesternQuestionNodePolicy.cs" />
+    <LogicSource Include="ZenoCivicChallengeTriggerPolicy.cs" />
+    <LogicSource Include="AugustinePromiseState.cs" />
+    <LogicSource Include="AugustinePromiseTriggerPolicy.cs" />
+    <LogicSource Include="AugustineCombatPracticeState.cs" />
+    <LogicSource Include="AquinasBridgeNoticeState.cs" />
+    <LogicSource Include="AquinasBridgeNoticeTriggerPolicy.cs" />
+    <LogicSource Include="AquinasCombatPracticeState.cs" />
+    <LogicSource Include="CopernicusShiftedCenterState.cs" />
+    <LogicSource Include="CopernicusShiftedCenterTriggerPolicy.cs" />
+    <LogicSource Include="BaconSampleLedgerTriggerPolicy.cs" />
+    <LogicSource Include="BaconSampleLedgerState.cs" />
+    <LogicSource Include="BaconCombatComparisonState.cs" />
+    <LogicSource Include="MachiavelliFloodPreparationState.cs" />
+    <LogicSource Include="MachiavelliFortuneAfterState.cs" />
+    <LogicSource Include="MachiavelliFloodPreparationTriggerPolicy.cs" />
+    <LogicSource Include="MachiavelliCombatPreparationState.cs" />
+    <LogicSource Include="LutherSignedCareTriggerPolicy.cs" />
+    <LogicSource Include="LutherSignedCareState.cs" />
+    <LogicSource Include="OckhamNamesInquiryState.cs" />
+    <LogicSource Include="OckhamNamesInquiryTriggerPolicy.cs" />
+    <LogicSource Include="AnselmUnfinishedProofState.cs" />
+    <LogicSource Include="AnselmUnfinishedProofTriggerPolicy.cs" />
+    <LogicSource Include="AnselmCombatPracticeState.cs" />
+    <LogicSource Include="PlotinusCombatPracticeState.cs" />
+    <LogicSource Include="HanFeiPublicStandardState.cs" />
+    <LogicSource Include="HanFeiPublicStandardTriggerPolicy.cs" />
+    <LogicSource Include="SextusOpposedAppearancesState.cs" />
+    <LogicSource Include="SextusOpposedAppearancesTriggerPolicy.cs" />
+    <LogicSource Include="DescartesMethodicReconstructionState.cs" />
+    <LogicSource Include="DescartesMethodicReconstructionTriggerPolicy.cs" />
+    <LogicSource Include="WesternNodePracticePolicy.cs" />
+    <LogicSource Include="WesternSocialPracticePolicy.cs" />
+    <LogicSource Include="WesternKnowledgePracticePolicy.cs" />
+    <LogicSource Include="WesternBeingPracticePolicy.cs" />
+    <LogicSource Include="WesternEntryPolicy.cs" />
+    <LogicSource Include="LaterActRelicEligibilityCatalog.cs" />
+    <LogicSource Include="WesternPracticeStateCodec.cs" />
+    <LogicSource Include="WesternPracticeState.cs" />
+    <LogicSource Include="WesternEntryPracticeStateCodec.cs" />
+    <LogicSource Include="WesternEntryPracticeState.cs" />
+    <LogicSource Include="WesternRouteGraph.cs" />
+    <LogicSource Include="WesternRouteTable.cs" />
+    <LogicSource Include="WesternRouteCatalog.cs" />
+    <LogicSource Include="KongziMuduoState.cs" />
+    <LogicSource Include="KongziMuduoConsoleText.cs" />
+    <LogicSource Include="KongziQingYuPeiState.cs" />
+    <LogicSource Include="KongziQingYuPeiRewardPolicy.cs" />
+    <LogicSource Include="MengziXiongZhangState.cs" />
+    <LogicSource Include="XunziShengMoState.cs" />
+    <LogicSource Include="HanFeiZhuBiBuState.cs" />
+    <LogicSource Include="MoziMoSeZhuJianState.cs" />
+    <LogicSource Include="MoziShouChengTuState.cs" />
+    <LogicSource Include="MoziShouChengTuDamagePolicy.cs" />
+    <LogicSource Include="LaoziWuWeiShuJianState.cs" />
+    <LogicSource Include="LaoziShuiYuState.cs" />
+    <LogicSource Include="LaoziShuiYuDamagePolicy.cs" />
+    <LogicSource Include="QinGuliShouChengXieState.cs" />
+    <LogicSource Include="QinGuliShouChengXieDamagePolicy.cs" />
+    <LogicSource Include="HuishiLiWuChouState.cs" />
+    <LogicSource Include="ZhuangziDaHuState.cs" />
+    <LogicSource Include="YangzhuQuanShengBiState.cs" />
+    <LogicSource Include="YangzhuQuanShengBiDamagePolicy.cs" />
+    <LogicSource Include="MarcusCampaignJournalState.cs" />
+    <LogicSource Include="AugustinePromiseWaxState.cs" />
+    <LogicSource Include="LutherCrossedSignatureState.cs" />
+    <LogicSource Include="HobbesNightWatchMasterKeyState.cs" />
+    <LogicSource Include="ArendtBlankSeatState.cs" />
+    <LogicSource Include="SpinozaClearLensState.cs" />
+    <LogicSource Include="KantCityGateRuleState.cs" />
+    <LogicSource Include="AquinasSideGateKeyState.cs" />
+    <LogicSource Include="RawlsVeilClothState.cs" />
+    <LogicSource Include="DescartesThinkingLensState.cs" />
+    <LogicSource Include="LockeCargoLedgerState.cs" />
+    <LogicSource Include="BerkeleySecondObserverSealState.cs" />
+    <LogicSource Include="HumeRouteLedgerState.cs" />
+    <LogicSource Include="HusserlEpocheClipState.cs" />
+    <LogicSource Include="FichteSelfPositedRulerState.cs" />
+    <LogicSource Include="HegelMutualHammerMarkState.cs" />
+    <LogicSource Include="MarxLaborLedgerState.cs" />
+    <LogicSource Include="HeideggerNotchedHammerState.cs" />
+    <LogicSource Include="MerleauPontyBlindCaneState.cs" />
+    <LogicSource Include="GadamerLayeredBlueprintState.cs" />
+    <LogicSource Include="RicoeurDoubleTestimonyState.cs" />
+    <LogicSource Include="BeauvoirTwoSignaturesState.cs" />
+    <LogicSource Include="FreudDreamFolderState.cs" />
+    <LogicSource Include="LacanRevisedSlipState.cs" />
+    <LogicSource Include="ButlerReprintedRegistryState.cs" />
+    <LogicSource Include="AristotleCategoryTabletState.cs" />
+    <LogicSource Include="PhilosophersGazeInterceptionPolicy.cs" />
+    <LogicSource Include="PhilosophersGazeContinuationPolicy.cs" />
+    <LogicSource Include="PhilosophersGazeContinuationCandidateSource.cs" />
+    <LogicSource Include="PhilosophersGazeRelicGrantPolicy.cs" />
+    <LogicSource Include="PhilosophersGazeFlowPolicy.cs" />
+    <LogicSource Include="PhilosophersGazeResolutionPolicy.cs" />
+    <LogicSource Include="PhilosophyRunState.cs" />
+    <LogicSource Include="PhilosophyRunStateCodec.cs" />
+    <LogicSource Include="PhilosophyRunStateMarkerCarrier.cs" />
+    <LogicSource Include="ZenoRouteState.cs" />
+    <LogicSource Include="ZenoRouteStateCodec.cs" />
+    <LogicSource Include="ZenoRouteStateService.cs" />
+    <LogicSource Include="ZenoRouteSchedulingPolicy.cs" />
+    <LogicSource Include="ZenoRouteNativeTriggerPolicy.cs" />
+    <LogicSource Include="ZenoAssentBoundaryTestEntryPolicy.cs" />
+    <LogicSource Include="ZenoRoutePersistenceConfirmation.cs" />
+    <LogicSource Include="ZenoRoutePersistenceCoordinator.cs" />
+    <LogicSource Include="ZenoRoutePersistenceAdapter.cs" />
+    <LogicSource Include="ZenoRoutePersistenceRuntime.cs" />
+    <LogicSource Include="ZenoRouteRecoveryPlanner.cs" />
+    <LogicSource Include="ZenoRouteRecoveryExecution.cs" />
+    <LogicSource Include="ZenoRouteRecoverySceneClassifier.cs" />
+    <LogicSource Include="DiogenesStaySwitchPageFlow.cs" />
+    <LogicSource Include="DiogenesPracticeLedger.cs" />
+    <LogicSource Include="DiogenesStaySwitchEntryPolicy.cs" />
+    <LogicSource Include="DiogenesStaySwitchStateHost.cs" />
+    <LogicSource Include="ZenoAssentPageFlow.cs" />
+    <LogicSource Include="ZenoAssentBoundaryStateHost.cs" />
+    <LogicSource Include="ZenoAssentBoundaryCreationPolicy.cs" />
+    <LogicSource Include="ZenoAssentBoundaryEstablishment.cs" />
+    <LogicSource Include="ZenoAssentBoundaryRoomEntry.cs" />
+    <LogicSource Include="BehaviorObservationRecorder.cs" />
+    <LogicSource Include="PhilosophersGazeActOneCandidatePolicy.cs" />
+    <LogicSource Include="MachiavelliRealistChallengeTriggerPolicy.cs" />
+    <LogicSource Include="HobbesAuthorizedSovereigntyState.cs" />
+    <LogicSource Include="HobbesAuthorizedSovereigntyTriggerPolicy.cs" />
+    <LogicSource Include="LockeCargoIdentityState.cs" />
+    <LogicSource Include="MontesquieuBalanceState.cs" />
+    <LogicSource Include="MontesquieuBalanceTriggerPolicy.cs" />
+    <LogicSource Include="SmithSympathyState.cs" />
+    <LogicSource Include="SmithSympathyTriggerPolicy.cs" />
+    <LogicSource Include="SchellingNatureState.cs" />
+    <LogicSource Include="SchellingNatureTriggerPolicy.cs" />
+    <LogicSource Include="KierkegaardFaithState.cs" />
+    <LogicSource Include="KierkegaardFaithTriggerPolicy.cs" />
+    <LogicSource Include="MarxAlienationState.cs" />
+    <LogicSource Include="NietzscheRevaluationState.cs" />
+    <LogicSource Include="NietzscheRevaluationTriggerPolicy.cs" />
+    <LogicSource Include="BenthamUtilityState.cs" />
+    <LogicSource Include="BenthamUtilityTriggerPolicy.cs" />
+    <LogicSource Include="ComtePositivismState.cs" />
+    <LogicSource Include="ComtePositivismTriggerPolicy.cs" />
+    <LogicSource Include="PeirceInquiryState.cs" />
+    <LogicSource Include="DeweyPublicExperimentState.cs" />
+    <LogicSource Include="HusserlEpocheState.cs" />
+    <LogicSource Include="HeideggerDaseinState.cs" />
+    <LogicSource Include="SartreExistenceState.cs" />
+    <LogicSource Include="MerleauPontyBodyState.cs" />
+    <LogicSource Include="FregeSenseState.cs" />
+    <LogicSource Include="RussellAnalysisState.cs" />
+    <LogicSource Include="WittgensteinGameState.cs" />
+    <LogicSource Include="SaussureSignState.cs" />
+    <LogicSource Include="LeviStraussMythState.cs" />
+    <LogicSource Include="FoucaultPowerState.cs" />
+    <LogicSource Include="BenjaminHistoryState.cs" />
+    <LogicSource Include="DerridaDeconstructionState.cs" />
+    <LogicSource Include="DeleuzeDifferenceState.cs" />
+    <LogicSource Include="GadamerFusionState.cs" />
+    <LogicSource Include="HorkheimerReasonState.cs" />
+    <LogicSource Include="AdornoNegativeState.cs" />
+    <LogicSource Include="HabermasCommunicationState.cs" />
+    <LogicSource Include="FreudUnconsciousState.cs" />
+    <LogicSource Include="LacanSignifierState.cs" />
+    <LogicSource Include="LacanSignifierTriggerPolicy.cs" />
+    <LogicSource Include="KuhnParadigmState.cs" />
+    <LogicSource Include="KuhnParadigmTriggerPolicy.cs" />
+    <LogicSource Include="JamesPragmatismState.cs" />
+    <LogicSource Include="VoltaireToleranceState.cs" />
+    <LogicSource Include="DiderotPracticeState.cs" />
+    <LogicSource Include="BerkeleyPerceivedMarkState.cs" />
+    <LogicSource Include="LockeCargoIdentityTriggerPolicy.cs" />
+    <LogicSource Include="HumeInductionState.cs" />
+    <LogicSource Include="HumeInductionTriggerPolicy.cs" />
+    <LogicSource Include="WollstonecraftAdmissionState.cs" />
+    <LogicSource Include="WollstonecraftAdmissionTriggerPolicy.cs" />
+    <LogicSource Include="KantApperceptionState.cs" />
+    <LogicSource Include="KantKnowledgeSynthesisState.cs" />
+    <LogicSource Include="SchopenhauerWillDenialState.cs" />
+    <LogicSource Include="JamesForcedBridgeState.cs" />
+    <LogicSource Include="CamusRevoltLimitState.cs" />
+    <LogicSource Include="CarnapFrameworkChoiceState.cs" />
+    <LogicSource Include="AustinSpeechActState.cs" />
+    <LogicSource Include="PopperFalsificationState.cs" />
+    <LogicSource Include="EventGoldCostProtocol.cs" />
+    <LogicSource Include="CrossActCombatHistory.cs" />
+    <LogicSource Include="KantApperceptionTriggerPolicy.cs" />
+    <LogicSource Include="HegelRecognitionState.cs" />
+    <LogicSource Include="HegelRecognitionTriggerPolicy.cs" />
+    <LogicSource Include="HegelSubstanceSubjectState.cs" />
+    <LogicSource Include="HegelCombatPracticeState.cs" />
+    <LogicSource Include="HegelSubstanceSubjectTriggerPolicy.cs" />
+    <LogicSource Include="FichteSelfPositingState.cs" />
+    <LogicSource Include="FichteSelfPositingTriggerPolicy.cs" />
+    <LogicSource Include="LeibnizMonadComparisonState.cs" />
+    <LogicSource Include="LeibnizMonadComparisonTriggerPolicy.cs" />
+    <LogicSource Include="RousseauConsentState.cs" />
+    <LogicSource Include="RousseauConsentTriggerPolicy.cs" />
+    <LogicSource Include="KantUniversalizationState.cs" />
+    <LogicSource Include="KantUniversalizationTriggerPolicy.cs" />
+    <LogicSource Include="MillHarmState.cs" />
+    <LogicSource Include="MillHarmTriggerPolicy.cs" />
+    <LogicSource Include="BeauvoirOtherState.cs" />
+    <LogicSource Include="ButlerAddressState.cs" />
+    <LogicSource Include="RawlsPositionState.cs" />
+    <LogicSource Include="ArendtBeginningState.cs" />
+    <LogicSource Include="VoltairePublicCritiquePolicy.cs" />
+    <LogicSource Include="DiderotPublicPracticePolicy.cs" />
+    <LogicSource Include="BeauvoirOtherTriggerPolicy.cs" />
+    <LogicSource Include="ThinkerProposal.cs" />
+    <LogicSource Include="FregeTwinStarTagState.cs" />
+    <LogicSource Include="GorgiasSealedWaxStampState.cs" />
+    <LogicSource Include="OckhamNameScraperState.cs" />
+    <LogicSource Include="RussellDefiniteBadgeState.cs" />
+    <LogicSource Include="WittgensteinGameRuleCardState.cs" />
+    <LogicSource Include="CarnapTranslationTableState.cs" />
+    <LogicSource Include="AustinWitnessSealState.cs" />
+    <LogicSource Include="SaussureContrastTypeState.cs" />
+    <LogicSource Include="LeviStraussWovenSplineState.cs" />
+    <LogicSource Include="DerridaMarginPencilState.cs" />
+    <LogicSource Include="RousseauUncarvedStoneState.cs" />
+    <LogicSource Include="WollstonecraftCoSeatPassState.cs" />
+    <LogicSource Include="HorkheimerPunchCardState.cs" />
+    <LogicSource Include="AdornoNotchedRecordState.cs" />
+    <LogicSource Include="HabermasCouncilPlacardState.cs" />
+    <LogicSource Include="NietzscheRecarvedPriceTagState.cs" />
+    <LogicSource Include="FoucaultPeepholeState.cs" />
+    <LogicSource Include="BenjaminSplicedNegativeState.cs" />
+    <LogicSource Include="BaconCounterexampleBoxState.cs" />
+    <LogicSource Include="DiderotWorkshopLooseleafState.cs" />
+    <LogicSource Include="ComteThreeColumnJournalState.cs" />
+    <LogicSource Include="KuhnNewScaleState.cs" />
+    <LogicSource Include="MachiavelliSluiceModelState.cs" />
+  </ItemGroup>
+
+  <Target Name="ResolveLogicSources" BeforeTargets="AssignTargetPaths;BeforeCompile;CoreCompile">
+    <Error Condition="'%(LogicSource.Identity)' != '' And '@(LogicSource->Count())' != '1'"
+           Text="Duplicate LogicSource entry in ModLogicChecks.csproj: '%(LogicSource.Identity)'." />
+
+    <ItemGroup>
+      <_AllSrcCs Include="..\..\src\**\*.cs" Exclude="..\..\src\**\bin\**\*.cs;..\..\src\**\obj\**\*.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <_SrcByName Include="@(_AllSrcCs->'%(Filename)%(Extension)')">
+        <SourcePath>%(_AllSrcCs.Identity)</SourcePath>
+      </_SrcByName>
+    </ItemGroup>
+
+    <ItemGroup>
+      <_MissingLogicSource Include="@(LogicSource)" />
+      <_MissingLogicSource Remove="@(_SrcByName)" />
+      <_UnwantedSrcName Include="@(_SrcByName)" />
+      <_UnwantedSrcName Remove="@(LogicSource)" />
+      <_SelectedLogicSource Include="@(_SrcByName)" />
+      <_SelectedLogicSource Remove="@(_UnwantedSrcName)" />
+    </ItemGroup>
+
+    <Error Condition="'@(_MissingLogicSource)' != ''"
+           Text="Missing ModLogicChecks source file(s) under ..\..\src: @(_MissingLogicSource, ', ')" />
+    <Error Condition="'%(_SelectedLogicSource.Identity)' != '' And '@(_SelectedLogicSource->Count())' != '1'"
+           Text="Duplicate ModLogicChecks source file '%(_SelectedLogicSource.Identity)': @(_SelectedLogicSource->'%(SourcePath)', ', ')" />
+    <Error Condition="'@(_SelectedLogicSource->Count())' != '@(LogicSource->Count())'"
+           Text="ModLogicChecks expected @(LogicSource->Count()) unique source files under ..\..\src, but matched @(_SelectedLogicSource->Count())." />
+
+    <ItemGroup>
+      <Compile Include="@(_SelectedLogicSource->'%(SourcePath)')">
+        <Link>%(_SelectedLogicSource.Identity)</Link>
+      </Compile>
+    </ItemGroup>
+  </Target>
 </Project>

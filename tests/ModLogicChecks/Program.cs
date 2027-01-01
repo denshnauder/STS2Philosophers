@@ -1933,38 +1933,17 @@ foreach (string localePath in localePaths)
     }
 }
 
-string eventSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "Events", "PhilosophersGaze.cs"));
-string westernEventSource = File.ReadAllText(Path.Combine(
-    repositoryRoot,
-    "src",
-    "Events",
-    "PhilosophersGazeWestern.cs"));
-string neowPatchSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "Patches", "NeowProceedPatch.cs"));
-string runStateSavePatchSource = File.ReadAllText(Path.Combine(
-    repositoryRoot,
-    "src",
-    "Patches",
-    "PhilosophyRunStateSavePatch.cs"));
-string runStateRitsuStoreSource = File.ReadAllText(Path.Combine(
-    repositoryRoot,
-    "src",
-    "Philosophy",
-    "PhilosophyRunStateRitsuStore.cs"));
-string zenoGameSaveGatewaySource = File.ReadAllText(Path.Combine(
-    repositoryRoot,
-    "src",
-    "Philosophy",
-    "ZenoRouteGameSaveGateway.cs"));
-string bearPawSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "Relics", "Mengzi", "MengziXiongZhang.cs"));
-string westernPracticeRelicSource = File.ReadAllText(Path.Combine(
-    repositoryRoot,
-    "src",
-    "Relics",
-    "Western",
-    "WesternPracticeRelic.cs")).ReplaceLineEndings("\n");
-string waterJadeSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "Relics", "Laozi", "LaoziShuiYu.cs"))
+string eventSource = File.ReadAllText(SourcePaths.Find(repositoryRoot, "PhilosophersGaze.cs"));
+string westernEventSource = File.ReadAllText(SourcePaths.Find(repositoryRoot, "PhilosophersGazeWestern.cs"));
+string neowPatchSource = File.ReadAllText(SourcePaths.Find(repositoryRoot, "NeowProceedPatch.cs"));
+string runStateSavePatchSource = File.ReadAllText(SourcePaths.Find(repositoryRoot, "PhilosophyRunStateSavePatch.cs"));
+string runStateRitsuStoreSource = File.ReadAllText(SourcePaths.Find(repositoryRoot, "PhilosophyRunStateRitsuStore.cs"));
+string zenoGameSaveGatewaySource = File.ReadAllText(SourcePaths.Find(repositoryRoot, "ZenoRouteGameSaveGateway.cs"));
+string bearPawSource = File.ReadAllText(SourcePaths.Find(repositoryRoot, "MengziXiongZhang.cs"));
+string westernPracticeRelicSource = File.ReadAllText(SourcePaths.Find(repositoryRoot, "WesternPracticeRelic.cs")).ReplaceLineEndings("\n");
+string waterJadeSource = File.ReadAllText(SourcePaths.Find(repositoryRoot, "LaoziShuiYu.cs"))
     .ReplaceLineEndings("\n");
-string wholeLifeBiSource = File.ReadAllText(Path.Combine(repositoryRoot, "src", "Relics", "Yangzhu", "YangzhuQuanShengBi.cs"))
+string wholeLifeBiSource = File.ReadAllText(SourcePaths.Find(repositoryRoot, "YangzhuQuanShengBi.cs"))
     .ReplaceLineEndings("\n");
 Check(eventSource.Contains("SetEventState(", StringComparison.Ordinal)
       && !eventSource[..eventSource.IndexOf("private async Task PersistCompletionAsync()", StringComparison.Ordinal)]

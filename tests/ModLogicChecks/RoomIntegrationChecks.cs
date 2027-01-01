@@ -15,17 +15,17 @@ internal static class RoomIntegrationChecks
 
     internal static void Run()
     {
-        string root = FindRepositoryRoot();
-        string dispatch = File.ReadAllText(Path.Combine(root, "src", "Events", "NativeQuestionNodeEvents.cs"));
-        string boundary = File.ReadAllText(Path.Combine(root, "src", "Events", "RouteEventMapBoundary.cs"));
+        string root = SourcePaths.FindRepositoryRoot();
+        string dispatch = File.ReadAllText(SourcePaths.Find(root, "NativeQuestionNodeEvents.cs"));
+        string boundary = File.ReadAllText(SourcePaths.Find(root, "RouteEventMapBoundary.cs"));
         int rooms = 0;
-        foreach (string file in Directory.EnumerateFiles(Path.Combine(root, "src", "Philosophy"), "*State.cs"))
+        foreach (string file in SourcePaths.FindAll(root, "*State.cs"))
         {
             string text = File.ReadAllText(file);
             if (!Regex.IsMatch(text, @"CompletionEdgeId = ""WESTERN_EDGE_\d+""")) continue;
             string name = Path.GetFileNameWithoutExtension(file)[..^"State".Length];
-            string patchFile = Path.Combine(root, "src", "Patches", name + "Patch.cs");
-            if (!File.Exists(patchFile)) continue;
+            string? patchFile = SourcePaths.TryFind(root, name + "Patch.cs");
+            if (patchFile is null) continue;
             string patch = File.ReadAllText(patchFile);
             if (!patch.Contains("TrySelectNative(")) continue;
             rooms++;
@@ -36,12 +36,12 @@ internal static class RoomIntegrationChecks
                     $"{name}Patch must restore its open instance through the native dispatch chain.");
             Check(boundary.Contains($"or {name}") || boundary.Contains($"or {name} "),
                 $"{name} must be registered as a route event.");
-            string eventFile = Path.Combine(root, "src", "Events", name + ".cs");
-            if (File.Exists(eventFile))
+            string? eventFile = SourcePaths.TryFind(root, name + ".cs");
+            if (eventFile is not null)
             {
                 Match active = Regex.Match(File.ReadAllText(eventFile), @"IsActiveEvent\(run, this, (\d+)\)");
-                string policyFile = Path.Combine(root, "src", "Philosophy", name + "TriggerPolicy.cs");
-                if (!File.Exists(policyFile)) continue;
+                string? policyFile = SourcePaths.TryFind(root, name + "TriggerPolicy.cs");
+                if (policyFile is null) continue;
                 Match gate = Regex.Match(File.ReadAllText(policyFile),
                     @"CurrentActIndex != (\d+)");
                 if (active.Success && gate.Success)
@@ -50,17 +50,5 @@ internal static class RoomIntegrationChecks
             }
         }
         Check(rooms >= 45, $"The room integration scan must see the delivered rooms (saw {rooms}).");
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
-        {
-            if (File.Exists(Path.Combine(directory.FullName, "STS2Philosophers.csproj")))
-                return directory.FullName;
-            directory = directory.Parent;
-        }
-        throw new InvalidOperationException("The repository root is unavailable.");
     }
 }
